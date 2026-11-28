@@ -97,6 +97,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
         <button className="sb-icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
 
+      <div className="tkq-body">
       <div className="tkq-grid">
         <span className="tkq-label" title="What happens when a task enters Todo">When a task enters Todo</span>
         <Segmented<AutoPickup>
@@ -280,6 +281,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
             </div>
           );
         })}
+      </div>
       </div>
 
       {addable.length > 0 && (
