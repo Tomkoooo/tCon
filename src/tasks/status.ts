@@ -68,6 +68,10 @@ export interface AgentEntry {
   since: number | null;
   /** pane title or the OSC message (what Claude says it's doing) */
   detail: string;
+  /** when the live terminal started waiting for you (permission, question), if it does */
+  blockedAt: number | null;
+  /** permission | question | auth when the live terminal is blocked */
+  paneKind: string | null;
 }
 
 const ACTIVE = new Set(["working", "blocked", "waiting", "planning", "queued", "interrupted", "limited", "failed", "detached"]);
@@ -96,6 +100,8 @@ export function collectAgents(): AgentEntry[] {
         phase,
         since,
         detail: pane?.msg || pane?.title || paneTitle || "",
+        blockedAt: pane?.state === "blocked" ? (pane.blockedAt ?? pane.at) : null,
+        paneKind: pane?.state === "blocked" ? pane.kind ?? null : null,
       });
     }
   }

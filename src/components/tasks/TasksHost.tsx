@@ -14,6 +14,13 @@ import { useAgents } from "./AgentStatus";
 import { ImportNotesModal } from "./ImportNotesModal";
 import "./tasks.css";
 
+function needsText(kind: string | null): string {
+  if (kind === "permission") return "is asking for permission";
+  if (kind === "question") return "has a question";
+  if (kind === "auth") return "needs you to sign in";
+  return "needs you";
+}
+
 export function TasksHost() {
   const loaded = useWorkspace((s) => s.loaded);
   const roots = useWorkspace((s) => s.order.map((id) => s.projects[id]?.rootPath).filter(Boolean).join("\n"));
@@ -40,9 +47,11 @@ export function TasksHost() {
   const inApp = useTheming((s) => s.settings[NOTIFY_INAPP] !== false);
   const agents = useAgents();
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
-  // One banner per blocked agent. The key includes `updated`, so a task that blocks again alerts again.
-  const needing = inApp ? agents.filter((e) => e.task.agent === "blocked" && !(e.task.paneId && isPaneVisible(useWorkspace.getState(), e.task.paneId))) : [];
-  const alertKey = (e: (typeof agents)[number]) => `${e.root}|${e.task.id}|${e.task.updated}`;
+  // One banner per blocked agent: it asked a question in the task file, or its live terminal waits
+  // for you (a permission prompt such as using the browser). The banner follows the live state, so
+  // it disappears by itself once the prompt is answered or expires. A new prompt alerts again.
+  const needing = inApp ? agents.filter((e) => e.view.kind === "blocked" && !(e.task.paneId && isPaneVisible(useWorkspace.getState(), e.task.paneId))) : [];
+  const alertKey = (e: (typeof agents)[number]) => `${e.root}|${e.task.id}|${e.blockedAt ?? e.task.updated}`;
   const alerts = needing.filter((e) => !dismissed.has(alertKey(e)));
 
   const importModal = importOpen ? <ImportNotesModal onClose={() => useTasks.getState().setImportOpen(false)} /> : null;
@@ -58,7 +67,7 @@ export function TasksHost() {
         <div key={alertKey(e)} className="tk-toast attn" role="alert">
           <span className="sb-pip" />
           <div className="tk-toast-body">
-            <div className="tk-toast-title">{e.task.id} needs you</div>
+            <div className="tk-toast-title">{e.task.id} {needsText(e.paneKind)}</div>
             <div className="tk-toast-sub" title={e.task.title}>
               {e.task.title}
               {multi ? <span className="tk-toast-proj"> · {e.projectName}</span> : null}

@@ -21,6 +21,8 @@ export interface PaneStatus {
   /** true once the user has looked at a "done"/"blocked" pane */
   seen: boolean;
   at: number;
+  /** when the pane entered "blocked" (unchanged while it stays blocked); lets alerts fire once per prompt */
+  blockedAt?: number;
 }
 
 export interface Pane {

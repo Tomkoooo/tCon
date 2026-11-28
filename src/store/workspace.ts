@@ -789,12 +789,16 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const known: SessionState[] = ["idle", "working", "blocked", "done", "error"];
       const state = (known.includes(st.state as SessionState) ? st.state : "unknown") as SessionState;
       const visible = isPaneVisible(get(), paneId);
-      set((prev) => ({
-        statuses: {
-          ...prev.statuses,
-          [paneId]: { state, kind: st.kind, progress: st.progress, title: st.title, msg: st.msg, seen: visible, at: Date.now() },
-        },
-      }));
+      set((prev) => {
+        const was = prev.statuses[paneId];
+        const blockedAt = state === "blocked" ? (was?.state === "blocked" && was.blockedAt ? was.blockedAt : Date.now()) : undefined;
+        return {
+          statuses: {
+            ...prev.statuses,
+            [paneId]: { state, kind: st.kind, progress: st.progress, title: st.title, msg: st.msg, seen: visible, at: Date.now(), blockedAt },
+          },
+        };
+      });
       if (found) {
         const [project, pane] = found;
         if (!pane.isClaude && st.app === "claude-code") {
