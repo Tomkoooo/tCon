@@ -92,7 +92,9 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
     if (!titleDirty.current) setTitle(task.title);
   }, [task.title]);
   useEffect(() => {
-    if (!descDirty.current) setDesc(task.description);
+    // The backend stores the description trimmed, so our own autosave comes back without the
+    // trailing space/newline the user just typed. Keep the local text when only that differs.
+    if (!descDirty.current) setDesc((cur) => (cur.trim() === task.description.trim() ? cur : task.description));
   }, [task.description]);
 
   const saveTitle = () => {
