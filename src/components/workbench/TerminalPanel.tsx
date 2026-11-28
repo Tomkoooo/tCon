@@ -148,6 +148,7 @@ function AgentGroup({ project, activeTab }: { project: Project; activeTab: Termi
   const st = useWorkspace.getState();
   const ids = tabs.flatMap((t) => paneIds(t.layout));
   const status = aggregateStatus(ids, statuses);
+  const needsYou = (t: TerminalTab) => (aggregateStatus(paneIds(t.layout), statuses)?.state === "blocked" ? 1 : 0);
   const finished = tabs.filter((t) => paneIds(t.layout).every((id) => {
     const pane = project.panes[id];
     return pane?.exited || ["done", "exited", "error"].includes(statuses[id]?.state ?? "");
@@ -155,7 +156,7 @@ function AgentGroup({ project, activeTab }: { project: Project; activeTab: Termi
   const open = (e: React.MouseEvent) =>
     menu.open(e, [
       { header: "Agent terminals" },
-      ...tabs.map((t) => {
+      ...[...tabs].sort((a, b) => needsYou(b) - needsYou(a)).map((t) => {
         const s = aggregateStatus(paneIds(t.layout), statuses);
         return { label: tabTitle(project, t, statuses), hint: s ? STATE_LABEL[s.state] : undefined, checked: t.id === activeTab?.id, action: () => st.setActiveTerminalTab(project.id, t.id) };
       }),

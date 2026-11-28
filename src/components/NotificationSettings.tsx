@@ -1,5 +1,5 @@
 // Settings → Notifications: when tCon sends desktop notifications (src/notify.ts).
-import { NOTIFY_BACKGROUND, NOTIFY_CLAUDE, NOTIFY_TASKS, desktopNotify, type ClaudeNotifyMode } from "../notify";
+import { NOTIFY_BACKGROUND, NOTIFY_CLAUDE, NOTIFY_INAPP, NOTIFY_TASKS, desktopNotify, type ClaudeNotifyMode } from "../notify";
 import { SettingRow, SettingsSection, useSetting } from "./settingsKit";
 import { Segmented, Toggle } from "./ui";
 
@@ -7,6 +7,7 @@ export function NotificationsSection() {
   const [mode, setMode] = useSetting<string>(NOTIFY_CLAUDE, "all");
   const [background, setBackground] = useSetting<boolean>(NOTIFY_BACKGROUND, true);
   const [tasks, setTasks] = useSetting<boolean>(NOTIFY_TASKS, true);
+  const [inApp, setInApp] = useSetting<boolean>(NOTIFY_INAPP, true);
   return (
     <SettingsSection
       id="notifications"
@@ -40,6 +41,14 @@ export function NotificationsSection() {
         keywords="notification task agent queue board"
       >
         <Toggle checked={tasks} onChange={setTasks} />
+      </SettingRow>
+      <SettingRow
+        label="In-app banner when an agent needs you"
+        settingKey={NOTIFY_INAPP}
+        description="A banner inside tCon that stays until you open or dismiss it, even when macOS Focus mode hides desktop notifications. To get desktop banners in Focus mode, allow tCon in the Focus settings."
+        keywords="notification banner toast focus do not disturb blocked agent"
+      >
+        <Toggle checked={inApp} onChange={setInApp} />
       </SettingRow>
       <SettingRow label="Test" keywords="notification test permission" modified={false}>
         <button className="btn small" onClick={() => void desktopNotify("tCon", "Notifications are working.")}>Send a test notification</button>

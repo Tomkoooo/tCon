@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+- Task agents that need you are no longer easy to miss. A banner inside tCon ("T-12 needs you", with **Open terminal**) stays until you act on it, even in macOS Focus mode, and the desktop notification now also appears while tCon is focused if the agent's terminal is hidden in the Agents group. The Agents menu lists agents that need you first. Turn the banner off with `notifications.inApp`.
+
 ## [0.3.0-alpha.1] - 2026-11-28
 
 ### Added

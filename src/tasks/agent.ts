@@ -743,7 +743,7 @@ function notifyTransitions(root: string, prev: BoardState, next: BoardState) {
   for (const t of next.tasks) {
     const was = before.get(t.id);
     if (was === undefined || was === t.agent) continue;
-    if (t.agent === "blocked") void notifyTask(`${name} · ${t.id} needs you`, t.title);
+    if (t.agent === "blocked") void notifyTask(`${name} · ${t.id} needs you`, t.title, t.paneId);
     else if (t.agent === "failed") void notifyTask(`${name} · ${t.id} failed`, t.title);
     else if (t.agent === "done" && (was === "running" || was === "blocked")) void notifyTask(`${name} · ${t.id} is ready for review`, t.title);
   }

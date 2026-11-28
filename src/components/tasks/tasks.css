@@ -119,6 +119,8 @@
   box-shadow: var(--shadow-menu);
   animation: tk-toast-in .15s ease-out;
 }
+.tk-toast.attn { border-color: var(--warn); animation: tk-toast-in .15s ease-out, attn-glow 1.6s ease-in-out 3; }
+.tk-toast.attn .sb-pip { flex: none; }
 @keyframes tk-toast-in { from { opacity: 0; transform: translateY(4px); } }
 .tk-toast-body { flex: 1; min-width: 0; }
 .tk-toast-title { font-weight: 600; }

@@ -185,7 +185,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Login doesn't stick", how: "Each account has its own login. Check Settings → Accounts; press Log in on any account that shows signed out.", action: { label: "Accounts", settings: "accounts" } },
       { title: "Keychain prompts", how: "macOS asks when a new program reads a Claude login. Choose Always Allow for claude; Settings → Security → Keychain access shows who has access.", action: { label: "Security", settings: "security" } },
       { title: "Permission errors", how: "Settings → Security → Credential check fixes loose permissions on account folders." },
-      { title: "Notifications don't show", how: "Allow tCon in System Settings → Notifications." },
+      { title: "Notifications don't show", how: "Allow tCon in System Settings → Notifications. In macOS Focus mode, also add tCon under Focus → Allowed Apps. A task agent that needs you also shows a banner inside tCon, which Focus mode can't hide." },
       { title: "tCon Chrome won't start", how: "Set the Chrome path in Settings → Browser, or pick another debugging port if it's in use. Quit other Chrome windows using the tCon profile.", action: { label: "Browser settings", settings: "browser" } },
       { title: "Git view is empty", how: "The project folder must be inside a git repository. Refresh files and git status after changing it outside tCon.", commands: ["tcon.refresh"], action: { label: "Refresh", command: "tcon.refresh" } },
       { title: "A config file has an error", how: "Settings shows the parse error for settings.json or keybindings.json; tCon keeps the last good version until you fix it." },

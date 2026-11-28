@@ -1,11 +1,15 @@
 // App-level task runtime: watches .tcon/ for every open project, runs the agent queue /
 // auto-pickup logic, and shows the non-blocking "Start Claude on this task?" prompts.
-import { useEffect } from "react";
-import { useWorkspace } from "../../store/workspace";
+import { useEffect, useState } from "react";
+import { isPaneVisible, useWorkspace } from "../../store/workspace";
+import { useTheming } from "../../theming/store";
+import { NOTIFY_INAPP } from "../../notify";
+import { openBoard } from "../../tasks/actions";
 import { installTaskWatchers, useTasks } from "../../tasks/store";
-import { installAgentRuntime, resumeAgent, startAgent } from "../../tasks/agent";
+import { installAgentRuntime, openAgentTerminal, resumeAgent, startAgent } from "../../tasks/agent";
 import { hasBackend } from "../../tasks/api";
 import { ClaudeMark } from "./parts";
+import { useAgents } from "./AgentStatus";
 import { ImportNotesModal } from "./ImportNotesModal";
 import "./tasks.css";
 
@@ -30,8 +34,16 @@ export function TasksHost() {
     for (const r of roots.split("\n").filter(Boolean)) useTasks.getState().ensure(r);
   }, [loaded, roots]);
 
+  const inApp = useTheming((s) => s.settings[NOTIFY_INAPP] !== false);
+  const agents = useAgents();
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  // One banner per blocked agent. The key includes `updated`, so a task that blocks again alerts again.
+  const needing = inApp ? agents.filter((e) => e.task.agent === "blocked" && !(e.task.paneId && isPaneVisible(useWorkspace.getState(), e.task.paneId))) : [];
+  const alertKey = (e: (typeof agents)[number]) => `${e.root}|${e.task.id}|${e.task.updated}`;
+  const alerts = needing.filter((e) => !dismissed.has(alertKey(e)));
+
   const importModal = importOpen ? <ImportNotesModal onClose={() => useTasks.getState().setImportOpen(false)} /> : null;
-  if (!prompts.length) return importModal;
+  if (!prompts.length && !alerts.length) return importModal;
   const projects = useWorkspace.getState().projects;
   const multi = new Set(prompts.map((p) => p.root)).size > 1 || Object.keys(projects).length > 1;
 
@@ -39,6 +51,31 @@ export function TasksHost() {
     <>
     {importModal}
     <div className="tk-toasts" role="status">
+      {alerts.map((e) => (
+        <div key={alertKey(e)} className="tk-toast attn" role="alert">
+          <span className="sb-pip" />
+          <div className="tk-toast-body">
+            <div className="tk-toast-title">{e.task.id} needs you</div>
+            <div className="tk-toast-sub" title={e.task.title}>
+              {e.task.title}
+              {multi ? <span className="tk-toast-proj"> · {e.projectName}</span> : null}
+            </div>
+            {e.detail && <div className="tk-toast-sub" title={e.detail}>{e.detail}</div>}
+          </div>
+          <div className="tk-toast-actions">
+            <button
+              className="btn small primary"
+              onClick={() => {
+                setDismissed((d) => new Set(d).add(alertKey(e)));
+                if (!openAgentTerminal(e.root, e.task.id) && e.projectId) openBoard(e.projectId, e.task.id);
+              }}
+            >
+              Open terminal
+            </button>
+            <button className="btn small ghost" onClick={() => setDismissed((d) => new Set(d).add(alertKey(e)))}>Dismiss</button>
+          </div>
+        </div>
+      ))}
       {prompts.map((p) => {
         const project = Object.values(projects).find((x) => x.rootPath.replace(/\/+$/, "") === p.root);
         return (
