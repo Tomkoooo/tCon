@@ -25,9 +25,10 @@ export const tasksApi = {
   saveSettings: (root: string, settings: BoardSettings) => invoke<Board>("tasks_save_settings", { root, settings }),
   setQueue: (root: string, queue: string[], batch?: string[]) => invoke<Board>("tasks_set_queue", { root, queue, batch: batch ?? null }),
   installSkill: (configDirs: string[]) => invoke<string[]>("tasks_install_skill", { configDirs }),
-  worktreeAdd: (root: string, taskId: string) => invoke<{ path: string; branch: string; base: string }>("task_worktree_add", { root, taskId }),
+  worktreeAdd: (root: string, taskId: string, deps: string[] = []) =>
+    invoke<{ path: string; branch: string; base: string; from: string[] }>("task_worktree_add", { root, taskId, deps }),
   worktreeRemove: (root: string, path: string, branch: string, force: boolean) => invoke<string>("task_worktree_remove", { root, path, branch, force }),
-  worktreeMerge: (root: string, branch: string) => invoke<string>("task_worktree_merge", { root, branch }),
+  worktreeMerge: (root: string, branch: string, requires: string[] = []) => invoke<string>("task_worktree_merge", { root, branch, requires }),
   worktreePr: (root: string, branch: string, title: string) => invoke<string>("task_worktree_pr", { root, branch, title }),
   integratePrepare: (root: string, branches: string[], stamp: string) =>
     invoke<Integration>("task_integrate_prepare", { root, branches, stamp }),

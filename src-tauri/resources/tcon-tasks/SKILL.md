@@ -80,7 +80,7 @@ When you're asked to plan or triage tasks (not to implement them), for each task
    - `Depends: T-3, T-5` (only if it needs other tasks done first; also set `depends: [T-3, T-5]` in the frontmatter)
    - `Phase: 2` (when several tasks are planned together: 1 = needs nothing from the others, 2 = builds on phase 1, …)
    - `Conflicts-with: T-4, T-7` (tasks that change the same component or file; tCon never runs them at the same time)
-   When you plan several tasks at once, expect several agents working side by side: split the work into phases, split tasks so they rarely touch the same file, and choose the branching per task: independent tasks branch from the base branch, a dependent task from the branch of the task it depends on, tasks in the same component one after the other. Also write the overview (phase, task, depends, conflicts, branch base, what runs in parallel) to `.tcon/plans/<date-time>.md`.
+   When you plan several tasks at once, expect several agents working side by side: split the work into phases, split tasks so they rarely touch the same file, and choose the branching per task: independent tasks branch from the base branch, a dependent task from the branch of the task it depends on (tCon does this itself: a task's `Depends:` ids must be card ids, and when those tasks' `tcon/T-n` branches aren't merged yet, the new worktree starts from them so their code is there; merge dependencies first), tasks in the same component one after the other. Also write the overview (phase, task, depends, conflicts, branch base, what runs in parallel) to `.tcon/plans/<date-time>.md`.
 4. Set `priority` and `labels` if they are empty.
 5. Set `status: todo`, `agent: idle`, and log `Triaged — plan written`.
 

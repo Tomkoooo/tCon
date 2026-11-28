@@ -74,7 +74,7 @@ export function agentView(task: Task, pane: PaneStatus | undefined, alive: boole
   return { kind: "none", label: "", title: "" };
 }
 
-export interface WorktreeInfo { path: string; branch: string; base: string }
+export interface WorktreeInfo { path: string; branch: string; base: string; from?: string[] }
 
 export function buildPrompt(task: Task, root: string, mode: AgentMode = "work", wt?: WorktreeInfo): string {
   if (mode === "plan") return buildPlanPrompt([task], root);
@@ -219,7 +219,8 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   const settings = useTasks.getState().boards[trim(root)]?.state?.board.settings;
   if (mode === "work" && settings?.isolation === "worktree" && hasBackend()) {
     try {
-      wt = await tasksApi.worktreeAdd(project.rootPath, task.id);
+      // Unmerged dependency branches are the starting point, so their code is in the worktree.
+      wt = await tasksApi.worktreeAdd(project.rootPath, task.id, planMeta(task).depends.map((d) => `tcon/${d}`));
     } catch (e) {
       useTasks.getState().setNotice(`${task.id}: couldn't create a worktree (${e}). Not started.`, true);
       await useTasks.getState().update(root, task.id, { agent: "failed", log: `Couldn't create a git worktree: ${e}` });
@@ -252,7 +253,7 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   const status = task.status === "inbox" || task.status === "todo" ? "in-progress" : undefined;
   const wtPatch = wt ? { worktree: wt.path, branch: wt.branch } : {};
   retries.delete(keyOf(root, task.id));
-  await useTasks.getState().update(root, task.id, { agent: "running", paneId, status, session, ...wtPatch, log: wt ? `Claude agent started in tCon (worktree ${wt.branch})` : "Claude agent started in tCon" });
+  await useTasks.getState().update(root, task.id, { agent: "running", paneId, status, session, ...wtPatch, log: wt ? `Claude agent started in tCon (worktree ${wt.branch}${wt.from?.length ? `, based on ${wt.from.join(" + ")}` : ""})` : "Claude agent started in tCon" });
   return true;
 }
 

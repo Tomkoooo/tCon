@@ -14,6 +14,9 @@ pub struct AgentWorktree {
     pub branch: String,
     /// The branch the worktree was created from (the main checkout's branch).
     pub base: String,
+    /// Dependency branches the worktree was started from (unmerged `tcon/T-n` branches).
+    #[serde(default)]
+    pub from: Vec<String>,
 }
 
 fn valid_task_id(id: &str) -> Result<&str, String> {
@@ -50,7 +53,25 @@ fn top_level(root: &str) -> Result<String, String> {
     git(root, &["rev-parse", "--show-toplevel"])
 }
 
-pub fn add(home: &Path, root: &str, task_id: &str) -> Result<AgentWorktree, String> {
+/// Dependency branches that exist and aren't merged into the main checkout yet.
+fn unmerged_deps(top: &str, deps: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for d in deps {
+        if valid_branch(d).is_err() || out.contains(d) {
+            continue;
+        }
+        let exists = git(top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{d}")]).is_ok();
+        if exists && !merged_into_head(top, d) {
+            out.push(d.clone());
+        }
+    }
+    out
+}
+
+/// Create (or reuse) the worktree of a task. A new worktree starts from the main checkout's
+/// HEAD, or, when the task depends on tasks whose `tcon/T-n` branches aren't merged yet, from
+/// the first of those branches with the others merged in, so the dependency code is there.
+pub fn add(home: &Path, root: &str, task_id: &str, deps: &[String]) -> Result<AgentWorktree, String> {
     let id = valid_task_id(task_id)?;
     let top = top_level(root).map_err(|_| "This project isn't a git repository, so agents can't get their own worktree.".to_string())?;
     let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_else(|_| "HEAD".into());
@@ -58,17 +79,28 @@ pub fn add(home: &Path, root: &str, task_id: &str) -> Result<AgentWorktree, Stri
     let dir = worktree_dir(home, &top, id);
     let path = dir.to_string_lossy().into_owned();
     if dir.join(".git").exists() {
-        return Ok(AgentWorktree { path, branch, base });
+        return Ok(AgentWorktree { path, branch, base, from: vec![] });
     }
     std::fs::create_dir_all(dir.parent().unwrap_or(&dir)).map_err(|e| e.to_string())?;
     let _ = git(&top, &["worktree", "prune"]);
     let exists = git(&top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
     if exists {
         git(&top, &["worktree", "add", &path, &branch])?;
-    } else {
-        git(&top, &["worktree", "add", "-b", &branch, &path, "HEAD"])?;
+        return Ok(AgentWorktree { path, branch, base, from: vec![] });
     }
-    Ok(AgentWorktree { path, branch, base })
+    let from = unmerged_deps(&top, deps);
+    let start = from.first().map(String::as_str).unwrap_or("HEAD");
+    git(&top, &["worktree", "add", "-b", &branch, &path, start])?;
+    for dep in from.iter().skip(1) {
+        if let Err(e) = git(&path, &["merge", "--no-ff", "--no-edit", dep]) {
+            let _ = git(&path, &["merge", "--abort"]);
+            let _ = git(&top, &["worktree", "remove", "--force", &path]);
+            let _ = git(&top, &["branch", "-D", &branch]);
+            let _ = git(&top, &["worktree", "prune"]);
+            return Err(format!("The dependencies {} and {dep} conflict with each other, so {id} can't start from them: {e}", from[0]));
+        }
+    }
+    Ok(AgentWorktree { path, branch, base, from })
 }
 
 fn is_clean(path: &str) -> Result<bool, String> {
@@ -107,9 +139,13 @@ pub fn remove(root: &str, path: &str, branch: &str, force: bool) -> Result<Strin
 
 /// Merge a task branch into the main checkout's current branch (no fast-forward, so the
 /// task stays one unit in history). Aborts and reports on conflicts.
-pub fn merge(root: &str, branch: &str) -> Result<String, String> {
+pub fn merge(root: &str, branch: &str, requires: &[String]) -> Result<String, String> {
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
+    let pending = unmerged_deps(&top, requires);
+    if !pending.is_empty() {
+        return Err(format!("{branch} builds on {}, which isn't merged yet. Merge that first (otherwise its commits land twice), then this one.", pending.join(", ")));
+    }
     if !is_clean(&top)? {
         return Err("Commit or stash the changes in the main checkout first.".into());
     }
@@ -161,7 +197,7 @@ pub fn integrate_prepare(home: &Path, root: &str, branches: &[String], stamp: &s
     }
     let top = top_level(root).map_err(|_| "This project isn't a git repository.".to_string())?;
     let name = format!("integration-{}", valid_task_id(stamp)?);
-    let wt = add(home, &top, &name)?;
+    let wt = add(home, &top, &name, &[])?;
     let mut merged = vec![];
     let mut conflicts = vec![];
     for b in branches {
@@ -203,9 +239,9 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 }
 
 #[tauri::command]
-pub async fn task_worktree_add(root: String, task_id: String) -> Result<AgentWorktree, String> {
+pub async fn task_worktree_add(root: String, task_id: String, deps: Option<Vec<String>>) -> Result<AgentWorktree, String> {
     let home = dirs::home_dir().ok_or("no home directory")?;
-    blocking(move || add(&home, &root, &task_id)).await
+    blocking(move || add(&home, &root, &task_id, &deps.unwrap_or_default())).await
 }
 
 #[tauri::command]
@@ -214,8 +250,8 @@ pub async fn task_worktree_remove(root: String, path: String, branch: String, fo
 }
 
 #[tauri::command]
-pub async fn task_worktree_merge(root: String, branch: String) -> Result<String, String> {
-    blocking(move || merge(&root, &branch)).await
+pub async fn task_worktree_merge(root: String, branch: String, requires: Option<Vec<String>>) -> Result<String, String> {
+    blocking(move || merge(&root, &branch, &requires.unwrap_or_default())).await
 }
 
 #[tauri::command]
@@ -253,13 +289,13 @@ mod tests {
         sh(&repo, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]);
         let root = repo.to_string_lossy().to_string();
 
-        let wt = add(&home, &root, "T-7").unwrap();
+        let wt = add(&home, &root, "T-7", &[]).unwrap();
         assert_eq!(wt.branch, "tcon/T-7");
         assert_eq!(wt.base, "main");
         assert!(Path::new(&wt.path).join(".git").exists());
         assert!(wt.path.starts_with(&*home.to_string_lossy()));
         // Idempotent.
-        assert_eq!(add(&home, &root, "T-7").unwrap().path, wt.path);
+        assert_eq!(add(&home, &root, "T-7", &[]).unwrap().path, wt.path);
 
         let wtp = Path::new(&wt.path);
         std::fs::write(wtp.join("a.txt"), "x").unwrap();
@@ -272,12 +308,12 @@ mod tests {
         // The merge commit needs an identity (CI has none).
         sh(&repo, &["config", "user.email", "t@t"]);
         sh(&repo, &["config", "user.name", "t"]);
-        merge(&root, &wt.branch).unwrap();
+        merge(&root, &wt.branch, &[]).unwrap();
         assert!(repo.join("a.txt").exists());
         remove(&root, &wt.path, &wt.branch, false).unwrap();
         assert!(!wtp.exists());
-        assert!(merge(&root, "main").is_err());
-        assert!(add(&home, &root, "../x").is_err());
+        assert!(merge(&root, "main", &[]).is_err());
+        assert!(add(&home, &root, "../x", &[]).is_err());
         let _ = std::fs::remove_dir_all(base);
     }
 
@@ -302,7 +338,7 @@ mod tests {
 
         let mut branches = vec![];
         for (id, file, text) in [("T-1", "a.txt", "a\n"), ("T-2", "b.txt", "b\n"), ("T-3", "shared.txt", "three\n"), ("T-4", "shared.txt", "four\n")] {
-            let wt = add(&home, &root, id).unwrap();
+            let wt = add(&home, &root, id, &[]).unwrap();
             let p = Path::new(&wt.path);
             std::fs::write(p.join(file), text).unwrap();
             sh(p, &["add", "."]);
@@ -331,6 +367,43 @@ mod tests {
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "more"]);
         assert!(integrate_land(&root, &info.branch, "push-main", "t").unwrap_err().contains("integrate again"));
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn dependent_worktree_starts_from_unmerged_dependency() {
+        let base = std::env::temp_dir().join(format!("tcon-dep-{}", uuid::Uuid::new_v4()));
+        let repo = base.join("repo");
+        let home = base.join("home");
+        std::fs::create_dir_all(&repo).unwrap();
+        sh(&repo, &["init", "-q", "-b", "main"]);
+        sh(&repo, &["config", "user.email", "t@t"]);
+        sh(&repo, &["config", "user.name", "t"]);
+        sh(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let root = repo.to_string_lossy().to_string();
+        let mut branches = vec![];
+        for (id, file) in [("T-1", "one.txt"), ("T-2", "two.txt")] {
+            let wt = add(&home, &root, id, &[]).unwrap();
+            let p = Path::new(&wt.path);
+            std::fs::write(p.join(file), id).unwrap();
+            sh(p, &["add", "."]);
+            sh(p, &["commit", "-q", "-m", id]);
+            branches.push(wt.branch);
+        }
+        // A task without dependencies doesn't see their files; one with them does.
+        let plain = add(&home, &root, "T-3", &[]).unwrap();
+        assert!(!Path::new(&plain.path).join("one.txt").exists());
+        let one = add(&home, &root, "T-4", &branches[..1]).unwrap();
+        assert_eq!(one.from, vec!["tcon/T-1"]);
+        assert!(Path::new(&one.path).join("one.txt").exists() && !Path::new(&one.path).join("two.txt").exists());
+        let both = add(&home, &root, "T-5", &["tcon/T-1".into(), "tcon/T-2".into(), "tcon/T-404".into(), "main".into()]).unwrap();
+        assert_eq!(both.from, branches);
+        assert!(Path::new(&both.path).join("one.txt").exists() && Path::new(&both.path).join("two.txt").exists());
+
+        // Merge order: the dependent can't land before its dependency.
+        assert!(merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap_err().contains("tcon/T-1"));
+        merge(&root, "tcon/T-1", &[]).unwrap();
+        merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap();
         let _ = std::fs::remove_dir_all(base);
     }
 }
