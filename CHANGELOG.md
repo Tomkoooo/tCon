@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.3.0-alpha.2] - 2026-11-28
+
 ### Added
 - **5-hour usage always visible.** The account chip in the header now shows the 5-hour usage together with its reset time ("5h 62% · resets 15:00") whenever a 5-hour window is running. The weekly usage is shown next to it, or on its own while no 5-hour window has started; turn the weekly part off with **Show weekly usage** (Settings → Tasks, next to the usage reserve). The tooltip says when each value was last seen.
 - **Usage reserve for automation.** Set how much of your Claude 5-hour and weekly limit the run queue may use (Settings → Tasks, or per project in the Run queue panel): once usage gets within the reserve (e.g. keep 20% free), no new agents start and running ones finish, so you keep something for yourself. With **Continue after the reset** the queue starts again by itself when the limit resets; the Run queue panel shows "Paused for the usage reserve · resumes 15:00". It relies on the usage warnings Claude prints, so nothing is held back until one has been seen.
@@ -104,7 +106,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.1...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...HEAD
+[0.3.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.2.0-alpha.1...v0.3.0-alpha.1
 [0.2.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.1.0-alpha.2...v0.2.0-alpha.1
 [0.1.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
