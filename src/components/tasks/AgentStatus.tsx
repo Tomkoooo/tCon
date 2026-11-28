@@ -7,6 +7,7 @@ import { boardRoots, openAgentTerminal, resumeQueue, stopAfterCurrent, stopAgent
 import { openBoard } from "../../tasks/actions";
 import { PHASE_LABEL, collectAgents, elapsed, summarize, taskPhase, type AgentEntry } from "../../tasks/status";
 import type { Task } from "../../tasks/types";
+import { useNetwork } from "../../tasks/network";
 import { Icon } from "../icons";
 import { AgentChip, ClaudeMark } from "./parts";
 
@@ -95,6 +96,7 @@ export function AgentStatusItem() {
     };
   }, [open]);
   const c = summarize(agents);
+  const online = useNetwork((s) => s.online);
   const paused = Object.values(boards).some((b) => b.state?.board.settings.paused);
   if (!agents.length && !paused) return null;
   const parts = [
@@ -112,8 +114,9 @@ export function AgentStatusItem() {
     <div className="tka-anchor" ref={ref}>
       <button className={`sb-item clickable${c.needsYou ? " attn" : ""}`} title="Task agents" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <ClaudeMark size={11} />
-        {parts.length ? parts.join(" · ") : "agents idle"}
+        {parts.length ? parts.join(" · ") : online ? "agents idle" : "agents"}
         {paused && <span className="sb-sep">· stopped</span>}
+        {!online && <span className="sb-sep" title="No connection to Claude: agents wait and continue when it's back">· offline, paused</span>}
       </button>
       {open && (
         <div className="tka-pop" role="dialog" aria-label="Task agents">

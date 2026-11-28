@@ -19,6 +19,7 @@ import { isSessionId, sessionsApi } from "../claudeSessions";
 import { accountEnv } from "../store/accounts";
 import { handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
+import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -543,6 +544,8 @@ export async function pumpQueue(root: string): Promise<void> {
     for (let guard = 0; guard < 32; guard++) {
       const state = useTasks.getState().boards[root]?.state;
       if (!state || !projectForRoot(root)) return;
+      // Offline: the queue waits (paused) and carries on when the connection is back.
+      if (!isOnline()) return;
       const input = schedInput(state, oneShot.has(root));
       const r = schedule(input);
       if (!r.start.length) {
@@ -600,6 +603,35 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
   }
 }
 
+/** root::id → agents parked until the connection is back. */
+const netWaiting = new Set<string>();
+
+/** Park an interrupted agent until the network returns (logged once). */
+async function waitForNetwork(root: string, id: string, why: string) {
+  const key = keyOf(root, id);
+  const first = !netWaiting.has(key);
+  netWaiting.add(key);
+  await useTasks.getState().update(root, id, { agent: "interrupted", paneId: "", ...(first ? { log: `${why} — offline, will resume when the connection is back` } : {}) });
+}
+
+/** The connection is back: continue the parked agents and let the queues start more. */
+async function onNetworkBack() {
+  const parked = [...netWaiting];
+  netWaiting.clear();
+  for (const key of parked) {
+    const at = key.lastIndexOf("::");
+    const root = key.slice(0, at);
+    const id = key.slice(at + 2);
+    const t = taskById(root, id);
+    if (t?.agent === "interrupted" && !livePane(t)) await resumeAgent(root, id, "Network is back");
+  }
+  for (const root of Object.keys(useTasks.getState().boards)) {
+    const st = useTasks.getState().boards[root]?.state;
+    if (st) offerResume(root, st);
+    void pumpQueue(root);
+  }
+}
+
 /** Mark agents whose tCon pane is gone (closed, exited, app restarted). Agents with a session
  *  become `interrupted` (resumable); an error exit is retried with backoff. */
 async function reapDeadAgents(root: string) {
@@ -625,13 +657,23 @@ async function reapDeadAgents(root: string) {
       const found = findPane(useWorkspace.getState(), t.paneId);
       const errored = !!found && found[1].exited && (found[1].exitCode ?? 0) !== 0;
       const n = retries.get(key) ?? 0;
+      // An error exit with no network is not the agent's fault: wait, don't count a retry.
+      if (errored && !(await checkOnline())) {
+        await waitForNetwork(root, t.id, "Claude exited and the network is down");
+        continue;
+      }
       if (errored && n < MAX_RETRIES) {
         retries.set(key, n + 1);
         const delay = 5000 * 4 ** n;
         await useTasks.getState().update(root, t.id, { agent: "interrupted", log: `Claude exited with an error — retrying in ${Math.round(delay / 1000)} s (${n + 1}/${MAX_RETRIES})` });
         window.setTimeout(() => {
           const cur = taskById(root, t.id);
-          if (cur?.agent === "interrupted") void resumeAgent(root, t.id, `Retry ${n + 1}`);
+          if (cur?.agent !== "interrupted") return;
+          void checkOnline().then((up) => {
+            if (up) return void resumeAgent(root, t.id, `Retry ${n + 1}`);
+            retries.set(key, n); // the outage doesn't use up a retry
+            void waitForNetwork(root, t.id, "Network is down");
+          });
         }, delay);
       } else if (errored) {
         retries.delete(key);
@@ -653,7 +695,11 @@ function offerResume(root: string, state: BoardState) {
   for (const t of state.tasks) {
     if (t.agent !== "interrupted" || livePane(t)) continue;
     const key = keyOf(root, t.id);
-    if (askedResume.has(key) || retries.has(key)) continue;
+    if (askedResume.has(key) || retries.has(key) || netWaiting.has(key)) continue;
+    if (!isOnline()) {
+      void waitForNetwork(root, t.id, "Interrupted");
+      continue;
+    }
     askedResume.add(key);
     if (state.board.settings.resumeInterrupted === "auto") void resumeAgent(root, t.id, "Resumed after an interruption");
     else useTasks.getState().pushPrompt({ root, taskId: t.id, title: t.title, kind: "resume" });
@@ -793,6 +839,9 @@ export function installAgentRuntime(): () => void {
   runtimeInstalled = true;
   window.setTimeout(() => void refreshInstalledSkill(), 3000);
   const offAutoSwitch = installAutoSwitch();
+  const offNet = installNetworkWatch();
+  const offBack = onBackOnline(() => void onNetworkBack());
+  void checkOnline();
 
   const offLoad = onBoardLoaded((root, prev, next) => {
     // Never on the first load of a board.
@@ -854,6 +903,8 @@ export function installAgentRuntime(): () => void {
   return () => {
     runtimeInstalled = false;
     offAutoSwitch();
+    offNet();
+    offBack();
     offLoad();
     offWs();
     offAcct();

@@ -25,6 +25,9 @@ const AGENT_HEADINGS: [&str; 3] = ["plan", "progress log", "verification"];
 /// Serializes the app's own read-modify-write cycles (Claude's edits can still interleave).
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// Boards loaded during this run (so quitting can mark their running agents).
+static ROOTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
 // ---------------- model ----------------
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -744,11 +747,49 @@ fn ensure_init(root: &str) -> Result<Board, String> {
 // ---------------- operations ----------------
 
 pub fn load(root: &str) -> BoardState {
+    {
+        let mut roots = ROOTS.lock();
+        if !roots.iter().any(|r| r == root) {
+            roots.push(root.to_string());
+        }
+    }
     let initialized = tcon_dir(root).is_dir();
     let board = read_board(root);
     let (tasks, errors) = read_tasks(root);
     let columns = reconcile(&board, &tasks);
     BoardState { board, tasks, columns, initialized, errors }
+}
+
+/// The app is quitting: agents that were running or blocked (and have a Claude session to
+/// resume) become `interrupted` with a log line, so the next start continues them even if
+/// the terminal snapshot was never saved. Returns the ids it changed.
+pub fn mark_closing_in(root: &str) -> Vec<String> {
+    let _g = LOCK.lock();
+    let mut changed = Vec::new();
+    let (tasks, _) = read_tasks(root);
+    for t in tasks {
+        if !(t.agent == "running" || t.agent == "blocked") || t.session.trim().is_empty() {
+            continue;
+        }
+        let patch = TaskPatch {
+            agent: Some("interrupted".into()),
+            pane_id: Some(String::new()),
+            log: Some("App closed — will resume".into()),
+            ..Default::default()
+        };
+        if update_locked(root, &t.id, patch).is_ok() {
+            changed.push(t.id);
+        }
+    }
+    changed
+}
+
+/// `mark_closing_in` for every board loaded in this run.
+pub fn mark_closing() {
+    let roots: Vec<String> = ROOTS.lock().clone();
+    for r in roots {
+        mark_closing_in(&r);
+    }
 }
 
 pub fn create(root: &str, title: &str, description: &str, status: &str) -> Result<Task, String> {
@@ -1112,6 +1153,32 @@ mod tests {
             description: "Users report a loop.\n\n## Notes from the meeting\n- happens on Safari".into(),
             sections: "## Plan\n1. look\n\n## Progress log\n- 2026-11-27 10:00 — Created\n\n## Verification".into(),
         }
+    }
+
+    #[test]
+    fn quitting_marks_running_agents_interrupted() {
+        let root = tmp("quit");
+        let r = root.to_str().unwrap();
+        let mut a = sample();
+        a.id = "T-1".into();
+        let mut b = sample();
+        b.id = "T-2".into();
+        b.agent = "idle".into();
+        let mut c = sample();
+        c.id = "T-3".into();
+        c.session = String::new();
+        fs::create_dir_all(tasks_dir(r)).unwrap();
+        for t in [&a, &b, &c] {
+            write_task(r, t).unwrap();
+        }
+        assert_eq!(mark_closing_in(r), vec!["T-1".to_string()]);
+        let a = read_task(r, "T-1").unwrap();
+        assert_eq!(a.agent, "interrupted");
+        assert!(a.pane_id.is_empty());
+        assert!(a.sections.contains("App closed — will resume"));
+        assert_eq!(read_task(r, "T-2").unwrap().agent, "idle");
+        assert_eq!(read_task(r, "T-3").unwrap().agent, "running");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

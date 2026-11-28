@@ -8,6 +8,7 @@ mod db;
 mod fs;
 mod git;
 mod limits;
+mod net;
 pub mod osc;
 mod pty;
 mod search;
@@ -245,6 +246,7 @@ pub fn run() {
             fs::fs_create_project_dir,
             fs::fs_watch,
             fs::fs_unwatch,
+            net::net_check,
             tasks::tasks_load,
             tasks::tasks_init,
             tasks::task_create,
@@ -288,6 +290,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
+                tasks::mark_closing();
                 app.state::<PtyManager>().kill_all();
             }
             // Dock icon clicked while the main window is hidden.
