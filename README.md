@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.svg" width="96" alt="">
+  <img src="assets/icons/tcon_icon.svg" width="96" alt="">
 </p>
 
 <h1 align="center">tCon</h1>

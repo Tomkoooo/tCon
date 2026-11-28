@@ -5,8 +5,9 @@
 
 use tauri::AppHandle;
 
-const DEFAULT: &[u8] = include_bytes!("../../assets/icon.png");
+const DEFAULT: &[u8] = include_bytes!("../../assets/icons/tcon_icon.png");
 const VARIANTS: &[(&str, &[u8])] = &[
+    ("previous", include_bytes!("../../assets/icons/previous.png")),
     ("classic", include_bytes!("../../assets/icons/classic.png")),
     ("light", include_bytes!("../../assets/icons/light.png")),
     ("mono", include_bytes!("../../assets/icons/mono.png")),

@@ -2,7 +2,8 @@
 // path to an image. macOS swaps the Dock icon of the running app; other platforms set the window
 // icon. The .app bundle (Finder) icon is never changed.
 import { invoke } from "@tauri-apps/api/core";
-import defaultSvg from "../../assets/icon.svg";
+import defaultSvg from "../../assets/icons/tcon_icon.svg";
+import previousSvg from "../../assets/icons/previous.svg";
 import classicSvg from "../../assets/icons/classic.svg";
 import lightSvg from "../../assets/icons/light.svg";
 import monoSvg from "../../assets/icons/mono.svg";
@@ -11,6 +12,7 @@ export const APP_ICON_KEY = "app.icon";
 
 export const APP_ICON_VARIANTS: { id: string; label: string; src: string }[] = [
   { id: "default", label: "Default", src: defaultSvg },
+  { id: "previous", label: "Previous", src: previousSvg },
   { id: "classic", label: "Classic", src: classicSvg },
   { id: "light", label: "Light", src: lightSvg },
   { id: "mono", label: "Graphite", src: monoSvg },
