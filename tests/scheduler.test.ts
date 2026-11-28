@@ -5,7 +5,7 @@ import { insertIntoQueue, planMeta, previewGroups, schedule, type SchedInput, ty
 
 const mk = (id: string, files: string[] | null, extra: Partial<SchedTask> = {}): SchedTask => ({
   id, status: "todo", agent: "queued", priority: "none",
-  meta: { files, parallelSafe: files ? true : null, depends: [] }, ...extra,
+  meta: { files, parallelSafe: files ? true : null, depends: [], phase: null, conflictsWith: [] }, ...extra,
 });
 const input = (tasks: SchedTask[], over: Partial<SchedInput> = {}): SchedInput => ({
   queue: tasks.map((t) => t.id), tasks: new Map(tasks.map((t) => [t.id, t])), running: [],
@@ -17,7 +17,7 @@ test("planMeta reads the triage lines", () => {
   assert.deepEqual(m.files, ["src/a.ts", "src-tauri/src/b.rs"]);
   assert.equal(m.parallelSafe, false);
   assert.deepEqual(m.depends.sort(), ["T-1", "T-2"]);
-  assert.deepEqual(planMeta({ id: "T-1", sections: "## Plan\n" }), { files: null, parallelSafe: null, depends: [] });
+  assert.deepEqual(planMeta({ id: "T-1", sections: "## Plan\n" }), { files: null, parallelSafe: null, depends: [], phase: null, conflictsWith: [] });
 });
 
 test("rolling fills free slots in queue order", () => {
@@ -30,7 +30,7 @@ test("rolling fills free slots in queue order", () => {
 
 test("dependencies hold tasks back until review/done", () => {
   const dep = mk("T-1", null, { agent: "idle", status: "in-progress" });
-  const t2 = mk("T-2", null, { meta: { files: null, parallelSafe: null, depends: ["T-1"] } });
+  const t2 = mk("T-2", null, { meta: { files: null, parallelSafe: null, depends: ["T-1"], phase: null, conflictsWith: [] } });
   const r = schedule(input([dep, t2], { queue: ["T-2"] }));
   assert.deepEqual(r.start, []);
   assert.match(r.waiting.get("T-2")!, /T-1/);
@@ -66,4 +66,27 @@ test("queue insertion by position", () => {
   assert.deepEqual(insertIntoQueue(["A", "B"], ["N"], "end", p), ["A", "B", "N"]);
   assert.deepEqual(insertIntoQueue(["A", "B"], ["N"], "front", p), ["N", "A", "B"]);
   assert.deepEqual(insertIntoQueue(["A", "C", "B"], ["N"], "priority", p), ["A", "C", "N", "B"]);
+});
+
+test("planMeta reads Phase and Conflicts-with", () => {
+  const m = planMeta({ id: "T-5", sections: "## Plan\nPhase: 2 — after T-3\nConflicts-with: T-6 (same panel), T-7, T-5\n" });
+  assert.equal(m.phase, 2);
+  assert.deepEqual(m.conflictsWith, ["T-6", "T-7"]);
+});
+
+test("phase 1 tasks start before phase 2 tasks", () => {
+  const late = mk("T-1", ["a"], { meta: { files: ["a"], parallelSafe: true, depends: [], phase: 2, conflictsWith: [] } });
+  const early = mk("T-2", ["b"]);
+  assert.deepEqual(schedule(input([late, early], { maxAgents: 1 })).start, ["T-2"]);
+});
+
+test("Conflicts-with keeps same-component tasks apart in parallel-safe mode", () => {
+  const a = mk("T-1", ["a"]);
+  const b = mk("T-2", ["b"], { meta: { files: ["b"], parallelSafe: true, depends: [], phase: null, conflictsWith: ["T-1"] } });
+  const c = mk("T-3", ["c"]);
+  const r = schedule(input([a, b, c], { runMode: "parallel-safe", maxAgents: 3 }));
+  assert.deepEqual(r.start, ["T-1", "T-3"]);
+  assert.match(r.waiting.get("T-2")!, /T-1/);
+  const r2 = schedule(input([b, c], { runMode: "parallel-safe", maxAgents: 3, running: ["T-1"], tasks: new Map([a, b, c].map((t) => [t.id, t])) }));
+  assert.deepEqual(r2.start, ["T-3"]);
 });

@@ -12,19 +12,25 @@ export interface PlanMeta {
   parallelSafe: boolean | null;
   /** Task ids from `Depends:` lines and the `depends:` frontmatter. */
   depends: string[];
+  /** `Phase:` line (1 = independent work, 2 = builds on phase 1, …); null = not stated. */
+  phase: number | null;
+  /** `Conflicts-with:` ids: tasks touching the same component; they never run at the same time. */
+  conflictsWith: string[];
 }
 
 const ID = /\bT-\d+\b/g;
 
-/** Read the triage lines (`Files:`, `Parallel-safe:`, `Depends:`) from a task's `## Plan`. */
+/** Read the triage lines (`Files:`, `Parallel-safe:`, `Depends:`, `Phase:`, `Conflicts-with:`) from a task's `## Plan`. */
 export function planMeta(task: Pick<Task, "sections" | "id"> & { depends?: string[] }): PlanMeta {
   const plan = /(?:^|\n)## Plan\s*\n([\s\S]*?)(?=\n## |$)/i.exec(task.sections ?? "")?.[1] ?? "";
   let files: string[] | null = null;
   let parallelSafe: boolean | null = null;
+  let phase: number | null = null;
+  const conflictsWith = new Set<string>();
   const depends = new Set<string>(task.depends ?? []);
   for (const raw of plan.split("\n")) {
     const line = raw.replace(/^\s*[-*]\s*/, "").replace(/\*\*/g, "").trim();
-    const m = /^(files|parallel[- ]safe|depends(?: on)?)\s*:\s*(.*)$/i.exec(line);
+    const m = /^(files|parallel[- ]safe|depends(?: on)?|phase|conflicts?[- ]with)\s*:\s*(.*)$/i.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const val = m[2].trim();
@@ -35,11 +41,16 @@ export function planMeta(task: Pick<Task, "sections" | "id"> & { depends?: strin
         .filter((f) => f && f !== "-" && f.toLowerCase() !== "none");
     } else if (key.startsWith("parallel")) {
       parallelSafe = /^(yes|true|igen)\b/i.test(val) ? true : /^(no|false|nem)\b/i.test(val) ? false : null;
+    } else if (key === "phase") {
+      const n = /\d+/.exec(val);
+      phase = n ? Number(n[0]) : null;
+    } else if (key.startsWith("conflict")) {
+      for (const id of val.match(ID) ?? []) if (id !== task.id) conflictsWith.add(id);
     } else {
       for (const id of val.match(ID) ?? []) if (id !== task.id) depends.add(id);
     }
   }
-  return { files, parallelSafe, depends: [...depends] };
+  return { files, parallelSafe, depends: [...depends], phase, conflictsWith: [...conflictsWith] };
 }
 
 export interface SchedTask {
@@ -84,6 +95,16 @@ export function depsReady(t: SchedTask, tasks: Map<string, SchedTask>): string[]
 /** A task that must run alone: no Files line, or Parallel-safe: no. */
 const exclusive = (t: SchedTask) => t.meta.files === null || t.meta.parallelSafe === false;
 
+/** Two tasks must not run together when either names the other in `Conflicts-with:`. */
+export function conflicts(a: SchedTask, b: SchedTask): boolean {
+  return a.meta.conflictsWith.includes(b.id) || b.meta.conflictsWith.includes(a.id);
+}
+
+/** Stable sort by plan phase (tasks without a `Phase:` count as phase 1), so phase 1 starts before phase 2. */
+function byPhase(list: SchedTask[]): SchedTask[] {
+  return list.map((t, i) => ({ t, i })).sort((a, b) => (a.t.meta.phase ?? 1) - (b.t.meta.phase ?? 1) || a.i - b.i).map((x) => x.t);
+}
+
 function overlaps(a: string[], b: Set<string>): boolean {
   return a.some((f) => b.has(f));
 }
@@ -101,6 +122,7 @@ export function schedule(input: SchedInput): SchedResult {
     }
     eligible.push(t);
   }
+  eligible.splice(0, eligible.length, ...byPhase(eligible));
   const reason = (msg: string, from = 0) => eligible.slice(from).forEach((t) => !waiting.has(t.id) && waiting.set(t.id, msg));
 
   if (input.paused && !input.oneShot) {
@@ -140,11 +162,15 @@ export function schedule(input: SchedInput): SchedResult {
 
   // parallel-safe: greedy, in queue order, skipping tasks whose files overlap.
   const busyFiles = new Set<string>();
+  const busy: SchedTask[] = [];
   let anyExclusiveRunning = false;
   for (const id of input.running) {
     const t = input.tasks.get(id);
     if (!t || exclusive(t)) anyExclusiveRunning = true;
-    else t.meta.files!.forEach((f) => busyFiles.add(f));
+    else {
+      t.meta.files!.forEach((f) => busyFiles.add(f));
+      busy.push(t);
+    }
   }
   if (anyExclusiveRunning) {
     reason("Waits for an agent that must run alone");
@@ -168,7 +194,13 @@ export function schedule(input: SchedInput): SchedResult {
       waiting.set(t.id, "Touches the same files as a running task");
       continue;
     }
+    const clash = busy.find((b) => conflicts(t, b));
+    if (clash) {
+      waiting.set(t.id, `Same component as ${clash.id}`);
+      continue;
+    }
     start.push(t.id);
+    busy.push(t);
     t.meta.files!.forEach((f) => busyFiles.add(f));
   }
   reason("Waits for a free agent slot");

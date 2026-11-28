@@ -92,6 +92,18 @@ export function buildPrompt(task: Task, root: string, mode: AgentMode = "work", 
   `);
 }
 
+/** Extra triage instructions when several tasks are planned together: they will be worked by
+ *  several agents at once, so the plan is phased and tells them how to stay out of each other's way. */
+const MULTI_AGENT_PLAN = `These tasks will be worked by several agents at the same time, so plan them as one batch.
+    Group them into phases: Phase 1 = tasks that need nothing from the others, Phase 2 = tasks that build on phase 1, and so on.
+    End every plan with a "Phase: N" line (plus "Depends: T-x" for the earlier-phase tasks it needs) and a
+    "Conflicts-with: T-x, T-y" line naming tasks that change the same component or file, even if their Files lines differ
+    (leave it out if there are none): tCon never runs those together. Prefer splitting work so two agents rarely touch the same file.
+    Branching strategy to follow: independent tasks branch from the base branch, a dependent task branches from the branch of
+    the task it depends on, and tasks in the same component run one after the other. Write one line per task about this under its ## Plan too.
+    Also write the batch overview to .tcon/plans/<yyyy-mm-dd-hhmm>.md: a table of phase, task, depends, conflicts and branch base,
+    and mark which tasks can run in parallel.`;
+
 /** Triage prompt for one or more tasks: plan only, no code changes, no commits. */
 export function buildPlanPrompt(tasks: Task[], root: string): string {
   const list = tasks.map((t) => `${t.id} ("${oneLine(t.title)}")`).join(", ");
@@ -105,6 +117,7 @@ export function buildPlanPrompt(tasks: Task[], root: string): string {
     a "Depends: T-x" line (and depends: [T-x] in the frontmatter). Set priority and labels if empty,
     then set status: todo and agent: idle and log "Triaged — plan written".
     If a task is too unclear to plan, leave it in inbox with agent: idle and log the question.
+    ${tasks.length > 1 ? MULTI_AGENT_PLAN : "Other agents may work next to this one: keep the Files line exact so tCon can keep it apart from them."}
     Finish with a short summary of the plans and any dependencies between the tasks.
   `);
 }
@@ -164,7 +177,12 @@ export function schedInput(state: BoardState, oneShotRun = false): SchedInput {
 /** What the queue panel shows: why each queued task waits, and the start groups. */
 export function queuePreview(state: BoardState) {
   const input = schedInput(state);
-  return { order: input.queue, waiting: schedule(input).waiting, groups: previewGroups(input) };
+  const phases = new Map<string, { phase: number; after: string[] }>();
+  for (const id of input.queue) {
+    const m = input.tasks.get(id)?.meta;
+    if (m?.phase != null) phases.set(id, { phase: m.phase, after: m.depends });
+  }
+  return { order: input.queue, waiting: schedule(input).waiting, groups: previewGroups(input), phases };
 }
 
 /** root::id of agents being launched or reaped right now (their task file is in flux). */

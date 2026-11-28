@@ -8,7 +8,7 @@ import {
 import { useTasks } from "../../tasks/store";
 import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
 import { Icon } from "../icons";
-import { CommitInput, Segmented, Select, Toggle } from "../ui";
+import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
 import { useSetting } from "../settingsKit";
 
@@ -231,6 +231,9 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               <PriorityIcon priority={t.priority} size={12} />
               <span className="tkq-id">{t.id}</span>
               <span className="tkq-name" title={t.title}>{t.title}</span>
+              {preview.phases.get(id) && (
+                <Badge>{`Phase ${preview.phases.get(id)!.phase}${preview.phases.get(id)!.after.length ? ` · after ${preview.phases.get(id)!.after.join(", ")}` : ""}`}</Badge>
+              )}
               <span className="sb-spacer" />
               <span className="tkq-why" title={preview.waiting.get(id)}>
                 {group === 0 && !paused ? "Starts now" : group > 0 ? `Group ${group + 1}` : preview.waiting.get(id) ?? ""}
