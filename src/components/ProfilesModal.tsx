@@ -16,7 +16,7 @@ import { AppearanceSection, KeybindingsSection, TerminalSection, openConfigInEdi
 import { SecuritySection } from "./SecuritySettings";
 import { BackgroundSection } from "./BackgroundSettings";
 import { SettingRow, SettingsGroup, SettingsSearch, SettingsSection, useSetting } from "./settingsKit";
-import { usageText } from "../accountRotation";
+import { USAGE_SHOW_WEEKLY_SETTING, usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING } from "../autoSwitch";
 import { CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_WEEKLY_SETTING, USAGE_RESUME_SETTING } from "../tasks/agent";
 import { BrowserSection } from "./browser/BrowserSettings";
@@ -190,7 +190,8 @@ function AccountCard({ account, hasProject }: { account: Account; hasProject: bo
   const st = useAccounts((s) => s.status[account.id]);
   const activeId = useAccounts((s) => s.activeId);
   const loggingIn = useAccounts((s) => Object.values(s.logins).includes(account.id));
-  const use = usageText(useAccounts((s) => s.limits[account.id]), useAccounts((s) => s.usage[account.id]));
+  const [showWeekly] = useSetting<boolean>(USAGE_SHOW_WEEKLY_SETTING, true);
+  const use = usageText(useAccounts((s) => s.limits[account.id]), useAccounts((s) => s.usage[account.id]), Date.now(), showWeekly);
   const acc = useAccounts.getState;
   const active = account.id === activeId;
   const loggedIn = !!st?.loggedIn;
@@ -298,8 +299,17 @@ function UsageReserveRows() {
   const [rw, setRw] = useSetting<number>(USAGE_RESERVE_WEEKLY_SETTING, 0);
   const [resume, setResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
   const opts = (cur: number) => (RESERVE_STEPS.includes(cur) ? RESERVE_STEPS : [...RESERVE_STEPS, cur].sort((a, b) => a - b)).map((n) => <option key={n} value={n}>{n === 0 ? "Off (use everything)" : `Keep ${n}% free`}</option>);
+  const [showWeekly, setShowWeekly] = useSetting<boolean>(USAGE_SHOW_WEEKLY_SETTING, true);
   return (
     <>
+      <SettingRow
+        label="Show weekly usage"
+        settingKey={USAGE_SHOW_WEEKLY_SETTING}
+        keywords="usage limit weekly week 5h session account chip header"
+        description="The 5-hour usage and its reset time are always shown. Turn this on to show the weekly usage next to it; off, the weekly usage appears only while no 5-hour window is running."
+      >
+        <Toggle checked={showWeekly} onChange={setShowWeekly} />
+      </SettingRow>
       <SettingRow
         label="Usage reserve: 5-hour limit"
         settingKey={USAGE_RESERVE_5H_SETTING}

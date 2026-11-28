@@ -4,7 +4,7 @@ import { useWorkspace } from "../store/workspace";
 import type { Account, AuthStatus } from "../types";
 import { useContextMenu, type MenuItem } from "./ContextMenu";
 import { Icon } from "./icons";
-import { usageText } from "../accountRotation";
+import { USAGE_SHOW_WEEKLY_SETTING, usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING, autoSwitchMode } from "../autoSwitch";
 import { useTheming } from "../theming/store";
 
@@ -40,6 +40,7 @@ export function AccountChip() {
   const limits = useAccounts((s) => s.limits);
   const usage = useAccounts((s) => s.usage);
   useTheming((s) => s.settings[AUTO_SWITCH_SETTING]); // re-render the menu check
+  const showWeekly = useTheming((s) => s.settings[USAGE_SHOW_WEEKLY_SETTING]) !== false;
   const menu = useContextMenu();
 
   const active = accounts.find((a) => a.id === activeId) ?? accounts[0];
@@ -47,7 +48,7 @@ export function AccountChip() {
   const loggedIn = !!st?.loggedIn;
   const plan = planLabel(st);
   const error = st && "error" in st ? st.error : null;
-  const use = usageText(limits[active.id], usage[active.id]);
+  const use = usageText(limits[active.id], usage[active.id], Date.now(), showWeekly);
 
   const open = (e: React.MouseEvent) => {
     const acc = useAccounts.getState();
@@ -105,7 +106,7 @@ export function AccountChip() {
       items.push("sep", { header: "Switch account" });
       for (const a of accounts) {
         const s = acc.status[a.id];
-        const u = usageText(acc.limits[a.id], acc.usage[a.id]);
+        const u = usageText(acc.limits[a.id], acc.usage[a.id], Date.now(), showWeekly);
         items.push({
           label: accountLabel(a, s),
           hint: !s?.loggedIn ? "logged out" : u ? u.short : planLabel(s) ?? undefined,

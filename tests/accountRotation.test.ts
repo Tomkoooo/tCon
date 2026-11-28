@@ -46,5 +46,9 @@ test("weekly and 5-hour usage are told apart", async () => {
   assert.equal(limitWindow("5-hour limit reached ∙ resets 3pm"), "session");
   const u = (percent: number) => ({ percent, resetAt: null, at: NOW, message: "" });
   assert.equal(usageText(undefined, { session: u(85), weekly: u(40) }, NOW)?.short, "5h 85% · Week 40%");
+  assert.equal(usageText(undefined, { session: u(85), weekly: u(40) }, NOW, false)?.short, "5h 85%");
+  assert.equal(usageText(undefined, { weekly: u(40) }, NOW, false)?.short, "Week 40%");
+  const r = { ...u(62), resetAt: NOW + 3_600_000 };
+  assert.match(usageText(undefined, { session: r }, NOW)!.short, /^5h 62% · resets /);
   assert.match(usageText({ ...lim(86_400_000), window: "weekly" }, undefined, NOW)!.short, /^Weekly limit · resets/);
 });

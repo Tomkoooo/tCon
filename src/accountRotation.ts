@@ -99,21 +99,34 @@ export function formatReset(at: number, now: number = Date.now()): string {
 
 const WINDOW_LABEL: Record<UsageWindow, string> = { session: "5h", weekly: "Week" };
 
-/** Short usage line for an account: "Limited · resets 15:00", "5h 85% · Week 40%". */
-export function usageText(limit: AccountLimit | undefined, usage: AccountUsageByWindow | undefined, now: number = Date.now()): { short: string; long: string; limited: boolean } | null {
+/** Setting: also show the weekly usage next to the 5-hour one (default on). */
+export const USAGE_SHOW_WEEKLY_SETTING = "usage.showWeekly";
+
+/**
+ * Short usage line for an account: "Limited · resets 15:00", "5h 85% · resets 15:00 · Week 40%".
+ * The 5-hour usage is always shown while a 5-hour window is running. The weekly one is added
+ * when `showWeekly` is on, and stands in for it when no 5-hour window has started.
+ */
+export function usageText(
+  limit: AccountLimit | undefined,
+  usage: AccountUsageByWindow | undefined,
+  now: number = Date.now(),
+  showWeekly: boolean = true,
+): { short: string; long: string; limited: boolean } | null {
   if (limit && isLimited(limit, now)) {
     const at = limitedUntil(limit);
     const when = limit.resetAt ? `resets ${formatReset(at, now)}` : `retry after ${formatReset(at, now)}`;
     const which = limit.window === "weekly" ? "Weekly limit" : "Limited";
     return { short: `${which} · ${when}`, long: `${limit.window === "weekly" ? "Weekly usage" : "Usage"} limit reached, ${when}\n${limit.message}`, limited: true };
   }
-  const parts: string[] = [];
-  const lines: string[] = [];
-  for (const w of ["session", "weekly"] as UsageWindow[]) {
-    const u = usage?.[w];
-    if (!u || !usageCurrent(u, now)) continue;
-    parts.push(`${WINDOW_LABEL[w]} ${u.percent !== null ? `${u.percent}%` : "near limit"}`);
-    lines.push(`${w === "weekly" ? "Weekly" : "5-hour"}: ${u.percent !== null ? `${u.percent}% used` : "near the limit"}${u.resetAt ? `, resets ${formatReset(u.resetAt, now)}` : ""}`);
-  }
-  return parts.length ? { short: parts.join(" · "), long: lines.join("\n"), limited: false } : null;
+  const session = usage?.session && usageCurrent(usage.session, now) ? usage.session : undefined;
+  const weekly = usage?.weekly && usageCurrent(usage.weekly, now) ? usage.weekly : undefined;
+  const shown: [UsageWindow, AccountUsage][] = [];
+  if (session) shown.push(["session", session]);
+  if (weekly && (showWeekly || !session)) shown.push(["weekly", weekly]);
+  if (!shown.length) return null;
+  const pct = (u: AccountUsage) => (u.percent !== null ? `${u.percent}%` : "near limit");
+  const parts = shown.map(([w, u]) => `${WINDOW_LABEL[w]} ${pct(u)}${w === "session" && u.resetAt ? ` · resets ${formatReset(u.resetAt, now)}` : ""}`);
+  const lines = shown.map(([w, u]) => `${w === "weekly" ? "Weekly" : "5-hour"}: ${u.percent !== null ? `${u.percent}% used` : "near the limit"}${u.resetAt ? `, resets ${formatReset(u.resetAt, now)}` : ""}${u.at ? ` (seen ${formatReset(u.at, now)})` : ""}`);
+  return { short: parts.join(" · "), long: lines.join("\n"), limited: false };
 }
