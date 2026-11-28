@@ -56,6 +56,11 @@ export interface BoardSettings {
   resumeInterrupted: "ask" | "auto";
   /** switch to the next Claude account when an agent hits a usage limit */
   autoSwitchAccount: boolean;
+  /** percent of the 5-hour limit automation leaves unused (-1 = global setting, 0 = off) */
+  usageReserve5h: number;
+  usageReserveWeekly: number;
+  /** continue the queue after the limit resets */
+  usageResume: "global" | "on" | "off";
   /** review agent: off | manual (button on Review cards) | auto (starts when tasks reach Review) */
   reviewMode: "off" | "manual" | "auto";
   /** where a verified integration goes: a pull request, or a push to the base branch */
@@ -78,6 +83,9 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   linkNodeModules: true,
   resumeInterrupted: "ask",
   autoSwitchAccount: false,
+  usageReserve5h: -1,
+  usageReserveWeekly: -1,
+  usageResume: "global",
   reviewMode: "off",
   reviewTarget: "branch",
   reviewAutoFix: false,

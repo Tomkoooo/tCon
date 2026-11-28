@@ -18,11 +18,11 @@ import { BackgroundSection } from "./BackgroundSettings";
 import { SettingRow, SettingsGroup, SettingsSearch, SettingsSection, useSetting } from "./settingsKit";
 import { usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING } from "../autoSwitch";
-import { CLOSE_AGENT_TERMINALS_SETTING } from "../tasks/agent";
+import { CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_WEEKLY_SETTING, USAGE_RESUME_SETTING } from "../tasks/agent";
 import { BrowserSection } from "./browser/BrowserSettings";
 import { UpdatesSection } from "./UpdateSettings";
 import { NotificationsSection } from "./NotificationSettings";
-import { Badge, CommitInput, Segmented, Toggle } from "./ui";
+import { Badge, CommitInput, Segmented, Select, Toggle } from "./ui";
 import { Icon } from "./icons";
 
 const SECTIONS = [
@@ -291,6 +291,43 @@ export function ModelPicker({ value, onChange }: { value: string; onChange(v: st
   );
 }
 
+const RESERVE_STEPS = [0, 10, 20, 30, 40, 50];
+
+function UsageReserveRows() {
+  const [r5, setR5] = useSetting<number>(USAGE_RESERVE_5H_SETTING, 0);
+  const [rw, setRw] = useSetting<number>(USAGE_RESERVE_WEEKLY_SETTING, 0);
+  const [resume, setResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
+  const opts = (cur: number) => (RESERVE_STEPS.includes(cur) ? RESERVE_STEPS : [...RESERVE_STEPS, cur].sort((a, b) => a - b)).map((n) => <option key={n} value={n}>{n === 0 ? "Off (use everything)" : `Keep ${n}% free`}</option>);
+  return (
+    <>
+      <SettingRow
+        label="Usage reserve: 5-hour limit"
+        settingKey={USAGE_RESERVE_5H_SETTING}
+        keywords="agent automation usage limit reserve budget 5h session quota"
+        description="Automation (the run queue) starts no new agents once the 5-hour usage of the active Claude account is within this reserve of the limit, so you keep something for yourself. Running agents finish. Based on the usage warnings Claude prints."
+      >
+        <Select ariaLabel="5-hour reserve" value={String(r5)} onChange={(v) => setR5(Number(v))}>{opts(r5)}</Select>
+      </SettingRow>
+      <SettingRow
+        label="Usage reserve: weekly limit"
+        settingKey={USAGE_RESERVE_WEEKLY_SETTING}
+        keywords="agent automation usage limit reserve budget weekly week quota"
+        description="Same for the weekly limit. A project can override both in its Run queue panel."
+      >
+        <Select ariaLabel="Weekly reserve" value={String(rw)} onChange={(v) => setRw(Number(v))}>{opts(rw)}</Select>
+      </SettingRow>
+      <SettingRow
+        label="Continue after the reset"
+        settingKey={USAGE_RESUME_SETTING}
+        keywords="agent automation usage limit reserve resume reset continue automatically"
+        description="When the queue waited for the usage reserve, start it again by itself once the limit resets. Off: it stays stopped until you resume it."
+      >
+        <Toggle checked={resume} onChange={setResume} />
+      </SettingRow>
+    </>
+  );
+}
+
 function CloseAgentTerminalsRow() {
   const [on, setOn] = useSetting<boolean>(CLOSE_AGENT_TERMINALS_SETTING, true);
   return (
@@ -326,6 +363,7 @@ function ClaudeSection() {
         <ModelPicker value={normalizeModel(raw)} onChange={(v) => void setSetting(MODEL_SETTING, v)} />
       </SettingRow>
       <CloseAgentTerminalsRow />
+      <UsageReserveRows />
     </SettingsSection>
   );
 }

@@ -95,6 +95,12 @@ pub struct BoardSettings {
     pub resume_interrupted: String,
     /// Switch to the next Claude account when this board's agent hits a usage limit.
     pub auto_switch_account: bool,
+    /// Percent of the 5-hour usage limit automation leaves unused; -1 = global setting, 0 = off.
+    pub usage_reserve_5h: i32,
+    /// Same for the weekly limit.
+    pub usage_reserve_weekly: i32,
+    /// Continue the queue after the limit resets: "global" | "on" | "off".
+    pub usage_resume: String,
     /// Review agent: "off" | "manual" (started from the Review column) | "auto" (starts when
     /// tasks arrive in Review).
     pub review_mode: String,
@@ -123,6 +129,9 @@ impl Default for BoardSettings {
             link_node_modules: true,
             resume_interrupted: "ask".into(),
             auto_switch_account: false,
+            usage_reserve_5h: -1,
+            usage_reserve_weekly: -1,
+            usage_resume: "global".into(),
             review_mode: "off".into(),
             review_target: "branch".into(),
             review_auto_fix: false,
@@ -145,6 +154,9 @@ impl BoardSettings {
         self.run_mode = pick(&self.run_mode, &["rolling", "batch", "parallel-safe"]);
         self.isolation = pick(&self.isolation, &["none", "worktree"]);
         self.resume_interrupted = pick(&self.resume_interrupted, &["ask", "auto"]);
+        self.usage_resume = pick(&self.usage_resume, &["global", "on", "off"]);
+        self.usage_reserve_5h = self.usage_reserve_5h.clamp(-1, 95);
+        self.usage_reserve_weekly = self.usage_reserve_weekly.clamp(-1, 95);
         self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
         self.review_target = pick(&self.review_target, &["branch", "push-main"]);
         self.max_agents = self.max_agents.clamp(1, 16);

@@ -19,6 +19,9 @@ import { isSessionId, sessionsApi } from "../claudeSessions";
 import { accountEnv } from "../store/accounts";
 import { handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
+import { create } from "zustand";
+import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
+import { formatReset } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -551,6 +554,74 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
   }
 }
 
+// ---------------- usage reserve ----------------
+
+/** Global settings (settings.json): how much of the 5h / weekly limit automation leaves unused. */
+export const USAGE_RESERVE_5H_SETTING = "agents.usageReserve5h";
+export const USAGE_RESERVE_WEEKLY_SETTING = "agents.usageReserveWeekly";
+export const USAGE_RESUME_SETTING = "agents.usageResumeAfterReset";
+
+const globalReserve = (): UsageReserve => {
+  const s = useTheming.getState().settings;
+  const n = (v: unknown) => (typeof v === "number" && v > 0 ? Math.min(95, Math.round(v)) : 0);
+  return { session: n(s[USAGE_RESERVE_5H_SETTING]), weekly: n(s[USAGE_RESERVE_WEEKLY_SETTING]) };
+};
+
+/** The reserve and resume choice that apply to a board (its own override, else the global one). */
+export function boardUsagePolicy(settings: BoardState["board"]["settings"]) {
+  const reserve = effectiveReserve({ session: settings.usageReserve5h ?? -1, weekly: settings.usageReserveWeekly ?? -1 }, globalReserve());
+  const resume = effectiveResume(settings.usageResume ?? "global", useTheming.getState().settings[USAGE_RESUME_SETTING] === true);
+  return { reserve, resume };
+}
+
+export interface UsageHold { reason: string; resetAt: number | null; resume: boolean }
+/** Boards whose queue waits to protect the usage reserve (root → why). Shown in the Run queue panel. */
+export const useUsageHolds = create<{ holds: Record<string, UsageHold> }>(() => ({ holds: {} }));
+const setHold = (root: string, hold: UsageHold | null) =>
+  useUsageHolds.setState((s) => {
+    const cur = s.holds[root];
+    if (!hold && !cur) return s;
+    if (hold && cur && cur.reason === hold.reason && cur.resetAt === hold.resetAt && cur.resume === hold.resume) return s;
+    const holds = { ...s.holds };
+    if (hold) holds[root] = hold;
+    else delete holds[root];
+    return { holds };
+  });
+const holdTimers = new Map<string, number>();
+const holdNotified = new Set<string>();
+
+/** Is the queue held back by the usage reserve right now? Also arms the auto-resume timer. */
+function usageHold(root: string, state: BoardState): UsageHold | null {
+  const { reserve, resume } = boardUsagePolicy(state.board.settings);
+  const acc = useAccounts.getState();
+  const check = reserve.session || reserve.weekly ? checkBudget(reserve, acc.usage[acc.activeId], Date.now()) : null;
+  if (!check?.blocked || queueOrder(state).length === 0) {
+    setHold(root, null);
+    holdNotified.delete(root);
+    window.clearTimeout(holdTimers.get(root));
+    holdTimers.delete(root);
+    return null;
+  }
+  const hold: UsageHold = { reason: check.reason, resetAt: check.resetAt, resume };
+  setHold(root, hold);
+  const name = projectForRoot(root)?.name ?? root;
+  if (!holdNotified.has(root)) {
+    holdNotified.add(root);
+    const when = check.resetAt ? formatReset(check.resetAt) : null;
+    void notifyTask(`${name} · usage reserve`, `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`);
+  }
+  if (!resume) {
+    // No automatic continuation: stop the queue like "Stop after current" so it stays stopped after the reset.
+    if (!state.board.settings.paused) void useTasks.getState().saveSettings(root, { paused: true });
+  } else if (check.resetAt && !holdTimers.has(root)) {
+    holdTimers.set(root, window.setTimeout(() => {
+      holdTimers.delete(root);
+      void pumpQueue(root);
+    }, resumeDelay(check.resetAt, Date.now())));
+  }
+  return hold;
+}
+
 /** Start whatever the scheduler says may start now (run mode, free slots, dependencies,
  *  file conflicts, pause). */
 const pumping = new Set<string>();
@@ -564,6 +635,11 @@ export async function pumpQueue(root: string): Promise<void> {
       if (!state || !projectForRoot(root)) return;
       // Offline: the queue waits (paused) and carries on when the connection is back.
       if (!isOnline()) return;
+      // Usage reserve: keep the rest of the 5h / weekly limit for the user. "Next only" is an explicit request and goes through.
+      if (!oneShot.has(root) && usageHold(root, state)) {
+        checkDrained(root, state);
+        return;
+      }
       const input = schedInput(state, oneShot.has(root));
       const r = schedule(input);
       if (!r.start.length) {
@@ -918,8 +994,15 @@ export function installAgentRuntime(): () => void {
     void onAccountSwitch(was);
   });
 
+  // New usage readings (or a reset) can lift or start a hold.
+  const offUsage = useAccounts.subscribe((s, prev) => {
+    if (s.usage === prev.usage && s.activeId === prev.activeId) return;
+    for (const root of Object.keys(useTasks.getState().boards)) void pumpQueue(root);
+  });
+
   return () => {
     runtimeInstalled = false;
+    offUsage();
     offAutoSwitch();
     offNet();
     offBack();

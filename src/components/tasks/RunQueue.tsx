@@ -3,13 +3,14 @@
 // groups, and Stop / Resume.
 import { useMemo, useState } from "react";
 import {
-  CLOSE_AGENT_TERMINALS_SETTING, canQueue, enqueue, queuePreview, reorderQueue, resumeQueue, startNextOnly, stopAfterCurrent, stopAgent, stopAllNow, livePane,
+  CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_WEEKLY_SETTING, USAGE_RESUME_SETTING, boardUsagePolicy, useUsageHolds, canQueue, enqueue, queuePreview, reorderQueue, resumeQueue, startNextOnly, stopAfterCurrent, stopAgent, stopAllNow, livePane,
 } from "../../tasks/agent";
 import { useTasks } from "../../tasks/store";
 import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
 import { Icon } from "../icons";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
+import { formatReset } from "../../accountRotation";
 import { useSetting } from "../settingsKit";
 
 const QUEUE_DRAG = "text/tcon-queue";
@@ -51,6 +52,15 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
   const s = state.board.settings;
   const save = (patch: Partial<BoardSettings>) => void useTasks.getState().saveSettings(root, patch);
   const [closeTerms, setCloseTerms] = useSetting<boolean>(CLOSE_AGENT_TERMINALS_SETTING, true);
+  const [g5] = useSetting<number>(USAGE_RESERVE_5H_SETTING, 0);
+  const [gw] = useSetting<number>(USAGE_RESERVE_WEEKLY_SETTING, 0);
+  const [gResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
+  const hold = useUsageHolds((h) => h.holds[root.replace(/\/+$/, "")]);
+  const policy = boardUsagePolicy(s);
+  const reserveOpts = (g: number) => [
+    <option key="g" value="-1">{`Global (${g ? `keep ${g}% free` : "off"})`}</option>,
+    ...[0, 10, 20, 30, 40, 50].map((n) => <option key={n} value={n}>{n === 0 ? "Off (use everything)" : `Keep ${n}% free`}</option>),
+  ];
   const preview = useMemo(() => queuePreview(state), [state]);
   const byId = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state]);
   const { running, queued, paused } = queueCounts(state);
@@ -145,6 +155,25 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
         />
         <span className="tkq-label" title="When an agent hits a Claude usage limit (5-hour or weekly), switch to the next account that isn't limited and continue there. Settings → Accounts can turn this on for all sessions.">Switch accounts on usage limit</span>
         <Toggle checked={s.autoSwitchAccount} onChange={(v) => save({ autoSwitchAccount: v })} />
+        <span className="tkq-label" title="Start no new agents once the 5-hour usage is within this reserve of the limit, so something is left for you. Running agents finish.">Usage reserve · 5h limit</span>
+        <Select ariaLabel="5-hour usage reserve" value={String(s.usageReserve5h ?? -1)} onChange={(v) => save({ usageReserve5h: Number(v) })}>{reserveOpts(g5)}</Select>
+        <span className="tkq-label" title="Same for the weekly limit">Usage reserve · weekly limit</span>
+        <Select ariaLabel="Weekly usage reserve" value={String(s.usageReserveWeekly ?? -1)} onChange={(v) => save({ usageReserveWeekly: Number(v) })}>{reserveOpts(gw)}</Select>
+        {(policy.reserve.session > 0 || policy.reserve.weekly > 0) && (
+          <>
+            <span className="tkq-label" title="When the queue waited for the reserve, start it again by itself after the limit resets">Continue after the reset</span>
+            <Segmented<BoardSettings["usageResume"]>
+              ariaLabel="Continue after the reset"
+              value={s.usageResume ?? "global"}
+              onChange={(v) => save({ usageResume: v })}
+              options={[
+                { value: "global", label: `Global (${gResume ? "yes" : "no"})` },
+                { value: "on", label: "Yes" },
+                { value: "off", label: "No" },
+              ]}
+            />
+          </>
+        )}
         <span className="tkq-label" title="Close an agent's terminal when its task is done (all boards). Open the chat again from the task.">Close finished agent terminals</span>
         <Toggle checked={closeTerms} onChange={setCloseTerms} />
         <span className="tkq-label" title="Each agent works on its own branch (tcon/T-n) in a separate git worktree">Isolation</span>
@@ -193,6 +222,13 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
           </>
         )}
       </div>
+
+      {hold && (
+        <div className="tkq-warn">
+          Paused for the usage reserve · {hold.reason}.{" "}
+          {hold.resume ? (hold.resetAt ? `Resumes ${formatReset(hold.resetAt)}.` : "Resumes when the limit resets.") : "Stays stopped until you resume it."}
+        </div>
+      )}
 
       {parallel && (
         <div className="tkq-warn">
