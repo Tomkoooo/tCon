@@ -163,6 +163,33 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
             <CommitInput value={s.worktreeSetup} placeholder="e.g. npm ci" onCommit={(v) => save({ worktreeSetup: v })} />
             <span className="tkq-label">Share node_modules</span>
             <Toggle checked={s.linkNodeModules} onChange={(v) => save({ linkNodeModules: v })} />
+            <span className="tkq-label" title="A Claude agent that merges the branches of tasks in Review into one integration branch, verifies it, asks for fixes when something fails and lands the result">Review agent</span>
+            <Segmented<BoardSettings["reviewMode"]>
+              ariaLabel="Review agent"
+              value={s.reviewMode}
+              onChange={(v) => save({ reviewMode: v })}
+              options={[
+                { value: "off", label: "Off" },
+                { value: "manual", label: "Manual", title: "Select Review cards and choose Integrate" },
+                { value: "auto", label: "Auto", title: "Starts when tasks arrive in Review, lands verified work by itself" },
+              ]}
+            />
+            {s.reviewMode !== "off" && (
+              <>
+                <span className="tkq-label" title="Where verified work goes. Pushing never forces and only happens when a review agent verified the result.">Land verified work</span>
+                <Segmented<BoardSettings["reviewTarget"]>
+                  ariaLabel="Land verified work"
+                  value={s.reviewTarget}
+                  onChange={(v) => save({ reviewTarget: v })}
+                  options={[
+                    { value: "branch", label: "Pull request" },
+                    { value: "push-main", label: "Push to base", title: "git push origin <integration>:<base branch>, then fast-forward the local branch" },
+                  ]}
+                />
+                <span className="tkq-label" title="Fix tasks the review agent creates join the run queue right away; it waits for them and continues">Start fixes automatically</span>
+                <Toggle checked={s.reviewAutoFix} onChange={(v) => save({ reviewAutoFix: v })} />
+              </>
+            )}
           </>
         )}
       </div>

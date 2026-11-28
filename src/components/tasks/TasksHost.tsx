@@ -6,6 +6,7 @@ import { useTheming } from "../../theming/store";
 import { NOTIFY_INAPP } from "../../notify";
 import { openBoard } from "../../tasks/actions";
 import { installTaskWatchers, useTasks } from "../../tasks/store";
+import { installReviewRuntime } from "../../tasks/review";
 import { installAgentRuntime, openAgentTerminal, resumeAgent, startAgent } from "../../tasks/agent";
 import { hasBackend } from "../../tasks/api";
 import { ClaudeMark } from "./parts";
@@ -22,9 +23,11 @@ export function TasksHost() {
   useEffect(() => {
     const a = installTaskWatchers();
     const b = installAgentRuntime();
+    const c = installReviewRuntime();
     return () => {
       a();
       b();
+      c();
     };
   }, []);
 

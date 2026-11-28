@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Review agent** for tasks done in their own worktree. Turn it on in the Run queue panel (Review agent: Manual or Auto). Select Review cards and choose **Integrate with review agent** (or let Auto start it when tasks arrive in Review): tCon merges their `tcon/T-n` branches into one integration branch, and a Claude agent reviews the diffs and runs the project's checks. If something fails it creates fix tasks (or puts the original task back in Todo), optionally starts them automatically, waits for them to come back to Review, then continues. When everything passes, tCon lands the result as a pull request or, if you chose **Push to base**, pushes it to the base branch (never forced) and moves the tasks to Done. The agent itself never pushes.
+
 ### Fixed
 - Task agents that need you are no longer easy to miss. A banner inside tCon ("T-12 needs you", with **Open terminal**) stays until you act on it, even in macOS Focus mode, and the desktop notification now also appears while tCon is focused if the agent's terminal is hidden in the Agents group. The Agents menu lists agents that need you first. Turn the banner off with `notifications.inApp`.
 

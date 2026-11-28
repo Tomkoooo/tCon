@@ -2,6 +2,7 @@
 // add to the run queue, set priority, move, delete (with an in-app confirmation).
 import { useState } from "react";
 import { enqueue, planTasks, startAgent } from "../../tasks/agent";
+import { isVerified, landReview, reviewCandidates, startReview } from "../../tasks/review";
 import { useTasks } from "../../tasks/store";
 import { PRIORITIES, type BoardState } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -13,6 +14,9 @@ export function BulkBar({ root, state, ids, onClear, compact }: { root: string; 
   if (!ids.length) return null;
   const store = useTasks.getState();
   const open = ids.filter((id) => state.tasks.find((t) => t.id === id)?.status !== "done");
+  const s = state.board.settings;
+  const integrable = s.reviewMode !== "off" ? reviewCandidates(state).filter((t) => ids.includes(t.id)) : [];
+  const landable = state.tasks.filter((t) => ids.includes(t.id) && isVerified(t) && t.status !== "done");
   const run = (fn: () => Promise<unknown>) => () => {
     void fn();
     onClear();
@@ -39,6 +43,18 @@ export function BulkBar({ root, state, ids, onClear, compact }: { root: string; 
           <button className="btn small" disabled={!open.length} title="Add to the run queue" onClick={run(() => enqueue(root, open))}>
             <Icon name="queue" size={12} />{compact ? "Queue" : "Add to queue"}
           </button>
+          {integrable.length > 0 && (
+            <button className="btn small" title="A review agent merges these branches into one integration branch, verifies it and asks for fixes when needed" onClick={run(() => startReview(root, integrable.map((t) => t.id)))}>
+              <ClaudeMark size={11} />{compact ? "Integrate" : `Integrate with review agent (${integrable.length})`}
+            </button>
+          )}
+          {landable.length > 0 && (
+            <button className="btn small" title={s.reviewTarget === "push-main" ? "Push the verified integration to the base branch" : "Open a pull request for the verified integration"} onClick={run(async () => {
+              for (const t of landable) await landReview(root, t.id);
+            })}>
+              <Icon name="queue" size={12} />{s.reviewTarget === "push-main" ? "Land (push)" : "Land (PR)"}
+            </button>
+          )}
           <Select ariaLabel="Set priority" value="" onChange={(v) => v && run(() => store.bulk(root, ids.map((id) => ({ id, patch: { priority: v } }))))()}>
             <option value="" disabled>Priority…</option>
             {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}

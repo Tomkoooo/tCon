@@ -59,6 +59,7 @@ export function agentView(task: Task, pane: PaneStatus | undefined, alive: boole
     if (task.paneId && !alive) return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
     return { kind: "planning", label: "Planning", title: "Claude is planning this task (no code changes)" };
   }
+  if (a === "waiting") return { kind: "queued", label: "Waiting for fixes", title: "The review agent created fix tasks and continues when they reach Review" };
   if (a === "done") return { kind: "done", label: "Agent done", title: "Claude finished this task" };
   if (a === "running") {
     if (!task.paneId) return { kind: "working", label: "Working", title: "A Claude session outside tCon is working on this" };
@@ -231,6 +232,29 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   retries.delete(keyOf(root, task.id));
   await useTasks.getState().update(root, task.id, { agent: "running", paneId, status, session, ...wtPatch, log: wt ? `Claude agent started in tCon (worktree ${wt.branch})` : "Claude agent started in tCon" });
   return true;
+}
+
+/** Start a Claude agent for a card with a custom prompt in `cwd` (the review agent). It gets
+ *  its own session id, so it can be resumed like any task agent. */
+export async function launchCustomAgent(root: string, task: Task, cwd: string, prompt: string, log: string): Promise<boolean> {
+  const project = projectForRoot(root);
+  if (!project) return false;
+  const key = keyOf(root, task.id);
+  if (busyKeys.has(key)) return false;
+  busyKeys.add(key);
+  try {
+    if (hasBackend()) await tasksApi.init(root).catch(() => {});
+    const model = projectModel(project);
+    const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
+    const session = crypto.randomUUID();
+    const cmd = `cd ${shq(cwd)} && claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
+    const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: `${task.id} · ${oneLine(task.title)}`.slice(0, 60), ephemeral: true, ...AGENT_TAB });
+    if (!paneId) return false;
+    await useTasks.getState().update(root, task.id, { agent: "running", paneId, session, log });
+    return true;
+  } finally {
+    busyKeys.delete(key);
+  }
 }
 
 /** Split `items` into at most `n` chunks of near-equal size, keeping order. */
@@ -547,7 +571,7 @@ const retries = new Map<string, number>();
 const MAX_RETRIES = 3;
 
 /** Continue an agent's own Claude session in a new pane (`claude --resume <session>`). */
-export async function resumeAgent(root: string, id: string, why = "Resumed"): Promise<boolean> {
+export async function resumeAgent(root: string, id: string, why = "Resumed", customPrompt?: string): Promise<boolean> {
   root = trim(root);
   const key = keyOf(root, id);
   if (busyKeys.has(key)) return false;
@@ -564,7 +588,7 @@ export async function resumeAgent(root: string, id: string, why = "Resumed"): Pr
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const cwd = task.worktree || project.rootPath;
-    const prompt = oneLine(`Continue tCon task ${id} where you left off: check the ## Progress log in
+    const prompt = customPrompt ?? oneLine(`Continue tCon task ${id} where you left off: check the ## Progress log in
       ${trim(project.rootPath)}/.tcon/tasks/${id}.md and the git state, then carry on with the protocol.`);
     const cmd = `cd ${shq(cwd)} && claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: `${id} · ${oneLine(task.title)}`.slice(0, 60), ephemeral: true, ...AGENT_TAB });

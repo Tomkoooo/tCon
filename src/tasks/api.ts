@@ -2,6 +2,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
+export interface Integration {
+  path: string;
+  branch: string;
+  base: string;
+  merged: string[];
+  conflicts: [string, string][];
+}
+
 /** The Tauri bridge is missing when the UI runs in a plain browser (vite dev preview). */
 export const hasBackend = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -21,5 +29,9 @@ export const tasksApi = {
   worktreeRemove: (root: string, path: string, branch: string, force: boolean) => invoke<string>("task_worktree_remove", { root, path, branch, force }),
   worktreeMerge: (root: string, branch: string) => invoke<string>("task_worktree_merge", { root, branch }),
   worktreePr: (root: string, branch: string, title: string) => invoke<string>("task_worktree_pr", { root, branch, title }),
+  integratePrepare: (root: string, branches: string[], stamp: string) =>
+    invoke<Integration>("task_integrate_prepare", { root, branches, stamp }),
+  integrateLand: (root: string, branch: string, target: string, title: string) =>
+    invoke<string>("task_integrate_land", { root, branch, target, title }),
   refreshSkill: (configDirs: string[]) => invoke<string[]>("tasks_refresh_skill", { configDirs }),
 };

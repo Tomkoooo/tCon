@@ -1,6 +1,6 @@
 // Task board types. Mirror src-tauri/src/tasks.rs (camelCase serde).
 
-export type AgentState = "idle" | "queued" | "planning" | "running" | "blocked" | "interrupted" | "limited" | "done" | "failed";
+export type AgentState = "idle" | "queued" | "planning" | "running" | "blocked" | "interrupted" | "limited" | "waiting" | "done" | "failed";
 export type AgentMode = "work" | "plan";
 export type Priority = "none" | "low" | "medium" | "high" | "urgent";
 
@@ -56,6 +56,12 @@ export interface BoardSettings {
   resumeInterrupted: "ask" | "auto";
   /** switch to the next Claude account when an agent hits a usage limit */
   autoSwitchAccount: boolean;
+  /** review agent: off | manual (button on Review cards) | auto (starts when tasks reach Review) */
+  reviewMode: "off" | "manual" | "auto";
+  /** where a verified integration goes: a pull request, or a push to the base branch */
+  reviewTarget: "branch" | "push-main";
+  /** fix tasks created by the review agent start without asking */
+  reviewAutoFix: boolean;
   shared: boolean;
 }
 
@@ -72,6 +78,9 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   linkNodeModules: true,
   resumeInterrupted: "ask",
   autoSwitchAccount: false,
+  reviewMode: "off",
+  reviewTarget: "branch",
+  reviewAutoFix: false,
   shared: false,
 };
 

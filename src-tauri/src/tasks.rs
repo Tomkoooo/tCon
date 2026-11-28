@@ -92,6 +92,14 @@ pub struct BoardSettings {
     pub resume_interrupted: String,
     /// Switch to the next Claude account when this board's agent hits a usage limit.
     pub auto_switch_account: bool,
+    /// Review agent: "off" | "manual" (started from the Review column) | "auto" (starts when
+    /// tasks arrive in Review).
+    pub review_mode: String,
+    /// Where a verified integration goes: "branch" (pull request) | "push-main" (push to the
+    /// base branch, never forced).
+    pub review_target: String,
+    /// Fix tasks the review agent creates start without asking.
+    pub review_auto_fix: bool,
     /// Share `.tcon/` via git (no `.git/info/exclude` entry).
     pub shared: bool,
 }
@@ -112,6 +120,9 @@ impl Default for BoardSettings {
             link_node_modules: true,
             resume_interrupted: "ask".into(),
             auto_switch_account: false,
+            review_mode: "off".into(),
+            review_target: "branch".into(),
+            review_auto_fix: false,
             shared: false,
         }
     }
@@ -131,6 +142,8 @@ impl BoardSettings {
         self.run_mode = pick(&self.run_mode, &["rolling", "batch", "parallel-safe"]);
         self.isolation = pick(&self.isolation, &["none", "worktree"]);
         self.resume_interrupted = pick(&self.resume_interrupted, &["ask", "auto"]);
+        self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
+        self.review_target = pick(&self.review_target, &["branch", "push-main"]);
         self.max_agents = self.max_agents.clamp(1, 16);
         self.batch_size = self.batch_size.clamp(1, 16);
         self
