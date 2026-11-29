@@ -11,6 +11,7 @@ use serde::Serialize;
 use tcon_core::agent::prompt::{
     WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt,
 };
+use tcon_core::agent::pump::{AgentLauncher, EventSink};
 use tcon_core::tasks::{self, Task, TaskPatch};
 
 use crate::events::{self, Bus};
@@ -144,6 +145,14 @@ impl Runner {
 
     fn emit(&self, root: &str, id: &str, state: &str) {
         let _ = self.bus.send(events::agent(root, id, state));
+    }
+
+    /// `agent.started` / `agent.exited`: a terminal opened or closed (see docs/architecture/agents.md).
+    fn emit_terminal(&self, name: &'static str, root: &str, id: &str) {
+        let _ = self.bus.send(events::HostEvent {
+            name,
+            data: serde_json::json!({ "root": root, "id": id }),
+        });
     }
 
     fn spawn(&self, name: &str, cwd: &str, command: &str) -> Result<(), String> {
@@ -280,6 +289,7 @@ impl Runner {
         };
         let t = tasks::update(root, id, patch)?;
         self.emit(root, id, &t.agent);
+        self.emit_terminal("agent.started", root, id);
         Ok(AgentInfo {
             id: id.into(),
             tmux: name,
@@ -398,6 +408,7 @@ impl Runner {
             },
         )?;
         self.emit(root, id, &t.agent);
+        self.emit_terminal("agent.started", root, id);
         Ok(AgentInfo {
             id: id.into(),
             tmux: name,
@@ -482,6 +493,7 @@ impl Runner {
             };
             if tasks::update(root, &t.id, patch).is_ok() {
                 self.emit(root, &t.id, agent);
+                self.emit_terminal("agent.exited", root, &t.id);
                 changed.push(t.id);
             }
         }
@@ -516,6 +528,31 @@ impl Runner {
             }
         }
         changed
+    }
+}
+
+impl AgentLauncher for Runner {
+    fn live(&self, root: &str) -> HashSet<String> {
+        let live = self.live_sessions();
+        tasks::load(root)
+            .tasks
+            .into_iter()
+            .filter(|t| live.contains(&session_name(root, &t.id)))
+            .map(|t| t.id)
+            .collect()
+    }
+
+    fn start(&self, root: &str, id: &str) -> Result<(), String> {
+        Runner::start(self, root, id, "work").map(|_| ())
+    }
+}
+
+/// Publishes engine events on the host's event bus.
+pub struct BusSink(pub Bus);
+
+impl EventSink for BusSink {
+    fn emit(&self, name: &'static str, data: serde_json::Value) {
+        let _ = self.0.send(events::HostEvent { name, data });
     }
 }
 

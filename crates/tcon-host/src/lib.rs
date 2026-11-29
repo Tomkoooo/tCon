@@ -30,7 +30,8 @@ pub mod token;
 
 use error::ApiError;
 use events::{Bus, Watchers};
-use runner::Runner;
+use runner::{BusSink, Runner};
+use tcon_core::agent::pump::{self, PumpReport};
 
 /// How often the reaper checks host agents (and picks up new projects to watch).
 pub const REAP_EVERY: Duration = Duration::from_secs(30);
@@ -44,6 +45,8 @@ pub struct AppState {
     pub bus: Bus,
     pub watchers: Arc<Watchers>,
     pub runner: Runner,
+    /// One pump at a time, so two triggers never start the same task twice.
+    pump_lock: parking_lot::Mutex<()>,
 }
 
 pub struct Options {
@@ -72,6 +75,7 @@ impl AppState {
             bus,
             watchers,
             runner,
+            pump_lock: parking_lot::Mutex::new(()),
         }))
     }
 
@@ -85,7 +89,14 @@ impl AppState {
         for p in projects::list(&self.work) {
             self.watchers.ensure(&p.root);
             self.runner.reap(&p.root);
+            self.pump(&p.root, false);
         }
+    }
+
+    /// Start what the run queue allows in `root` (see `tcon_core::agent::pump`).
+    pub fn pump(&self, root: &str, one_shot: bool) -> PumpReport {
+        let _g = self.pump_lock.lock();
+        pump::pump(root, &self.runner, &BusSink(self.bus.clone()), one_shot)
     }
 
     /// Startup: watch every project and adopt agent sessions that survived a host restart.

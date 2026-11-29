@@ -90,6 +90,7 @@ folder name, non-alphanumerics replaced by `_`). The task's `pane` field is set 
 | `agent_resume` | `root, id, prompt?: string` | `AgentInfo` |
 | `agent_status` | `root` | `AgentInfo[]` (every task with a host agent or a live session) |
 | `agent_tail` | `root, id, lines?: number` (default 200, max 2000) | `{ text: string }` |
+| `queue_pump` | `root, oneShot?: boolean` | `{ started: string[], failed: [id, reason][], waiting: { [id]: reason } }` |
 
 ```ts
 interface AgentInfo {
@@ -117,7 +118,14 @@ interface AgentInfo {
 Every 30 s the host checks its agents: a task with `agent: running`, `blocked` or `planning`
 whose `pane` is a `tmux:` session that no longer exists becomes `interrupted` (planners:
 `idle`), the same meaning as on the desktop. When the host starts, it adopts tmux sessions
-that are still running. The run queue (starting the next todo task) is not handled yet (T-64).
+that are still running.
+
+**Run queue.** Tasks with `agent: queued` start by themselves, in `run_queue` order, as the
+board's settings allow (`maxAgents`, `runMode`, `batchSize`, `paused`, dependencies, `Files:` conflicts):
+the host pumps the queue after `tasks_set_queue`, `tasks_save_settings`, `agent_stop`, a
+`task_update` that sets `agent: queued`, and every 30 s. `queue_pump` does the same on request;
+`oneShot` starts one task even while the queue is paused. A task that can't start becomes
+`failed` with a log line. Plan streams (approved plans) are not pumped by the host yet.
 
 ## `GET /api/events`
 

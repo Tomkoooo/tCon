@@ -511,3 +511,71 @@ async fn tmux_start_tail_stop_resume() {
         .output();
     assert_eq!(e.st.runner.reap(&r), vec!["T-1".to_string()]);
 }
+
+#[tokio::test]
+async fn queue_pump_starts_up_to_max_agents_in_tmux() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+    for i in 0..3 {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": format!("job {i}"), "status": "todo" }),
+        )
+        .await;
+    }
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let mut settings = st["board"]["settings"].clone();
+    settings["maxAgents"] = json!(2);
+    rpc(&e.st, "tasks_save_settings", json!({ "root": r, "settings": settings })).await;
+    let mut rx = e.st.bus.subscribe();
+    for id in ["T-1", "T-2", "T-3"] {
+        rpc(
+            &e.st,
+            "task_update",
+            json!({ "root": r, "id": id, "patch": { "agent": "queued" } }),
+        )
+        .await;
+    }
+    let by_id = |st: &Value, id: &str| -> Value {
+        st["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(by_id(&st, "T-1")["agent"], "running");
+    assert_eq!(by_id(&st, "T-2")["agent"], "running");
+    assert_eq!(by_id(&st, "T-3")["agent"], "queued");
+    assert!(e.st.runner.alive("tcon-demo-T-1") && e.st.runner.alive("tcon-demo-T-2"));
+    assert!(!e.st.runner.alive("tcon-demo-T-3"));
+    let mut names = vec![];
+    while let Ok(ev) = rx.try_recv() {
+        names.push(ev.name);
+    }
+    assert!(names.contains(&"queue.changed"), "{names:?}");
+    assert!(names.contains(&"agent.started"), "{names:?}");
+
+    // Stopping one frees a slot: the queue starts the third.
+    rpc(&e.st, "agent_stop", json!({ "root": r, "id": "T-1" })).await;
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(by_id(&st, "T-3")["agent"], "running");
+
+    // The explicit command reports nothing left to start.
+    let (s, rep) = rpc(&e.st, "queue_pump", json!({ "root": r })).await;
+    assert_eq!(s, StatusCode::OK, "{rep}");
+    assert_eq!(rep["started"], json!([]));
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+}

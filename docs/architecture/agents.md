@@ -55,7 +55,7 @@ The `status` field (inbox, todo, in-progress, review, done) is the board column.
 Each host agent runs in a tmux session named `tcon-<project>-<task id>`. The task's `pane` field is `tmux:<session>`, so the host reaps only agents it started.
 Every 30 seconds the host marks agents whose tmux session is gone as `interrupted` (planners: `idle`). On start it adopts sessions that still run.
 
-The scheduling rules live in `tcon-core` (`agent::schedule`, same behavior as the TypeScript `scheduler.ts`, which the desktop still uses until the queue pump moves). The queue pump, limits, reserve and account switching are still in the frontend. The host starts, stops and resumes agents on request but does not pump a queue yet.
+The scheduling rules live in `tcon-core` (`agent::schedule`, same behavior as the TypeScript `scheduler.ts`, which the desktop still uses until the queue pump moves). The host pumps the run queue itself (`queue_pump`, plus after every queue change). Limits, reserve and account switching are still in the frontend.
 
 Endpoints: [Host HTTP API](../host-api.md#agents).
 
@@ -84,7 +84,7 @@ The engine emits these on the event stream (desktop: Tauri events, host: SSE):
 | --- | --- |
 | Prompts | Done in Rust (`agent/prompt.rs`) |
 | Scheduler (`scheduler.ts`) | Ported (`agent/schedule.rs`, parity tests). The TS copy stays until the pump moves, because `agent.ts` still calls it |
-| Queue pump, reaper, resume | Host has a reaper and resume (`runner.rs`); the pump is open |
+| Queue pump, reaper, resume | Done for the host: `agent/pump.rs` (launcher and event-sink traits, tested with a fake) drives `schedule.rs`; `tcon-host` pumps after queue changes and every 30 s, emits `queue.changed`, `waiting.changed`, `agent.state`, `agent.started`, `agent.exited`, reaps and adopts on start. Open: plan streams, desktop still uses `agent.ts`/`scheduler.ts` |
 | Usage limits, reserve, account switch | `limits.rs` parses; the state machine in `usageBudget.ts`/`autoSwitch.ts` is open |
 | Session tracking | `sessions.rs` is in Rust; the tracker in `claudeSessionTracker.ts` is open |
 | Review agent, restore after restart | Open |
