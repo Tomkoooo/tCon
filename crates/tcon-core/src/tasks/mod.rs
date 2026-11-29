@@ -217,6 +217,11 @@ mod tests {
         assert!(u.sections.contains("— Started"));
         assert_eq!(u.description, "");
 
+        let keyed = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("plan".into(), "p1".into()), ("stream".into(), "a".into()), ("bogus".into(), "x".into())]), ..Default::default() }).unwrap();
+        assert_eq!(keyed.extra, vec![("plan".to_string(), "p1".to_string()), ("stream".to_string(), "a".to_string())]);
+        let cleared = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("stream".into(), "".into())]), ..Default::default() }).unwrap();
+        assert_eq!(cleared.extra.len(), 1);
+
         delete(&r, "T-1").unwrap();
         // Ids are not reused after deletion.
         let c = create(&r, "Third", "", "inbox").unwrap();

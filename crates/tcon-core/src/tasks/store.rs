@@ -255,6 +255,20 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
     if let Some(v) = patch.description {
         t.description = v.trim().to_string();
     }
+    if let Some(v) = patch.pr {
+        t.extra.retain(|(k, _)| k != "pr");
+        if !v.trim().is_empty() {
+            t.extra.push(("pr".into(), quote(v.trim())));
+        }
+    }
+    if let Some(keys) = patch.plan_keys {
+        for (k, v) in keys.into_iter().filter(|(k, _)| matches!(k.as_str(), "plan" | "phase" | "stream")) {
+            t.extra.retain(|(ek, _)| *ek != k);
+            if !v.trim().is_empty() {
+                t.extra.push((k, quote(v.trim())));
+            }
+        }
+    }
     if let Some(msg) = patch.log.filter(|m| !m.trim().is_empty()) {
         t.sections = append_log(&t.sections, &log_line(&msg));
     }

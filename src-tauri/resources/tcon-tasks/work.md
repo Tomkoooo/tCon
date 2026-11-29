@@ -24,3 +24,8 @@ If you need input from the user (unclear requirement, risky/destructive change, 
 ## Failure
 
 If you have to give up, set `agent: failed`, log why, and leave the working tree in a clean, explainable state (don't leave half-applied changes uncommitted without saying so in the log).
+
+### Working a stream
+
+If your prompt gives you a stream, you have one worktree and branch for several tasks. Do them in the given order with the normal stages (claim, plan, implement, verify, commit
+with the task's id as the message prefix, hand off to `review`), then carry on with the next task in the same session without waiting. Don't touch other streams' cards. Don't merge or push.

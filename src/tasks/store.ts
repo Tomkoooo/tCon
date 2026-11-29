@@ -37,6 +37,9 @@ interface TasksState {
   /** "Import notes" modal open */
   importOpen: boolean;
   setImportOpen(v: boolean): void;
+  /** project root whose "Branches & worktrees" view is open */
+  cleanupRoot: string | null;
+  setCleanupRoot(root: string | null): void;
   /** transient message for the tasks UI (errors, "skill installed") */
   notice: { text: string; error?: boolean; at: number } | null;
 
@@ -115,10 +118,15 @@ export const useTasks = create<TasksState>((set, get) => {
     openTask: {},
     captureAt: 0,
     importOpen: false,
+    cleanupRoot: null,
     notice: null,
 
     setImportOpen(v) {
       set({ importOpen: v });
+    },
+
+    setCleanupRoot(root) {
+      set({ cleanupRoot: root ? trim(root) : null });
     },
 
     async load(root) {

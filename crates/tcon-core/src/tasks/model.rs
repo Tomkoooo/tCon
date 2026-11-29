@@ -203,6 +203,10 @@ pub struct TaskPatch {
     pub worktree: Option<String>,
     pub session: Option<String>,
     pub description: Option<String>,
+    /// Pull request URL tCon watches until it is merged (`pr:` key, "" clears it).
+    pub pr: Option<String>,
+    /// Plan keys (`plan`, `phase`, `stream`) set in the frontmatter; an empty value removes the key.
+    pub plan_keys: Option<Vec<(String, String)>>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }

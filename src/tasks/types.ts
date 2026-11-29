@@ -125,6 +125,10 @@ export interface TaskPatch {
   worktree?: string;
   session?: string;
   description?: string;
+  /** pull request tCon watches until it merges (`pr:` key; "" clears it) */
+  pr?: string;
+  /** `plan` / `phase` / `stream` frontmatter keys (a "" value removes the key) */
+  planKeys?: [string, string][];
   /** line appended to "## Progress log" */
   log?: string;
 }

@@ -12,7 +12,9 @@ import type { PaneStatus, Project } from "../types";
 import { hasBackend, tasksApi } from "./api";
 import { onBoardLoaded, taskById, useTasks } from "./store";
 import type { AgentMode, BoardState, Task } from "./types";
-import { insertIntoQueue, planMeta, previewGroups, schedule, type SchedInput, type SchedTask } from "./scheduler";
+import { insertIntoQueue, planMeta, previewGroups, schedule, scheduleStreams, type SchedInput, type SchedTask, type StreamSched } from "./scheduler";
+import { allStreams, MAX_PARALLEL_STREAMS, MAX_TASKS_PER_STREAM, streamBranch, streamOfTask, type Plan, type StreamRef } from "./plan.ts";
+import { approvedPlans, loadPlans, nextPlanId } from "./planStore";
 import { notifyTask } from "../notify";
 import { listen } from "../transport";
 import { isSessionId, sessionsApi } from "../claudeSessions";
@@ -21,6 +23,7 @@ import { confirmLimit, handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
 import { create } from "zustand";
 import { planPrompt, resumePrompt, workPrompt } from "./prompts";
+import { taskStreamKey } from "./landingLogic";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
@@ -83,9 +86,46 @@ export function buildPrompt(task: Task, root: string, mode: AgentMode = "work", 
   return workPrompt(task, root, wt);
 }
 
-/** Triage prompt for one or more tasks: plan only, no code changes, no commits. */
-export function buildPlanPrompt(tasks: Task[], root: string): string {
-  return planPrompt(tasks, root);
+/** Planner instructions when several tasks are planned together: the result is a plan file
+ *  (phases → streams → tasks), not free text in each card. tCon validates it. */
+function streamPlanInstructions(planId: string, others: Task[], existing: string[]): string {
+  const context = others.length
+    ? ` Other open tasks (for context; attach new work to them only if it really belongs together): ${others.map((t) => `${t.id} ("${oneLine(t.title)}", ${t.status})`).join(", ")}.`
+    : "";
+  const plans = existing.length ? ` Existing plans in .tcon/plans/: ${existing.join(", ")}; read them first, and don't change a plan whose status is "approved".` : "";
+  return `You are planning these tasks as ONE batch: look at all of them and the code, then write the plan file .tcon/plans/${planId}.json (valid JSON, and nothing else in it).${context}${plans}
+    Shape: {"version":1,"id":"${planId}","title":"…","status":"draft","created":"<ISO time>","phases":[{"id":1,"title":"…","land":"stream","streams":[{"id":"a","title":"…","tasks":["T-1","T-2"],"base":"","files":["src/x.ts","src/dir"],"land":"pr","reason":"why these belong in one branch"}]}],"mergeOrder":["a"],"notes":""}.
+    Vocabulary: a phase is a set of streams that run in parallel; phase N+1 starts after phase N is done. A stream is ONE branch (tcon/${planId}-<stream id>) and ONE agent session that does its tasks in order, in one go.
+    Rules: (1) tasks that touch the same component go into ONE stream, in the order they should be done. (2) Only put streams in the same phase when their "files" (files or folders) don't overlap; tCon rejects the plan otherwise. List files for every stream.
+    (3) Prefer few, small branches: at most ${MAX_TASKS_PER_STREAM} tasks and ~15 commits per stream, at most ${MAX_PARALLEL_STREAMS} streams per phase; split bigger work into more phases. (4) Every stream lands on its own: "land":"pr" (own pull request), "merge", or "with:<stream id>"; set a phase's "land" to "phase" only when its streams are tiny and one pull request is enough. Never one giant pull request.
+    (5) A task that needs another task's work goes into a later phase (or later in the same stream); a stream that builds on unmerged work of an earlier phase sets "base" to that stream's id, otherwise "" (the base branch). Also set depends: [T-x] in the frontmatter of tasks that need others.
+    (6) "mergeOrder" lists all stream ids in the order they land; say in each stream's "reason" why it is grouped that way.
+    Ids: plan "${planId}", streams and tasks as shown (lowercase letters/digits, max 12 chars). Also write a short readable overview to .tcon/plans/${planId}.md.
+    For each task still write a short ## Plan (numbered steps, files, how to verify) in its card, set priority and labels if empty, then set status: todo and agent: idle and log "Triaged — plan ${planId}". Don't write Phase:/Depends:/Files: lines; the plan file replaces them.
+    tCon shows the plan in the Plan view for the user to approve; don't start any task.`;
+}
+
+/** Triage prompt for one or more tasks: plan only, no code changes, no commits. With several
+ *  tasks (`ctx`) the planner writes a plan file with phases and streams. */
+export function buildPlanPrompt(tasks: Task[], root: string, ctx?: { planId: string; others: Task[]; existing: string[] }): string {
+  const base = planPrompt(tasks, root);
+  return tasks.length > 1 && ctx ? oneLine(`${base} ${streamPlanInstructions(ctx.planId, ctx.others, ctx.existing)}`) : base;
+}
+
+/** Prompt for one agent session that works a whole stream: its tasks in order, one branch. */
+export function buildStreamPrompt(ref: StreamRef, tasks: Task[], root: string, wt: WorktreeInfo): string {
+  const list = tasks.map((t, i) => `${i + 1}. ${t.id} ("${oneLine(t.title)}", file ${root}/.tcon/tasks/${t.id}.md)`).join("; ");
+  const first = tasks[0];
+  return oneLine(`
+    Work on tCon stream ${ref.key} ("${oneLine(ref.stream.title)}") of plan ${ref.plan.id}, phase ${ref.phase.id}. Your tasks, in this order: ${list}.
+    You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (made from ${wt.base}${wt.from?.length ? ` + ${wt.from.join(", ")}` : ""}); all tasks of the stream go on this one branch: make and commit your changes there, and don't merge or push.
+    The task files are NOT in this worktree: edit them at their absolute paths, and read the protocol at ${root}/.tcon/PROTOCOL.md.
+    Follow the tCon task protocol (.tcon/PROTOCOL.md, the same as the tcon-tasks skill) for each task in turn: claim it, read it, inspect the code, write the plan under ## Plan, implement, verify (tests/typecheck/build)
+    and record the results under ## Verification, commit with a message starting with the task id ("${first.id}: …"), then set status: review and agent: done and log "Done — ready for review".
+    One commit series per task, so the history shows which commit belongs to which task. As soon as a task is committed, carry on with the next one in this same session (claim it: status: in-progress, agent: running, branch: ${wt.branch});
+    don't wait for me between tasks, and don't touch the cards of other streams. When the last task is done, stop.
+    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here.
+  `);
 }
 
 /** Agents occupying a slot on this board (running/blocked with a live pane). Planners don't
@@ -115,11 +155,14 @@ export function canQueue(task: Task): boolean {
 /** The run queue in start order: the board's `runQueue` (queued tasks only), then queued
  *  tasks it doesn't list yet (oldest first). */
 export function queueOrder(state: BoardState): string[] {
-  const queued = new Map(state.tasks.filter((t) => t.agent === "queued").map((t) => [t.id, t]));
+  const queued = new Map(state.tasks.filter((t) => t.agent === "queued" && !taskStreamKey(t)).map((t) => [t.id, t]));
   const out = (state.board.runQueue ?? []).filter((id) => queued.has(id));
   const rest = [...queued.values()].filter((t) => !out.includes(t.id)).sort((a, b) => a.updated.localeCompare(b.updated));
   return [...out, ...rest.map((t) => t.id)];
 }
+
+/** `<plan>-<stream>` of a card in an approved plan (frontmatter keys tCon wrote on approval), or "". */
+export { taskStreamKey };
 
 function schedTasks(state: BoardState): Map<string, SchedTask> {
   return new Map(state.tasks.map((t) => [t.id, { id: t.id, status: t.status, agent: t.agent, priority: t.priority, meta: planMeta(t) }]));
@@ -166,6 +209,21 @@ async function launch(root: string, task: Task): Promise<boolean> {
   }
 }
 
+/** Shell steps that keep a worktree small: pnpm projects install from the store (hard links,
+ *  works with workspaces), others symlink the main checkout's node_modules; Rust builds share one
+ *  target folder per project in ~/.tcon/cache instead of a full target/ per worktree. */
+export function sharedDepsPrep(rootPath: string, wtPath: string): string[] {
+  const nm = `${trim(rootPath)}/node_modules`;
+  const link = `{ [ -d ${shq(nm)} ] && ln -s ${shq(nm)} node_modules; }`;
+  const pnpm = `{ [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null 2>&1 && pnpm install --offline --frozen-lockfile >/dev/null 2>&1; }`;
+  const project = wtPath.replace(/\/+$/, "").split("/").slice(-2, -1)[0] || "project";
+  const target = `"$HOME"/.tcon/cache/${shq(project)}/target`;
+  return [
+    `{ [ -e node_modules ] || ${pnpm} || ${link}; true; }`,
+    `{ find . -maxdepth 2 -name Cargo.toml -not -path './node_modules/*' 2>/dev/null | grep -q . && export CARGO_TARGET_DIR=${target}; true; }`,
+  ];
+}
+
 async function launchInner(root: string, task: Task, mode: AgentMode = "work"): Promise<boolean> {
   const project = projectForRoot(root);
   if (!project) {
@@ -191,10 +249,7 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
     }
   }
   const prep: string[] = [`cd ${shq(wt?.path ?? project.rootPath)}`];
-  if (wt && settings?.linkNodeModules) {
-    const nm = `${trim(project.rootPath)}/node_modules`;
-    prep.push(`{ [ -d ${shq(nm)} ] && [ ! -e node_modules ] && ln -s ${shq(nm)} node_modules; true; }`);
-  }
+  if (wt && settings?.linkNodeModules) prep.push(...sharedDepsPrep(project.rootPath, wt.path));
   if (wt && settings?.worktreeSetup.trim()) prep.push(`{ ${settings.worktreeSetup.trim()} ; }`);
   // A known session id lets tCon resume this exact conversation later (restart, usage limit).
   const session = mode === "work" ? crypto.randomUUID() : "";
@@ -243,6 +298,128 @@ export async function launchCustomAgent(root: string, task: Task, cwd: string, p
   }
 }
 
+// ---------------- streams ----------------
+
+export function streamScheds(root: string): { refs: Map<string, StreamRef>; scheds: StreamSched[] } {
+  const refs = new Map<string, StreamRef>();
+  for (const plan of approvedPlans(root)) for (const r of allStreams(plan)) refs.set(r.key, r);
+  const scheds = [...refs.values()].map((r) => ({ key: r.key, phase: r.phase.id, tasks: r.stream.tasks, files: r.stream.files }));
+  return { refs, scheds };
+}
+
+/** Stream keys with a live agent (a running/blocked task of the stream with a terminal). */
+function runningStreams(state: BoardState): string[] {
+  return [...new Set(state.tasks.filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t)).map(taskStreamKey).filter(Boolean))];
+}
+
+/** Branches a stream starts from: its base stream and the streams its tasks depend on (the ones that haven't landed). */
+function streamStartBranches(plan: Plan, ref: StreamRef, tasks: Task[]): string[] {
+  const out: string[] = [];
+  const add = (b: string) => b && b !== ref.branch && !out.includes(b) && out.push(b);
+  const base = ref.stream.base ? ref.plan.phases.flatMap((p) => p.streams).find((x) => x.id === ref.stream.base) : undefined;
+  if (base) add(streamBranch(plan, base));
+  for (const t of tasks) {
+    for (const d of planMeta(t).depends) {
+      const owner = streamOfTask([plan], d);
+      add(owner ? owner.branch : `tcon/${d}`);
+    }
+  }
+  return out;
+}
+
+const startingStreams = new Set<string>();
+
+/** Start the agent of a stream: one worktree on `tcon/<plan>-<stream>`, one Claude session that works the tasks in order. */
+async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
+  const project = projectForRoot(root);
+  const mk = `${trim(root)}::stream:${ref.key}`;
+  if (!project || startingStreams.has(mk)) return false;
+  startingStreams.add(mk);
+  try {
+    const state = useTasks.getState().boards[trim(root)]?.state;
+    if (!state) return false;
+    const tasks = ref.stream.tasks.map((id) => state.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t && t.status !== "done");
+    const open = tasks.filter((t) => !["review", "done"].includes(t.status));
+    if (!open.length) return false;
+    if (hasBackend()) await tasksApi.init(root).catch(() => {});
+    let wt: WorktreeInfo;
+    try {
+      wt = await tasksApi.worktreeAdd(project.rootPath, ref.key, streamStartBranches(ref.plan, ref, open));
+    } catch (e) {
+      useTasks.getState().setNotice(`Stream ${ref.key}: couldn't create a worktree (${e}). Not started.`, true);
+      await useTasks.getState().update(root, open[0].id, { agent: "failed", log: `Couldn't create the git worktree for stream ${ref.key}: ${e}` });
+      return false;
+    }
+    const settings = state.board.settings;
+    const prep: string[] = [`cd ${shq(wt.path)}`];
+    if (settings.linkNodeModules) prep.push(...sharedDepsPrep(project.rootPath, wt.path));
+    if (settings.worktreeSetup.trim()) prep.push(`{ ${settings.worktreeSetup.trim()} ; }`);
+    const model = projectModel(project);
+    const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
+    const session = crypto.randomUUID();
+    const cmd = `${prep.join(" && ")} && claude${modelFlag} --session-id ${session} ${shq(buildStreamPrompt(ref, open, project.rootPath, wt))}`;
+    const paneId = useWorkspace.getState().addTerminal(project.id, {
+      claude: true,
+      command: cmd,
+      title: `${ref.key} · ${oneLine(ref.stream.title)}`.slice(0, 60),
+      ephemeral: true,
+      ...AGENT_TAB,
+    });
+    if (!paneId) return false;
+    // Every card of the stream shows its branch; the current one owns the terminal and session.
+    for (const t of open.slice(1)) await useTasks.getState().update(root, t.id, { worktree: wt.path, branch: wt.branch });
+    const cur = open[0];
+    retries.delete(keyOf(root, cur.id));
+    await useTasks.getState().update(root, cur.id, {
+      agent: "running",
+      paneId,
+      session,
+      status: cur.status === "inbox" || cur.status === "todo" ? "in-progress" : undefined,
+      worktree: wt.path,
+      branch: wt.branch,
+      log: `Claude stream agent started in tCon (stream ${ref.key}, ${wt.branch}${wt.from?.length ? `, based on ${wt.from.join(" + ")}` : ""}; ${open.length} task${open.length === 1 ? "" : "s"} in this session)`,
+    });
+    return true;
+  } finally {
+    startingStreams.delete(mk);
+  }
+}
+
+/** A task of a stream reached Review: the next card of the stream takes over the live terminal and session
+ *  (the agent carries on in the same session), so slots, resume and the "done" terminal close stay right. */
+async function advanceStreams(root: string, prev: BoardState, next: BoardState) {
+  const was = new Map(prev.tasks.map((t) => [t.id, t.agent]));
+  const { refs } = streamScheds(root);
+  for (const t of next.tasks) {
+    if (t.agent !== "done" || was.get(t.id) === "done" || !t.paneId || !livePane(t)) continue;
+    const ref = refs.get(taskStreamKey(t));
+    if (!ref) continue;
+    const view = new Map(next.tasks.map((x) => [x.id, x]));
+    const following = ref.stream.tasks.slice(ref.stream.tasks.indexOf(t.id) + 1).map((id) => view.get(id)).find((x) => x && !["review", "done"].includes(x.status));
+    if (!following || livePane(following) || (following.agent !== "queued" && following.agent !== "idle" && following.agent !== "")) continue;
+    await useTasks.getState().update(root, following.id, {
+      agent: "running",
+      paneId: t.paneId,
+      session: t.session,
+      worktree: t.worktree,
+      branch: t.branch,
+      status: following.status === "inbox" || following.status === "todo" ? "in-progress" : undefined,
+      log: `Continues in the session of ${t.id} (stream ${ref.key})`,
+    });
+  }
+}
+
+/** Start the stream a card belongs to now (the "Let Claude work on this" button on a stream card). */
+async function startStreamOf(root: string, task: Task): Promise<boolean> {
+  const { refs } = streamScheds(root);
+  const ref = refs.get(taskStreamKey(task));
+  if (!ref) return false;
+  const state = useTasks.getState().boards[trim(root)]?.state;
+  if (state && runningStreams(state).includes(ref.key)) return true;
+  await launchStream(root, ref);
+  return true;
+}
+
 /** Split `items` into at most `n` chunks of near-equal size, keeping order. */
 export function chunk<T>(items: T[], n: number): T[][] {
   const k = Math.max(1, Math.min(n, items.length));
@@ -274,12 +451,24 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
   const model = projectModel(project);
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
   let started = 0;
-  for (const group of chunk(tasks, Math.max(1, state.board.settings.maxAgents || 1))) {
+  // Several tasks are planned together by ONE planner (it must see them all to group them into streams).
+  const planCtx = tasks.length > 1
+    ? await (async () => {
+        const existing = await tasksApi.plansLoad(root).catch(() => []);
+        const ids = new Set(tasks.map((t) => t.id));
+        return {
+          planId: nextPlanId(existing.map((p) => p.id)),
+          existing: existing.map((p) => p.id),
+          others: state.tasks.filter((t) => t.status !== "done" && !ids.has(t.id) && !t.labels.includes("review-agent")).slice(0, 60),
+        };
+      })()
+    : undefined;
+  for (const group of planCtx ? [tasks] : chunk(tasks, 1)) {
     const keys = group.map((t) => keyOf(root, t.id));
     if (keys.some((k) => busyKeys.has(k))) continue;
     keys.forEach((k) => busyKeys.add(k));
     try {
-      const cmd = `cd ${shq(project.rootPath)} && claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath))}`;
+      const cmd = `cd ${shq(project.rootPath)} && claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
       const title = group.length === 1 ? `Plan ${group[0].id} · ${oneLine(group[0].title)}` : `Plan ${group.map((t) => t.id).join(", ")}`;
       const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: title.slice(0, 60), ephemeral: true, ...AGENT_TAB });
       if (!paneId) continue;
@@ -308,6 +497,7 @@ export async function startAgent(root: string, id: string): Promise<void> {
     await resumeAgent(root, id, "Resumed by user");
     return;
   }
+  if (taskStreamKey(task) && (await startStreamOf(root, task))) return;
   if (busyCount(state) >= Math.max(1, state.board.settings.maxAgents || 1)) {
     await enqueue(root, [id]);
     return;
@@ -509,7 +699,8 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
     if (!was || !t.paneId) continue;
     const pane = t.paneId;
     if (t.agent === "done" && was.agent !== "done") {
-      closeWhenFinished(pane, () => taskById(root, t.id)?.agent === "done");
+      // A stream's session carries on with its next card: keep the terminal then.
+      closeWhenFinished(pane, () => taskById(root, t.id)?.agent === "done" && !useTasks.getState().boards[root]?.state?.tasks.some((x) => x.id !== t.id && x.paneId === pane && (x.agent === "running" || x.agent === "blocked")));
     } else if (was.agent === "planning" && t.agent !== "planning") {
       // One planner can plan several tasks: close it when none of them is still planning.
       const planning = () => !!useTasks.getState().boards[root]?.state?.tasks.some((x) => x.paneId === pane && x.agent === "planning");
@@ -603,6 +794,29 @@ export async function pumpQueue(root: string): Promise<void> {
       if (!oneShot.has(root) && usageHold(root, state)) {
         checkDrained(root, state);
         return;
+      }
+      // Approved plans: start streams first (one agent session per stream, phase by phase).
+      const sched = streamScheds(root);
+      if (sched.scheds.length) {
+        const running = runningStreams(state);
+        const legacyRunning = runningIds(state).length - running.length;
+        const sr = scheduleStreams({
+          streams: sched.scheds,
+          tasks: new Map(state.tasks.map((t) => [t.id, { status: t.status, agent: t.agent }])),
+          running,
+          maxAgents: Math.max(1, (state.board.settings.maxAgents || 1) - Math.max(0, legacyRunning)),
+          paused: !!state.board.settings.paused,
+          oneShot: oneShot.has(root),
+        });
+        if (sr.start.length) {
+          if (oneShot.delete(root)) useTasks.getState().setNotice("Started the next stream; the queue stays stopped.");
+          let started = 0;
+          for (const key of sr.start) {
+            const ref = sched.refs.get(key);
+            if (ref && (await launchStream(root, ref))) started++;
+          }
+          if (started) continue;
+        }
       }
       const input = schedInput(state, oneShot.has(root));
       const r = schedule(input);
@@ -921,6 +1135,10 @@ export function installAgentRuntime(): () => void {
       notifyTransitions(root, prev, next);
       closeFinishedAgents(root, prev, next);
     }
+    void loadPlans(root, next).then(async () => {
+      if (prev) await advanceStreams(root, prev, next);
+      void pumpQueue(root);
+    });
     // A task that left Todo / got an agent no longer needs its prompt.
     for (const p of useTasks.getState().prompts) {
       if (p.root !== root) continue;

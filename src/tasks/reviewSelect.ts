@@ -1,6 +1,7 @@
 // Review agent: which Review tasks may be integrated, as pure functions (no stores, no I/O) so
 // they can be unit tested. The runtime lives in review.ts.
 import type { BoardState, Task } from "./types";
+import { taskStreamKey } from "./landingLogic.ts";
 
 export const REVIEW_LABEL = "review-agent";
 export const VERIFIED_LABEL = "verified";
@@ -49,7 +50,17 @@ export function reviewHistory(state: BoardState): Map<string, { cards: number; v
   return out;
 }
 
-const integrable = (t: Task) => t.status === "review" && t.agent === "done" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t);
+/** A task or stream branch: `tcon/T-12` or `tcon/<plan>-<stream>` (not an integration branch). */
+export const isWorkBranch = (b: string) => /^tcon\/(T-\d+|[a-z0-9]+-[a-z0-9]+)$/.test(b);
+
+/** Finished with its own work branch; a stream is one branch, integrated once every task of the
+ *  stream is finished. */
+const integrable = (t: Task, state: BoardState) => {
+  if (t.status !== "review" || t.agent !== "done" || !isWorkBranch(t.branch) || isReviewCard(t)) return false;
+  const key = taskStreamKey(t);
+  const finished = (x: Task) => x.status === "done" || (x.status === "review" && x.agent === "done");
+  return !key || state.tasks.filter((x) => taskStreamKey(x) === key).every(finished);
+};
 
 /** Review tasks the review agent can pick up: own branch (isolation: worktree), agent finished,
  *  and not part of an open review card (one in progress, waiting for fixes, or with its pull
@@ -59,7 +70,7 @@ const integrable = (t: Task) => t.status === "review" && t.agent === "done" && /
 export function reviewCandidates(state: BoardState, opts: { auto?: boolean } = {}): Task[] {
   const hist = reviewHistory(state);
   return state.tasks.filter((t) => {
-    if (!integrable(t)) return false;
+    if (!integrable(t, state)) return false;
     const h = hist.get(t.id);
     if (!h) return true;
     if (h.open) return false;
@@ -71,7 +82,7 @@ export function reviewCandidates(state: BoardState, opts: { auto?: boolean } = {
 export function reviewCapped(state: BoardState): Task[] {
   const hist = reviewHistory(state);
   return state.tasks.filter((t) => {
-    const h = integrable(t) ? hist.get(t.id) : undefined;
+    const h = integrable(t, state) ? hist.get(t.id) : undefined;
     return !!h && !h.open && !h.verified && h.cards >= MAX_AUTO_REVIEWS;
   });
 }

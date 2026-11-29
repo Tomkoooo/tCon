@@ -19,6 +19,7 @@ import { SettingRow, SettingsGroup, SettingsSearch, SettingsSection, useSetting 
 import { USAGE_SHOW_WEEKLY_SETTING, usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING } from "../autoSwitch";
 import { CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_WEEKLY_SETTING, USAGE_RESUME_SETTING } from "../tasks/agent";
+import { AUTO_CLEANUP_SETTING } from "../tasks/landing";
 import { BrowserSection } from "./browser/BrowserSettings";
 import { SyncSection } from "./SyncSettings";
 import { UpdatesSection } from "./UpdateSettings";
@@ -361,6 +362,20 @@ function CloseAgentTerminalsRow() {
   );
 }
 
+function AutoCleanupRow() {
+  const [on, setOn] = useSetting<boolean>(AUTO_CLEANUP_SETTING, true);
+  return (
+    <SettingRow
+      label="Clean up merged task branches"
+      settingKey={AUTO_CLEANUP_SETTING}
+      keywords="worktree branch cleanup disk merged pull request git remove"
+      description="When a board loads and after a pull request merges, remove task worktrees and tcon/* branches (local and on origin) whose work is merged. Unmerged or uncommitted work is never touched. Board ⋯ → Branches & Worktrees lists them."
+    >
+      <Toggle checked={on} onChange={setOn} />
+    </SettingRow>
+  );
+}
+
 function ClaudeSection() {
   const raw = useTheming((s) => s.settings[MODEL_SETTING]);
   const setSetting = useTheming((s) => s.setSetting);
@@ -382,6 +397,7 @@ function ClaudeSection() {
         <ModelPicker value={normalizeModel(raw)} onChange={(v) => void setSetting(MODEL_SETTING, v)} />
       </SettingRow>
       <CloseAgentTerminalsRow />
+      <AutoCleanupRow />
       <UsageReserveRows />
     </SettingsSection>
   );

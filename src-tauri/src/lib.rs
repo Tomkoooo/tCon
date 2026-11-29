@@ -18,6 +18,7 @@ mod security;
 mod sessions;
 mod sync;
 mod skill;
+mod plans;
 mod tasks;
 mod themes;
 
@@ -212,6 +213,12 @@ pub fn run() {
             sessions::claude_session_limit_state,
             agent_worktree::task_worktree_add,
             agent_worktree::task_worktree_remove,
+            agent_worktree::task_worktree_list,
+            agent_worktree::task_worktree_clean,
+            agent_worktree::task_worktree_remove_leftover,
+            agent_worktree::task_sync_base,
+            agent_worktree::task_pr_state,
+            agent_worktree::task_ci_warning,
             agent_worktree::task_worktree_merge,
             agent_worktree::task_worktree_pr,
             agent_worktree::task_integrate_prepare,
@@ -269,6 +276,9 @@ pub fn run() {
             fs_ops::fs_undo_move,
             fs_ops::fs_drag_out,
             net::net_check,
+            plans::plans_load,
+            plans::plan_save,
+            plans::plan_delete,
             tasks::tasks_load,
             tasks::tasks_init,
             tasks::task_create,

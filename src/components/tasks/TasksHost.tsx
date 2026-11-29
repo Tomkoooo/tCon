@@ -7,11 +7,13 @@ import { NOTIFY_INAPP } from "../../notify";
 import { openBoard } from "../../tasks/actions";
 import { installTaskWatchers, useTasks } from "../../tasks/store";
 import { installReviewRuntime } from "../../tasks/review";
+import { installLandingRuntime } from "../../tasks/landing";
 import { installAgentRuntime, openAgentTerminal, resumeAgent, startAgent } from "../../tasks/agent";
 import { hasBackend } from "../../tasks/api";
 import { ClaudeMark } from "./parts";
 import { useAgents } from "./AgentStatus";
 import { ImportNotesModal } from "./ImportNotesModal";
+import { CleanupModal } from "./CleanupModal";
 import "./tasks.css";
 
 function needsText(kind: string | null): string {
@@ -26,15 +28,18 @@ export function TasksHost() {
   const roots = useWorkspace((s) => s.order.map((id) => s.projects[id]?.rootPath).filter(Boolean).join("\n"));
   const prompts = useTasks((s) => s.prompts);
   const importOpen = useTasks((s) => s.importOpen);
+  const cleanupRoot = useTasks((s) => s.cleanupRoot);
 
   useEffect(() => {
     const a = installTaskWatchers();
     const b = installAgentRuntime();
     const c = installReviewRuntime();
+    const d = installLandingRuntime();
     return () => {
       a();
       b();
       c();
+      d();
     };
   }, []);
 
@@ -54,7 +59,12 @@ export function TasksHost() {
   const alertKey = (e: (typeof agents)[number]) => `${e.root}|${e.task.id}|${e.blockedAt ?? e.task.updated}`;
   const alerts = needing.filter((e) => !dismissed.has(alertKey(e)));
 
-  const importModal = importOpen ? <ImportNotesModal onClose={() => useTasks.getState().setImportOpen(false)} /> : null;
+  const importModal = (
+    <>
+      {importOpen && <ImportNotesModal onClose={() => useTasks.getState().setImportOpen(false)} />}
+      {cleanupRoot && <CleanupModal root={cleanupRoot} onClose={() => useTasks.getState().setCleanupRoot(null)} />}
+    </>
+  );
   if (!prompts.length && !alerts.length) return importModal;
   const projects = useWorkspace.getState().projects;
   const multi = new Set(prompts.map((p) => p.root)).size > 1 || Object.keys(projects).length > 1;
