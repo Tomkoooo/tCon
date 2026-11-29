@@ -59,15 +59,26 @@ Press **F1** inside tCon for the full feature reference.
 
 ### Projects, terminals and Claude sessions
 
+<img src="docs/screenshots/project-folders.png" alt="Project tabs grouped into the ACME and Product bookmark folders; the ACME folder menu lists its projects" width="900">
+
 - Project tabs with their own terminals, editors, layout and colour, restored on relaunch.
+- Bookmark folders in the tab bar group projects under a name. Right-click a tab to add it to a
+  folder, or drag it onto one.
 - Terminal tabs with splits; the panel docks at the bottom or side and can be maximized.
 - Session status (working, needs you, done, error) from Claude Code's status escape sequence, shown
   on tabs, in the status bar, on the Dock badge and as notifications for hidden sessions.
 - A default Claude model (Opus, Sonnet, Haiku or any model ID), with per-project overrides.
+- The account chip in the header shows your 5-hour usage and when it resets, picked up from Claude
+  Code's own warnings.
+
+<img src="docs/screenshots/usage-chip.png" alt="Account menu showing the active account with 5-hour usage and its reset time" width="900">
 
 ### Task board and agents
 
-<img src="docs/screenshots/tasks-board.png" alt="Task board with Inbox, Todo, In Progress, Review and Done columns" width="900">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tasks-board-light.png">
+  <img src="docs/screenshots/tasks-board.png" alt="Task board with Inbox, Todo, In Progress, Review and Done columns" width="900">
+</picture>
 
 Each project has a kanban board. Tasks are plain Markdown files in `.tcon/tasks/`, kept out of git
 unless you choose to share them.
@@ -76,8 +87,16 @@ unless you choose to share them.
   plan, implements, runs your checks, commits, and updates the card's status and log as it goes.
 - **Auto-pickup** can ask whether to start an agent when a task reaches Todo, with a limit on
   concurrent agents and a queue.
+- The **Run queue** panel sets how many agents run at a time, whether they share the checkout or get
+  a worktree per task, a usage reserve, and the review agent.
 - A one-click install adds the `tcon-tasks` skill to Claude Code, so sessions outside tCon follow
   the same protocol.
+
+<img src="docs/screenshots/run-queue.png" alt="Run queue panel with automation, usage reserve, worktree isolation and review agent settings" width="900">
+
+Opening a card shows its plan, progress log and verification results as the agent writes them.
+
+<img src="docs/screenshots/task-detail.png" alt="Task detail panel with status, agent state, branch, plan, progress log and verification" width="900">
 
 ### Quick panel
 
@@ -109,6 +128,8 @@ title. Optionally launch at login so the shortcut always works.
   the sidebar. Chrome DevTools and extensions work there, including Claude in Chrome. You can
   import an existing Chrome, Brave, Edge or Chromium profile.
 - Dev-server URLs printed in your terminals (`Local: http://localhost:5173`) are listed automatically.
+- **Pinned web apps**: pin any built-in page to the activity bar with its own icon and colour, for
+  example a database viewer or a dashboard.
 
 ### Editor
 
@@ -117,13 +138,23 @@ title. Optionally launch at login so the shortcut always works.
 
 ### Accounts, settings and themes
 
-<img src="docs/screenshots/settings.png" alt="Settings with Accounts, Claude, Appearance, Terminal, Shortcuts, Updates and Security sections" width="900">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/settings-light.png">
+  <img src="docs/screenshots/settings.png" alt="Settings on the Appearance page, with the tCon Brand theme selected" width="900">
+</picture>
 
 - Several Claude Code accounts, each in its own `CLAUDE_CONFIG_DIR`, sharing settings, skills and
   history. Only the login is separate.
 - VS Code, Cursor, VSCodium and Windsurf color and icon themes are picked up automatically.
+  tCon ships its own Dark, Light and Brand themes.
 - `~/.tcon/settings.json`, `keybindings.json` (VS Code syntax) and `custom.css`, all reloaded live.
 - A custom app icon, either one of the built-in variants or your own image.
+
+### Help
+
+<img src="docs/screenshots/help.png" alt="Help page with a table of contents and the getting started section" width="900">
+
+Press **F1** for the built-in reference. It is searchable and lists the effective keyboard shortcuts.
 
 ## Keyboard shortcuts
 
