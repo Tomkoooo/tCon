@@ -884,7 +884,7 @@ async fn approved_plan_stream_runs_in_one_worktree_session() {
         .unwrap()
         .clone();
     assert_eq!(t2["agent"], "running");
-    assert_eq!(t2["pane"], "tmux:tcon-demo-T-1");
+    assert_eq!(t2["paneId"], "tmux:tcon-demo-T-1");
     let (s, tail) = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-2" })).await;
     assert_eq!(s, StatusCode::OK, "{tail}");
     let _ = std::process::Command::new("tmux")
