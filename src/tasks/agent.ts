@@ -14,7 +14,7 @@ import { onBoardLoaded, taskById, useTasks } from "./store";
 import type { AgentMode, BoardState, Task } from "./types";
 import { insertIntoQueue, planMeta, previewGroups, schedule, type SchedInput, type SchedTask } from "./scheduler";
 import { notifyTask } from "../notify";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { isSessionId, sessionsApi } from "../claudeSessions";
 import { accountEnv } from "../store/accounts";
 import { handleLimit, installAutoSwitch } from "../autoSwitch";

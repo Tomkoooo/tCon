@@ -6,7 +6,7 @@
 // "Check for Updates…" (command palette / Settings). Automatic checks are silent on errors.
 import { create } from "zustand";
 import { getVersion } from "@tauri-apps/api/app";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { ask } from "@tauri-apps/plugin-dialog";
