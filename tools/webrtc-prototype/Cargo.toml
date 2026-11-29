@@ -1,0 +1,16 @@
+# Spike for T-43: not part of the tCon app, not shipped. Own workspace so `cargo` in src-tauri never sees it.
+[package]
+name = "webrtc-prototype"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-std", "io-util"] }
+webrtc = "=0.17.1"
+bytes = "1"
