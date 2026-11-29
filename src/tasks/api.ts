@@ -10,6 +10,35 @@ export interface Integration {
   conflicts: [string, string][];
 }
 
+/** A tCon worktree or `tcon/*` branch of a project (agent_worktree.rs `WorktreeEntry`). */
+export interface WorktreeEntry {
+  branch: string;
+  /** "" = branch without a worktree */
+  path: string;
+  /** false with a path = leftover folder git no longer knows */
+  registered: boolean;
+  local: boolean;
+  remote: boolean;
+  /** where it is merged ("main", "origin/main (squash)"), null = not merged */
+  merged: string | null;
+  dirty: boolean;
+  sizeKb: number;
+  lastCommit: string;
+  current: boolean;
+}
+
+export interface CleanReport {
+  removed: string[];
+  skipped: [string, string][];
+  freedKb: number;
+}
+
+export interface PrState {
+  /** OPEN | MERGED | CLOSED */
+  state: string;
+  head: string;
+}
+
 /** The Tauri bridge is missing when the UI runs in a plain browser (vite dev preview). */
 export const hasBackend = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -27,7 +56,16 @@ export const tasksApi = {
   installSkill: (configDirs: string[]) => invoke<string[]>("tasks_install_skill", { configDirs }),
   worktreeAdd: (root: string, taskId: string, deps: string[] = []) =>
     invoke<{ path: string; branch: string; base: string; from: string[] }>("task_worktree_add", { root, taskId, deps }),
-  worktreeRemove: (root: string, path: string, branch: string, force: boolean) => invoke<string>("task_worktree_remove", { root, path, branch, force }),
+  /** `mergedPr`: GitHub says the pull request merged (with `via`: the PR's head contains the branch). */
+  worktreeRemove: (root: string, path: string, branch: string, force: boolean, mergedPr = false, via = "") =>
+    invoke<string>("task_worktree_remove", { root, path, branch, force, mergedPr, via }),
+  worktreeList: (root: string, sizes = true) => invoke<WorktreeEntry[]>("task_worktree_list", { root, sizes }),
+  /** Remove merged, clean worktrees and branches (local + origin), except `keep`. */
+  worktreeClean: (root: string, keep: string[]) => invoke<CleanReport>("task_worktree_clean", { root, keep }),
+  worktreeRemoveLeftover: (root: string, path: string) => invoke<string>("task_worktree_remove_leftover", { root, path }),
+  syncBase: (root: string) => invoke<string>("task_sync_base", { root }),
+  prState: (root: string, url: string) => invoke<PrState>("task_pr_state", { root, url }),
+  ciWarning: (root: string) => invoke<string | null>("task_ci_warning", { root }),
   worktreeMerge: (root: string, branch: string, requires: string[] = []) => invoke<string>("task_worktree_merge", { root, branch, requires }),
   worktreePr: (root: string, branch: string, title: string) => invoke<string>("task_worktree_pr", { root, branch, title }),
   integratePrepare: (root: string, branches: string[], stamp: string) =>

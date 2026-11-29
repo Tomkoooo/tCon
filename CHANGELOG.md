@@ -9,12 +9,17 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
+- **Branches & worktrees view** (board ⋯ → Branches & Worktrees…). Lists every task worktree and `tcon/*` branch of the project, locally and on GitHub, with its size, whether it is merged, uncommitted changes and the last commit. **Clean merged** removes merged work in one click (worktree, local branch and the branch on GitHub) and never touches unmerged or uncommitted work. Removing unmerged work asks you to type the branch name. Leftover folders from older versions show up there too. If your CI runs on a push to every branch, the view warns you.
 
 ### Changed
+- Agent worktrees take far less disk space. With **Share dependencies** on (Run queue panel, renamed from "Share node_modules"), pnpm projects install from the pnpm store (fast, almost no extra space), other projects link the main checkout's `node_modules` as before, and Rust builds share one build folder per project in `~/.tcon/cache` instead of a full `target/` in each worktree.
+- tCon's own CI runs once per change: on pushes to `main` and on pull requests (drafts once they're ready for review). Before, every pushed branch with a pull request ran it twice. Changes that only touch docs or the task board don't run CI.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
+- **Task worktrees and branches are removed after their pull request is merged.** tCon now watches the pull request a task or review agent opened (every 2 minutes and on start). When it merges, the cards move to Done, the main checkout's branch is fast-forwarded (if it has no uncommitted changes), and the worktrees and the local and remote `tcon/*` branches are deleted. A pull request closed without merging blocks its cards. Turn this off with **Clean up merged task branches** (Settings → Claude); it also cleans up merged worktrees left over from before when a board loads.
+- **Remove worktree** no longer says a branch "isn't merged" when it was merged on GitHub but your local branch is behind: tCon fetches first and also recognizes squash merges.
 
 ## [0.3.0-alpha.2] - 2026-11-28
 

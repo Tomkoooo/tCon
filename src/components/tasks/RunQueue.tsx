@@ -191,7 +191,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
           <>
             <span className="tkq-label" title="Runs in each new worktree before the agent starts">Worktree setup</span>
             <CommitInput value={s.worktreeSetup} placeholder="e.g. npm ci" onCommit={(v) => save({ worktreeSetup: v })} />
-            <span className="tkq-label">Share node_modules</span>
+            <span className="tkq-label" title="Keeps worktrees small: pnpm projects install from the pnpm store (offline), others link the main checkout's node_modules; Rust builds share one target folder per project in ~/.tcon/cache">Share dependencies</span>
             <Toggle checked={s.linkNodeModules} onChange={(v) => save({ linkNodeModules: v })} />
             <span className="tkq-label" title="A Claude agent that merges the branches of tasks in Review into one integration branch, verifies it, asks for fixes when something fails and lands the result">Review agent</span>
             <Segmented<BoardSettings["reviewMode"]>

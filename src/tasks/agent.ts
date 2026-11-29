@@ -203,6 +203,21 @@ async function launch(root: string, task: Task): Promise<boolean> {
   }
 }
 
+/** Shell steps that keep a worktree small: pnpm projects install from the store (hard links,
+ *  works with workspaces), others symlink the main checkout's node_modules; Rust builds share one
+ *  target folder per project in ~/.tcon/cache instead of a full target/ per worktree. */
+export function sharedDepsPrep(rootPath: string, wtPath: string): string[] {
+  const nm = `${trim(rootPath)}/node_modules`;
+  const link = `{ [ -d ${shq(nm)} ] && ln -s ${shq(nm)} node_modules; }`;
+  const pnpm = `{ [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null 2>&1 && pnpm install --offline --frozen-lockfile >/dev/null 2>&1; }`;
+  const project = wtPath.replace(/\/+$/, "").split("/").slice(-2, -1)[0] || "project";
+  const target = `"$HOME"/.tcon/cache/${shq(project)}/target`;
+  return [
+    `{ [ -e node_modules ] || ${pnpm} || ${link}; true; }`,
+    `{ find . -maxdepth 2 -name Cargo.toml -not -path './node_modules/*' 2>/dev/null | grep -q . && export CARGO_TARGET_DIR=${target}; true; }`,
+  ];
+}
+
 async function launchInner(root: string, task: Task, mode: AgentMode = "work"): Promise<boolean> {
   const project = projectForRoot(root);
   if (!project) {
@@ -228,10 +243,7 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
     }
   }
   const prep: string[] = [`cd ${shq(wt?.path ?? project.rootPath)}`];
-  if (wt && settings?.linkNodeModules) {
-    const nm = `${trim(project.rootPath)}/node_modules`;
-    prep.push(`{ [ -d ${shq(nm)} ] && [ ! -e node_modules ] && ln -s ${shq(nm)} node_modules; true; }`);
-  }
+  if (wt && settings?.linkNodeModules) prep.push(...sharedDepsPrep(project.rootPath, wt.path));
   if (wt && settings?.worktreeSetup.trim()) prep.push(`{ ${settings.worktreeSetup.trim()} ; }`);
   // A known session id lets tCon resume this exact conversation later (restart, usage limit).
   const session = mode === "work" ? crypto.randomUUID() : "";

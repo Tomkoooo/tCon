@@ -224,6 +224,8 @@ pub struct TaskPatch {
     pub worktree: Option<String>,
     pub session: Option<String>,
     pub description: Option<String>,
+    /// Pull request URL tCon watches until it is merged (`pr:` key, "" clears it).
+    pub pr: Option<String>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }
@@ -876,6 +878,12 @@ fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String>
     }
     if let Some(v) = patch.description {
         t.description = v.trim().to_string();
+    }
+    if let Some(v) = patch.pr {
+        t.extra.retain(|(k, _)| k != "pr");
+        if !v.trim().is_empty() {
+            t.extra.push(("pr".into(), quote(v.trim())));
+        }
     }
     if let Some(msg) = patch.log.filter(|m| !m.trim().is_empty()) {
         t.sections = append_log(&t.sections, &log_line(&msg));
