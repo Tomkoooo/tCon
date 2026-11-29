@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "tCon Remote (spike)",
+  "version": "0.0.0",
+  "identifier": "dev.tcon.remote.spike",
+  "build": { "frontendDist": "./www" },
+  "app": {
+    "windows": [{ "title": "tCon Remote" }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:"
+    }
+  },
+  "bundle": { "active": false }
+}
