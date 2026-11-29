@@ -1,0 +1,26 @@
+# Working a task
+
+File format and editing rules: see SKILL.md.
+
+Do these stages in order. Update the task file at every stage so the board shows where you are.
+
+1. **Claim.** Set `status: in-progress`, `agent: running`, add a log line `Started`. Record the current git branch in `branch:`.
+   If tCon started you in a separate git worktree (the prompt says so), the task file isn't in that worktree: edit it at the absolute path you were given, commit in the worktree, and don't merge or push.
+2. **Understand.** Read the task and its description carefully, then inspect the relevant code. If the request is ambiguous or you need a decision, go to "Blocked" below instead of guessing.
+3. **Plan.** Write a short, concrete plan (numbered steps, files to touch, how you'll verify) under `## Plan`. Log `Plan written`. If `## Plan` already holds a triage plan (see below), follow it and only add to it; don't rewrite it.
+4. **Implement.** Make the changes. Log notable milestones (one line each, not a diary).
+5. **Verify.** Run the project's checks: the test suite, typecheck, linter and build as applicable (look at package.json scripts, Cargo.toml, Makefile, CI config). Write what you ran and the results under `## Verification`. Fix failures before going on. If something can't be verified automatically, say so there.
+6. **Commit.** Stage only the files you changed for this task and commit with a message that starts with the task id, e.g. `T-12: Fix login redirect loop`. Don't push unless the task or the user asks. Append the short commit hash to `commits:`.
+7. **Hand off.** Set `status: review`, `agent: done`, log `Done — ready for review` with a one-line summary. Leave `done` to the user unless they told you to close it.
+
+## Blocked
+
+If you need input from the user (unclear requirement, risky/destructive change, missing credentials, failing checks you can't fix):
+
+- Set `agent: blocked` and keep `status: in-progress`.
+- Log `Blocked — <your question>` and also add the question under `## Plan`.
+- Ask the question in the conversation and wait. When you get an answer, set `agent: running`, log it, and continue.
+
+## Failure
+
+If you have to give up, set `agent: failed`, log why, and leave the working tree in a clean, explainable state (don't leave half-applied changes uncommitted without saying so in the log).

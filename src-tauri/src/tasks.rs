@@ -17,6 +17,14 @@ use crate::fs::write_text_sync;
 
 /// The task protocol, installed as a Claude Code skill and copied to `.tcon/PROTOCOL.md`.
 pub const SKILL_MD: &str = include_str!("../resources/tcon-tasks/SKILL.md");
+/// Every file of the skill folder (the core `SKILL.md` plus the on-demand files agents read per job).
+pub const SKILL_FILES: &[(&str, &str)] = &[
+    ("SKILL.md", SKILL_MD),
+    ("work.md", include_str!("../resources/tcon-tasks/work.md")),
+    ("triage.md", include_str!("../resources/tcon-tasks/triage.md")),
+    ("review-agent.md", include_str!("../resources/tcon-tasks/review-agent.md")),
+    ("create-tasks.md", include_str!("../resources/tcon-tasks/create-tasks.md")),
+];
 const SKILL_NAME: &str = "tcon-tasks";
 const EXCLUDE_LINE: &str = ".tcon/";
 const EXCLUDE_COMMENT: &str = "# tCon task board (local only)";
@@ -749,6 +757,14 @@ fn ensure_init(root: &str) -> Result<Board, String> {
     if fs::read_to_string(&protocol).ok().as_deref() != Some(SKILL_MD) {
         write_atomic(&protocol, SKILL_MD)?;
     }
+    // The on-demand protocol files: prompts point agents at these (absolute root path, so
+    // agents in worktrees find them).
+    for (name, body) in SKILL_FILES {
+        let p = tcon_dir(root).join("protocol").join(name);
+        if fs::read_to_string(&p).ok().as_deref() != Some(*body) {
+            write_atomic(&p, body)?;
+        }
+    }
     if fresh || !board_path(root).exists() {
         apply_exclude(root, board.settings.shared)?;
         write_board(root, &board)?;
@@ -1029,9 +1045,14 @@ pub fn install_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {
         if d.is_empty() || !seen.insert(d.to_string()) {
             continue;
         }
-        let p = Path::new(d).join("skills").join(SKILL_NAME).join("SKILL.md");
-        write_atomic(&p, SKILL_MD)?;
-        written.push(p.to_string_lossy().into_owned());
+        let dir = Path::new(d).join("skills").join(SKILL_NAME);
+        for (name, body) in SKILL_FILES {
+            let p = dir.join(name);
+            write_atomic(&p, body)?;
+            if *name == "SKILL.md" {
+                written.push(p.to_string_lossy().into_owned());
+            }
+        }
     }
     Ok(written)
 }
@@ -1046,13 +1067,21 @@ pub fn refresh_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {
         if d.is_empty() || !seen.insert(d.to_string()) {
             continue;
         }
-        let p = Path::new(d).join("skills").join(SKILL_NAME).join("SKILL.md");
-        match fs::read_to_string(&p) {
-            Ok(cur) if cur != SKILL_MD => {
-                write_atomic(&p, SKILL_MD)?;
-                written.push(p.to_string_lossy().into_owned());
+        let dir = Path::new(d).join("skills").join(SKILL_NAME);
+        // Only touch folders where the skill is installed (SKILL.md exists).
+        if !dir.join("SKILL.md").exists() {
+            continue;
+        }
+        let mut changed = false;
+        for (name, body) in SKILL_FILES {
+            let p = dir.join(name);
+            if fs::read_to_string(&p).ok().as_deref() != Some(*body) {
+                write_atomic(&p, body)?;
+                changed = true;
             }
-            _ => {}
+        }
+        if changed {
+            written.push(dir.join("SKILL.md").to_string_lossy().into_owned());
         }
     }
     Ok(written)
@@ -1271,6 +1300,9 @@ mod tests {
         assert_eq!(a.id, "T-1");
         assert_eq!(b.id, "T-2");
         assert!(root.join(".tcon/PROTOCOL.md").exists());
+        for (name, body) in SKILL_FILES {
+            assert_eq!(fs::read_to_string(root.join(".tcon/protocol").join(name)).unwrap(), *body);
+        }
 
         let st = move_task(&r, "T-1", "todo", 0).unwrap();
         assert_eq!(st.columns["todo"], vec!["T-1", "T-2"]);
@@ -1379,6 +1411,9 @@ mod tests {
         let out = refresh_skill(&dirs).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(fs::read_to_string(&pa).unwrap(), SKILL_MD);
+        for (name, body) in SKILL_FILES {
+            assert_eq!(fs::read_to_string(a.join("skills/tcon-tasks").join(name)).unwrap(), *body);
+        }
         assert!(!b.join("skills").exists());
         assert!(refresh_skill(&dirs).unwrap().is_empty());
         let _ = fs::remove_dir_all(root);
@@ -1387,5 +1422,10 @@ mod tests {
     #[test]
     fn skill_has_frontmatter() {
         assert!(SKILL_MD.starts_with("---\nname: tcon-tasks\ndescription: "));
+        // The core file stays small: agents read the on-demand files only for their job.
+        assert!(SKILL_MD.len() < 4000);
+        for f in ["work.md", "triage.md", "review-agent.md", "create-tasks.md"] {
+            assert!(SKILL_MD.contains(f), "SKILL.md must point at {f}");
+        }
     }
 }

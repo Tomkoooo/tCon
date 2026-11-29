@@ -19,7 +19,7 @@ export function buildImportPrompt(opts: { notesFile: string; targets: { name: st
   return oneLine(`
     Read the notes in ${opts.notesFile} and turn them into tCon tasks.
     ${single ? `All tasks go to the project ${list}.` : `Distribute the tasks over these projects by topic: ${list}. If you can't tell which project an item belongs to, ask me before creating it.`}
-    Follow "Creating tasks" in the tCon task protocol (<project>/.tcon/PROTOCOL.md): one task file per actionable item
+    Follow the tCon task protocol for creating tasks (<project>/.tcon/protocol/create-tasks.md): one task file per actionable item
     in <project>/.tcon/tasks/, with the next free id of that project, status: inbox, agent: idle, a short title, and the
     item's original text copied word for word into the description (keep the notes' language).
     Skip items that are not actionable. Don't change any code.
