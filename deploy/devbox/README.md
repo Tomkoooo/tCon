@@ -1,5 +1,7 @@
 # tCon devbox
 
+Step-by-step guides: [self-hosting](../../docs/self-hosting/README.md) and the [phone app](../../docs/phone.md). This page is the reference for the image.
+
 A container image that is a dev box (git, gh, Node, Rust, Claude CLI, tmux, Tauri build libs) and the tCon host.
 It runs `tcon-host` (board API + the phone web app) and a web terminal ([ttyd](https://github.com/tsl0922/ttyd)), and
 exposes them **only** to your [Tailscale](https://tailscale.com) tailnet with `tailscale serve`.

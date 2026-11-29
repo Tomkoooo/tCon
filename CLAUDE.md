@@ -6,7 +6,8 @@ The Rust code is a Cargo workspace (root `Cargo.toml`, one `Cargo.lock`): `src-t
 `crates/tcon-host` is the headless server (HTTP board API, SSE events, tmux agent runner; `docs/host-api.md`).
 Put logic a headless host could use in `tcon-core` (it must never depend on `tauri`); keep `src-tauri` to
 thin `#[tauri::command]` wrappers and desktop-only code.
-`AGENTS.md` is a symlink to this file. Human contributors: see CONTRIBUTING.md.
+`AGENTS.md` is a symlink to this file. Human contributors: see CONTRIBUTING.md. Guides (user, self-hosting, architecture,
+contributing) are in `docs/README.md`; when you change a feature, update its guide page and the in-app Help.
 
 ## Before you commit
 
@@ -15,6 +16,7 @@ thin `#[tauri::command]` wrappers and desktop-only code.
   (Added / Changed / Fixed / Removed / Security). Write it for users, not for reviewers. Skip pure refactors.
 - Commit only your own files, with an explicit pathspec (`git add path/…`, never `-A` or `-a`).
   Other agents may have uncommitted work in the same tree; stage only your hunks of shared files.
+- Run `npm run check:docs` when you touch `docs/`, `README.md` or the Help content.
 - Never commit secrets: no keys, tokens, `.env` files, or the updater private key (`~/.tauri/tcon-updater.key`).
 
 ## Commit messages
