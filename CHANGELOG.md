@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Drag and drop in the file tree:** drag files and folders onto a folder to move them (⌥ to copy, with Undo), drop files from Finder into a folder to copy them in, and drag rows out of the window into Finder or other apps. Dragging a row onto a terminal pastes its path. Nothing is ever overwritten: a name clash becomes "name copy".
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed

@@ -89,6 +89,9 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Editor",
     items: [
       { title: "Open a file", how: "Click a file in the Explorer for a preview tab; double-click or edit it to keep it open.", commands: ["workbench.view.explorer"], action: { label: "Show Explorer", command: "workbench.view.explorer" } },
+      { title: "Move files", how: "Drag a file or folder onto a folder in the Explorer to move it (hold ⌥ to copy). Pause over a closed folder to open it. Undo is in the notice at the bottom." },
+      { title: "Drop files in", how: "Drop files or folders from Finder onto a folder in the Explorer to copy them there. Dropping onto a terminal pastes their paths." },
+      { title: "Drag files out", how: "Drag an Explorer row out of the tCon window into Finder or another app. Drop it on a terminal to paste its path." },
       { title: "Split the editor", how: "Move the active tab to a new group on the right, or drag a tab onto the right edge. Up to 4 groups.", commands: ["workbench.action.splitEditor"] },
       { title: "Switch tabs", how: "Cycle through editor and terminal tabs.", commands: ["workbench.action.nextTab", "workbench.action.previousTab"] },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },

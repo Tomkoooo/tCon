@@ -44,6 +44,8 @@ sha2 = "0.11"
 # Auto-updates from GitHub releases (signed latest.json) + relaunch after installing.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# Native drag out of the file tree into Finder and other apps (src/fs_ops.rs).
+drag = "2.1"
 
 # Runtime app icon (src/appicon.rs): window icons from PNG off macOS, the Dock icon via AppKit on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]

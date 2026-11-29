@@ -1,7 +1,7 @@
 // Typed wrappers around Tauri commands. All backend access goes through here.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
-  AuthStatus, FileContent, FsEntry, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, Profile, RecentPath,
+  AuthStatus, FileContent, FsEntry, FsOpItem, FsOpResult, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, Profile, RecentPath,
 } from "./types";
 
 export interface SpawnOptions {
@@ -70,4 +70,11 @@ export const api = {
   fsCreateProjectDir: (path: string, gitInit: boolean) => invoke<void>("fs_create_project_dir", { path, gitInit }),
   fsWatch: (root: string) => invoke<void>("fs_watch", { root }),
   fsUnwatch: (root: string) => invoke<void>("fs_unwatch", { root }),
+  fsMove: (sources: string[], destDir: string) => invoke<FsOpResult>("fs_move", { sources, destDir }),
+  fsCopy: (sources: string[], destDir: string) => invoke<FsOpResult>("fs_copy", { sources, destDir }),
+  /** Files from outside the app: always copied. */
+  fsImport: (paths: string[], destDir: string) => invoke<FsOpResult>("fs_import", { paths, destDir }),
+  fsUndoMove: (items: FsOpItem[]) => invoke<FsOpResult>("fs_undo_move", { items }),
+  /** Start a native OS drag so the files can be dropped into Finder or other apps. */
+  fsDragOut: (paths: string[]) => invoke<void>("fs_drag_out", { paths }),
 };
