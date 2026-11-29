@@ -13,11 +13,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn sessions_dir(home: &Path) -> PathBuf {
+pub(crate) fn sessions_dir(home: &Path) -> PathBuf {
     home.join(".tcon").join("sessions")
 }
 
-fn valid_pane_id(id: &str) -> bool {
+pub(crate) fn valid_pane_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
         && id
@@ -35,7 +35,7 @@ pub fn valid_session_id(id: &str) -> bool {
 /// How Claude Code names a project folder: every character that isn't ASCII alphanumeric
 /// becomes `-` (`/Users/me/my app` → `-Users-me-my-app`).
 pub fn encode_project_dir(cwd: &str) -> String {
-    cwd.trim_end_matches('/')
+    cwd.trim_end_matches(['/', '\\'])
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect()

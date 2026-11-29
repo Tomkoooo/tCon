@@ -46,9 +46,9 @@ import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type Usage
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
+import { AND, cdOrElse, group, isWindows, shq } from "../shellSyntax";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
-const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Agents work behind the scenes: their terminals open in the background, grouped under "Agents". */
@@ -284,7 +284,21 @@ async function launch(root: string, task: Task): Promise<boolean> {
 /** Shell steps that keep a worktree small: pnpm projects install from the store (hard links,
  *  works with workspaces), others symlink the main checkout's node_modules; Rust builds share one
  *  target folder per project in ~/.tcon/cache instead of a full target/ per worktree. */
-export function sharedDepsPrep(rootPath: string, wtPath: string): string[] {
+export function sharedDepsPrep(rootPath: string, wtPath: string, win = isWindows): string[] {
+  if (win) {
+    // PowerShell: node_modules becomes a directory junction (no admin rights), no pnpm shortcut.
+    const nm = `${trim(rootPath)}/node_modules`;
+    const project =
+      wtPath
+        .replace(/[\\/]+$/, "")
+        .split(/[\\/]/)
+        .slice(-2, -1)[0] || "project";
+    const target = `"$HOME\\.tcon\\cache\\${project.replace(/["`$]/g, "")}\\target"`;
+    return [
+      `if (-not (Test-Path node_modules) -and (Test-Path -LiteralPath ${shq(nm, true)})) { cmd /c mklink /J node_modules ${shq(nm.replace(/\//g, "\\"), true)} | Out-Null }`,
+      `if (Get-ChildItem -Depth 1 -Filter Cargo.toml -ErrorAction SilentlyContinue) { $env:CARGO_TARGET_DIR = ${target} }`,
+    ];
+  }
   const nm = `${trim(rootPath)}/node_modules`;
   const link = `{ [ -d ${shq(nm)} ] && ln -s ${shq(nm)} node_modules; }`;
   const pnpm = `{ [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null 2>&1 && pnpm install --offline --frozen-lockfile >/dev/null 2>&1; }`;
@@ -326,11 +340,11 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   }
   const prep: string[] = [`cd ${shq(wt?.path ?? project.rootPath)}`];
   if (wt && settings?.linkNodeModules) prep.push(...sharedDepsPrep(project.rootPath, wt.path));
-  if (wt && settings?.worktreeSetup.trim()) prep.push(`{ ${settings.worktreeSetup.trim()} ; }`);
+  if (wt && settings?.worktreeSetup.trim()) prep.push(group(settings.worktreeSetup.trim()));
   // A known session id lets tCon resume this exact conversation later (restart, usage limit).
   const session = mode === "work" ? crypto.randomUUID() : "";
   const sessionFlag = session ? ` --session-id ${session}` : "";
-  const cmd = `${prep.join(" && ")} && claude${modelFlag}${sessionFlag} ${shq(buildPrompt(task, project.rootPath, mode, wt))}`;
+  const cmd = `${prep.join(AND)}${AND}claude${modelFlag}${sessionFlag} ${shq(buildPrompt(task, project.rootPath, mode, wt))}`;
   const paneId = ws.addTerminal(project.id, {
     claude: true,
     command: cmd,
@@ -381,7 +395,7 @@ export async function launchCustomAgent(
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const session = crypto.randomUUID();
-    const cmd = `cd ${shq(cwd)} && claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
+    const cmd = `cd ${shq(cwd)} ${AND}claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,
@@ -471,11 +485,11 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     const settings = state.board.settings;
     const prep: string[] = [`cd ${shq(wt.path)}`];
     if (settings.linkNodeModules) prep.push(...sharedDepsPrep(project.rootPath, wt.path));
-    if (settings.worktreeSetup.trim()) prep.push(`{ ${settings.worktreeSetup.trim()} ; }`);
+    if (settings.worktreeSetup.trim()) prep.push(group(settings.worktreeSetup.trim()));
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const session = crypto.randomUUID();
-    const cmd = `${prep.join(" && ")} && claude${modelFlag} --session-id ${session} ${shq(buildStreamPrompt(ref, open, project.rootPath, wt))}`;
+    const cmd = `${prep.join(AND)}${AND}claude${modelFlag} --session-id ${session} ${shq(buildStreamPrompt(ref, open, project.rootPath, wt))}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,
@@ -601,7 +615,7 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
     if (keys.some((k) => busyKeys.has(k))) continue;
     keys.forEach((k) => busyKeys.add(k));
     try {
-      const cmd = `cd ${shq(project.rootPath)} && claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
+      const cmd = `cd ${shq(project.rootPath)} ${AND}claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
       const title =
         group.length === 1
           ? `Plan ${group[0].id} · ${oneLine(group[0].title)}`
@@ -800,12 +814,12 @@ export function openAgentChat(root: string, id: string): boolean {
   if (!task || !project || !hasAgentChat(task)) return false;
   const cwd = task.worktree || project.rootPath;
   // A merged task's worktree may be gone; Claude then looks for the session in the project root.
-  const cd = task.worktree ? `{ cd ${shq(cwd)} 2>/dev/null || cd ${shq(project.rootPath)}; }` : `cd ${shq(cwd)}`;
+  const cd = task.worktree ? cdOrElse(cwd, project.rootPath) : `cd ${shq(cwd)}`;
   const model = projectModel(project);
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
   const paneId = useWorkspace.getState().addTerminal(project.id, {
     claude: true,
-    command: `${cd} && claude${modelFlag} --resume ${task.session}`,
+    command: `${cd} ${AND}claude${modelFlag} --resume ${task.session}`,
     title: `${id} · chat`,
     ephemeral: true,
   });
@@ -1059,7 +1073,7 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const cwd = task.worktree || project.rootPath;
     const prompt = customPrompt ?? resumePrompt(id, project.rootPath);
-    const cmd = `cd ${shq(cwd)} && claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
+    const cmd = `cd ${shq(cwd)} ${AND}claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,

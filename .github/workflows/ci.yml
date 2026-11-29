@@ -134,6 +134,32 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run tauri build -- --no-bundle
 
+  # Windows: the same build plus the Rust tests, on pull requests into main only (like the
+  # macOS smoke test), so a push to a branch doesn't start it. continue-on-error until the
+  # first runs on a real runner show the test suite is green there; then remove it.
+  windows:
+    name: Windows (build, test)
+    permissions:
+      contents: read
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: cargo test --workspace
+
   # Dependency advisories. Blocking: a known vulnerability (npm: high or critical; Rust:
   # any RustSec vulnerability) fails this job. "Unmaintained"/"unsound" notices are only
   # warnings. Kept as its own job so a fresh advisory doesn't hide build/test results.

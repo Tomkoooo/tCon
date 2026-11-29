@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Windows builds** (alpha): an NSIS installer that updates itself like the other platforms. Terminals start PowerShell 7, Windows PowerShell or `cmd.exe` (or the shell in the `terminal.shell` setting), agents and worktrees use PowerShell syntax, and node_modules is shared into worktrees with a directory junction. The installer is unsigned, so SmartScreen asks for "More info, Run anyway".
+
+### Changed
+- Claude's session hook now runs `tcon --hook session-start` from a settings file instead of a shell one-liner, so session tracking works on every OS.
+
 ## [0.4.0-alpha.1] - 2026-11-29
 
 ### Added
