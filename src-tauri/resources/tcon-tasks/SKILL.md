@@ -22,6 +22,7 @@ Files sit next to this one (skill folder), or in `<project root>/.tcon/protocol/
 - Triage / plan only, several tasks planned as one batch: `triage.md`
 - You are the review agent for a `review-agent` card: `review-agent.md`
 - The user asks you to note or create tasks: `create-tasks.md`
+- Queue, plan or agent work from a plain session (`tcon` command or MCP tools): `manage-queue.md`
 
 ## Task file format
 

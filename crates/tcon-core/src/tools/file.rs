@@ -1,0 +1,249 @@
+//! Handlers of the [`Mode::File`](super::Mode::File) tools: they read and write `.tcon/` only.
+use serde_json::{Value, json};
+
+use super::{ToolError, root_of};
+use crate::tasks::{self, BoardSettings, Task, TaskPatch};
+
+fn fail(e: String) -> ToolError {
+    ToolError::Failed(e)
+}
+
+fn s<'a>(args: &'a Value, k: &str) -> &'a str {
+    args[k].as_str().unwrap_or("")
+}
+
+fn strings(args: &Value, k: &str) -> Option<Vec<String>> {
+    args[k].as_array().map(|a| {
+        a.iter()
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect()
+    })
+}
+
+fn opt(args: &Value, k: &str) -> Option<String> {
+    args[k].as_str().map(str::to_string)
+}
+
+fn summary(t: &Task) -> Value {
+    json!({
+        "id": t.id, "title": t.title, "status": t.status, "priority": t.priority,
+        "agent": t.agent, "labels": t.labels, "depends": t.depends, "branch": t.branch,
+        "updated": t.updated,
+    })
+}
+
+fn patch_of(args: &Value) -> TaskPatch {
+    TaskPatch {
+        title: opt(args, "title"),
+        status: opt(args, "status"),
+        priority: opt(args, "priority"),
+        labels: strings(args, "labels"),
+        agent: opt(args, "agent"),
+        branch: opt(args, "branch"),
+        depends: strings(args, "depends"),
+        description: opt(args, "description"),
+        log: opt(args, "log"),
+        ..TaskPatch::default()
+    }
+}
+
+fn task_json(t: &Task) -> Value {
+    // `pane`, `session` and `worktree` are tCon's own bookkeeping; agents don't need them.
+    let mut v = serde_json::to_value(t).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        for k in ["paneId", "session", "extra"] {
+            o.remove(k);
+        }
+    }
+    v
+}
+
+const ACTIVE: [&str; 7] = [
+    "queued",
+    "planning",
+    "running",
+    "blocked",
+    "interrupted",
+    "limited",
+    "failed",
+];
+
+pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
+    let root = root_of(args)?;
+    match name {
+        "tasks_list" => {
+            let state = tasks::load(&root);
+            let out: Vec<Value> = state
+                .tasks
+                .iter()
+                .filter(|t| args["status"].as_str().is_none_or(|v| t.status == v))
+                .filter(|t| args["agent"].as_str().is_none_or(|v| t.agent == v))
+                .filter(|t| {
+                    args["label"]
+                        .as_str()
+                        .is_none_or(|v| t.labels.iter().any(|l| l == v))
+                })
+                .filter(|t| args["open"].as_bool() != Some(true) || t.status != "done")
+                .map(summary)
+                .collect();
+            Ok(json!(out))
+        }
+        "tasks_get" => {
+            let id = s(args, "id");
+            let (all, _) = tasks::read_tasks(&root);
+            all.iter()
+                .find(|t| t.id == id)
+                .map(task_json)
+                .ok_or_else(|| ToolError::Failed(format!("no task {id}")))
+        }
+        "tasks_create" => {
+            let status = args["status"]
+                .as_str()
+                .filter(|x| !x.is_empty())
+                .unwrap_or("inbox");
+            let t = tasks::create(&root, s(args, "title"), s(args, "description"), status)
+                .map_err(fail)?;
+            let t = if args["priority"].is_string() || args["labels"].is_array() {
+                let patch = TaskPatch {
+                    priority: opt(args, "priority"),
+                    labels: strings(args, "labels"),
+                    ..TaskPatch::default()
+                };
+                tasks::update(&root, &t.id, patch).map_err(fail)?
+            } else {
+                t
+            };
+            Ok(task_json(&t))
+        }
+        "tasks_update" => {
+            let t = tasks::update(&root, s(args, "id"), patch_of(args)).map_err(fail)?;
+            Ok(task_json(&t))
+        }
+        "tasks_move" => {
+            let index = args["index"].as_u64().unwrap_or(0) as usize;
+            let state =
+                tasks::move_task(&root, s(args, "id"), s(args, "column"), index).map_err(fail)?;
+            let id = s(args, "id");
+            Ok(state
+                .tasks
+                .iter()
+                .find(|t| t.id == id)
+                .map(summary)
+                .unwrap_or(Value::Null))
+        }
+        "tasks_comment" => {
+            let patch = TaskPatch {
+                log: opt(args, "text"),
+                ..TaskPatch::default()
+            };
+            let t = tasks::update(&root, s(args, "id"), patch).map_err(fail)?;
+            Ok(task_json(&t))
+        }
+        "tasks_delete" => {
+            tasks::delete(&root, s(args, "id")).map_err(fail)?;
+            Ok(json!({"deleted": s(args, "id")}))
+        }
+        "queue_get" => {
+            let st = tasks::load(&root);
+            let running: Vec<Value> = st
+                .tasks
+                .iter()
+                .filter(|t| ["running", "blocked", "planning"].contains(&t.agent.as_str()))
+                .map(summary)
+                .collect();
+            Ok(json!({
+                "queue": st.board.run_queue,
+                "batch": st.board.batch,
+                "paused": st.board.settings.paused,
+                "maxAgents": st.board.settings.max_agents,
+                "running": running,
+            }))
+        }
+        "plan_get" => plan_get(&root, args),
+        "agent_status" => {
+            let st = tasks::load(&root);
+            let active: Vec<Value> = st
+                .tasks
+                .iter()
+                .filter(|t| ACTIVE.contains(&t.agent.as_str()))
+                .map(summary)
+                .collect();
+            Ok(json!({"paused": st.board.settings.paused, "agents": active}))
+        }
+        "board_settings_get" => {
+            serde_json::to_value(tasks::load(&root).board.settings).map_err(|e| fail(e.to_string()))
+        }
+        "board_settings_set" => {
+            let cur = tasks::load(&root).board.settings;
+            let mut v = serde_json::to_value(&cur).map_err(|e| fail(e.to_string()))?;
+            let known = v.as_object().cloned().unwrap_or_default();
+            for (k, nv) in args["settings"].as_object().into_iter().flatten() {
+                if !known.contains_key(k) {
+                    return Err(ToolError::Invalid(format!("unknown setting `{k}`")));
+                }
+                v[k] = nv.clone();
+            }
+            let next: BoardSettings = serde_json::from_value(v)
+                .map_err(|e| ToolError::Invalid(format!("bad setting value: {e}")))?;
+            let board = tasks::save_settings(&root, next).map_err(fail)?;
+            serde_json::to_value(board.settings).map_err(|e| fail(e.to_string()))
+        }
+        "worktrees_list" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            let sizes = args["sizes"].as_bool().unwrap_or(false);
+            let list = crate::agent_worktree::list(&home, &root, sizes).map_err(fail)?;
+            serde_json::to_value(list).map_err(|e| fail(e.to_string()))
+        }
+        "worktrees_clean" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            // Branches of agents that are alive or waiting stay.
+            let keep: Vec<String> = tasks::load(&root)
+                .tasks
+                .iter()
+                .filter(|t| {
+                    !t.branch.is_empty()
+                        && t.agent != "idle"
+                        && t.agent != "done"
+                        && !t.agent.is_empty()
+                })
+                .map(|t| t.branch.clone())
+                .collect();
+            let rep = crate::agent_worktree::clean_merged(&home, &root, &keep).map_err(fail)?;
+            serde_json::to_value(rep).map_err(|e| fail(e.to_string()))
+        }
+        _ => Err(ToolError::Unknown(format!("not a file tool: {name}"))),
+    }
+}
+
+fn plan_get(root: &str, args: &Value) -> Result<Value, ToolError> {
+    let dir = tasks::tcon_dir(root).join("plans");
+    let mut plans: Vec<(String, Value)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if p.extension()?.to_str()? != "json" {
+                return None;
+            }
+            let id = p.file_stem()?.to_str()?.to_string();
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(&p).ok()?).ok()?;
+            Some((id, v))
+        })
+        .collect();
+    // Directory order is not stable across platforms.
+    plans.sort_by(|a, b| a.0.cmp(&b.0));
+    if let Some(id) = args["id"].as_str() {
+        return plans
+            .into_iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, v)| v)
+            .ok_or_else(|| ToolError::Failed(format!("no plan {id}")));
+    }
+    Ok(Value::Array(
+        plans
+            .into_iter()
+            .map(|(id, v)| json!({"id": id, "status": v["status"], "title": v["title"]}))
+            .collect(),
+    ))
+}

@@ -20,6 +20,8 @@ import type {
   Profile,
   RecentPath,
   SkillReport,
+  CliStatus,
+  McpResult,
 } from "./types";
 
 export interface SpawnOptions {
@@ -89,6 +91,9 @@ export const api = {
   accountRemoveOrphan: (dir: string, known: string[]) => invoke<void>("account_remove_orphan", { dir, known }),
 
   // tcon-tasks skill (src-tauri/src/skill.rs)
+  integrationCliStatus: () => invoke<CliStatus>("integration_cli_status"),
+  integrationInstallCli: () => invoke<CliStatus>("integration_install_cli"),
+  integrationInstallMcp: (configDirs: string[]) => invoke<McpResult[]>("integration_install_mcp", { configDirs }),
   skillStatus: (configDirs: string[]) => invoke<SkillReport>("skill_status", { configDirs }),
   skillSync: (configDirs: string[], installMissing: boolean) =>
     invoke<SkillReport>("skill_sync", { configDirs, installMissing }),

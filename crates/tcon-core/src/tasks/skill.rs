@@ -26,6 +26,10 @@ pub const SKILL_FILES: &[(&str, &str)] = &[
         "create-tasks.md",
         include_str!("../../../../src-tauri/resources/tcon-tasks/create-tasks.md"),
     ),
+    (
+        "manage-queue.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/manage-queue.md"),
+    ),
 ];
 pub(crate) const SKILL_NAME: &str = "tcon-tasks";
 
