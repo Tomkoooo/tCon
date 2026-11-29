@@ -46,6 +46,7 @@ import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type Usage
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
+import { installToolBridge } from "./toolBridge";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -1360,6 +1361,7 @@ export function installAgentRuntime(): () => void {
     () => void syncIntegrationOnStart((text, error) => useTasks.getState().setNotice(text, error)),
     3000,
   );
+  const offTools = installToolBridge();
   const offAutoSwitch = installAutoSwitch();
   const offNet = installNetworkWatch();
   const offBack = onBackOnline(() => void onNetworkBack());
@@ -1443,6 +1445,7 @@ export function installAgentRuntime(): () => void {
   return () => {
     runtimeInstalled = false;
     offUsage();
+    offTools();
     offAutoSwitch();
     offNet();
     offBack();

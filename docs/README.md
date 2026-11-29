@@ -37,6 +37,7 @@ Pick the guide that fits what you want to do. Every page starts with what you wi
 | [Remote access](architecture/remote.md) | The headless host and the phone app |
 | [Security model](architecture/security.md) | What protects the host and what does not |
 | [Host HTTP API](host-api.md) | Endpoints of `tcon-host` |
+| [Agent interface](agent-interface.md) | The `tcon` command, MCP server and tool registry |
 
 ## Contribute
 

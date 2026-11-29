@@ -299,3 +299,19 @@ export interface KeychainAcl {
   requiresPassword: boolean;
   partitions: string[];
 }
+
+/** `~/.local/bin/tcon` and whether it points at this app (src-tauri/src/tool_bridge.rs). */
+export interface CliStatus {
+  link: string;
+  target: string | null;
+  exe: string;
+  current: boolean;
+  blocked: boolean;
+  onPath: boolean;
+  supported: boolean;
+}
+export interface McpResult {
+  configDir: string;
+  ok: boolean;
+  message: string;
+}
