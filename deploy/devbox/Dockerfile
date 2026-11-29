@@ -1,5 +1,27 @@
-# tCon devbox: a dev box and future tCon host, reachable only over Tailscale.
-# Build: docker buildx build --platform linux/amd64 -t <registry>/tcon-devbox:0.1 --push deploy/devbox
+# tCon devbox: a dev box and tCon host, reachable only over Tailscale.
+# Build: docker buildx build --platform linux/amd64 --build-arg TCON_REF=v0.3.0 -t <registry>/tcon-devbox:0.2 --push deploy/devbox
+# TCON_REF is the tag (or branch/commit) of the tCon repository that tcon-host and the phone web app are built from.
+ARG TCON_REPO=https://github.com/Tomkoooo/tCon.git
+ARG TCON_REF=main
+
+# Stage 1: the phone web app (dist-pwa). Install scripts stay off, like in the repository's .npmrc.
+FROM node:22.12.0-bookworm-slim AS web
+ARG TCON_REPO
+ARG TCON_REF
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN git clone "$TCON_REPO" /src && git -C /src checkout "$TCON_REF"
+WORKDIR /src
+RUN npm ci --ignore-scripts && npm run build:pwa
+
+# Stage 2: the headless host.
+FROM rust:1.91.1-bookworm AS host
+ARG TCON_REPO
+ARG TCON_REF
+RUN git clone "$TCON_REPO" /src && git -C /src checkout "$TCON_REF"
+WORKDIR /src
+RUN cargo build --release --locked -p tcon-host
+
+# Stage 3: the devbox.
 FROM debian:bookworm-slim
 
 ARG TARGETARCH
@@ -63,7 +85,11 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-to
 # Claude CLI (native installer, installs into ~/.local).
 RUN curl -fsSL https://claude.ai/install.sh | bash
 
-COPY --chown=tcon:tcon entrypoint.sh cleanup.sh /usr/local/share/tcon-devbox/
+# tcon-host and the web app. A copy in the home volume (~/bin/tcon-host, ~/share/tcon-web) wins over these.
+COPY --from=host /src/target/release/tcon-host /usr/local/bin/tcon-host
+COPY --from=web /src/dist-pwa /usr/local/share/tcon-web
+
+COPY --chown=tcon:tcon entrypoint.sh cleanup.sh tcon-attach /usr/local/share/tcon-devbox/
 COPY --chown=tcon:tcon tmux.conf /usr/local/share/tcon-devbox/tmux.conf
 
 USER root

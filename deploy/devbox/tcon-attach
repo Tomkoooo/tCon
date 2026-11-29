@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Attach to a tmux session from the web terminal (ttyd -a passes ?arg=<name> as the first argument).
+# Only agent sessions (tcon-<project>-<task>) are accepted; no argument opens the shared "main" session.
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  exec tmux new-session -A -s main
+fi
+if [ "$#" -ne 1 ] || ! [[ "$1" =~ ^tcon-[A-Za-z0-9_-]+$ ]]; then
+  echo "tcon-attach: refusing this session name." >&2
+  sleep 5
+  exit 1
+fi
+# "=" makes tmux match the name exactly instead of by prefix.
+if ! tmux has-session -t "=$1" 2>/dev/null; then
+  echo "tcon-attach: no tmux session $1 (the agent has finished or was stopped)." >&2
+  sleep 5
+  exit 1
+fi
+exec tmux attach-session -t "=$1"
