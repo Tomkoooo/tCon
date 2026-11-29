@@ -77,7 +77,9 @@ function openProjectFor(path: string): Project | undefined {
 export function openFromFolder(path: string) {
   const ws = useWorkspace.getState();
   const open = openProjectFor(path);
-  const id = open ? open.id : ws.openProject({ path, color: PALETTE[ws.order.length % PALETTE.length], profileId: null, claude: false });
+  const id = open
+    ? open.id
+    : ws.openProject({ path, color: PALETTE[ws.order.length % PALETTE.length], profileId: null, claude: false });
   ws.moveProject(id, 0);
   ws.setActive(id);
 }
@@ -132,7 +134,10 @@ function FolderButton({ folder }: { folder: ProjectFolder }) {
                   openFromFolder(path);
                 }}
               >
-                <span className="folder-dot" style={{ background: open?.color ?? "transparent", borderColor: open?.color ?? "var(--fg-dim)" }} />
+                <span
+                  className="folder-dot"
+                  style={{ background: open?.color ?? "transparent", borderColor: open?.color ?? "var(--fg-dim)" }}
+                />
                 <span className="ctx-label">{open?.name ?? baseName(path)}</span>
                 {open && <span className="kbd-hint">{open.id === activeId ? "current" : "open"}</span>}
                 <button

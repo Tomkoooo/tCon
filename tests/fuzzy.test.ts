@@ -10,7 +10,12 @@ test("characters must appear in order", () => {
 });
 
 test("file-name and word-start matches rank first", () => {
-  const files = ["src/components/tasks/BoardView.tsx", "src/store/workspace.ts", "src/components/sidebar/GitPanel.tsx", "src/board/view.ts"];
+  const files = [
+    "src/components/tasks/BoardView.tsx",
+    "src/store/workspace.ts",
+    "src/components/sidebar/GitPanel.tsx",
+    "src/board/view.ts",
+  ];
   const r = fuzzyFilter(files, "boardview", (f) => f).map((x) => x.item);
   assert.equal(r[0], "src/components/tasks/BoardView.tsx");
   const r2 = fuzzyFilter(files, "gitp", (f) => f).map((x) => x.item);

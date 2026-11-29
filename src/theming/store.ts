@@ -2,7 +2,7 @@
 // (VS Code formats). Changes made in the UI are written back to those files; edits made in
 // the files (in tCon's editor or anywhere else) are picked up live through the fs watcher.
 import { create } from "zustand";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { api } from "../api";
 import type { FsChangedEvent } from "../types";
 import { terminals } from "../terminal/registry";
@@ -111,7 +111,12 @@ export const useTheming = create<ThemingState>((set, get) => {
   const findTheme = (id: string): ThemeEntry | null => {
     const all = [...BUILTIN_ENTRIES, ...get().catalog.colorThemes];
     const lower = id.toLowerCase();
-    return all.find((t) => t.id === id) ?? all.find((t) => t.label === id) ?? all.find((t) => t.id.toLowerCase() === lower || t.label.toLowerCase() === lower) ?? null;
+    return (
+      all.find((t) => t.id === id) ??
+      all.find((t) => t.label === id) ??
+      all.find((t) => t.id.toLowerCase() === lower || t.label.toLowerCase() === lower) ??
+      null
+    );
   };
 
   const loadThemeData = async (entry: ThemeEntry): Promise<ColorThemeData> => {
@@ -154,16 +159,24 @@ export const useTheming = create<ThemingState>((set, get) => {
     // colorCustomizations: global keys + "[Theme Name]" scoped blocks
     const custom = (settings["workbench.colorCustomizations"] ?? {}) as Record<string, unknown>;
     const scoped = (o: Record<string, unknown>) =>
-      Object.assign({}, ...[`[${entry!.label}]`, `[${entry!.id}]`].map((k) => (o[k] && typeof o[k] === "object" ? o[k] : {})));
-    const plain = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k, v]) => !k.startsWith("[") && typeof v === "string"));
+      Object.assign(
+        {},
+        ...[`[${entry!.label}]`, `[${entry!.id}]`].map((k) => (o[k] && typeof o[k] === "object" ? o[k] : {})),
+      );
+    const plain = (o: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(o).filter(([k, v]) => !k.startsWith("[") && typeof v === "string"));
     const colors = { ...(data.colors ?? {}), ...plain(custom), ...plain(scoped(custom)) } as Record<string, string>;
 
     const tokenCustom = (settings["editor.tokenColorCustomizations"] ?? {}) as Record<string, unknown>;
-    const rules: TokenRule[] = [...(Array.isArray(data.tokenColors) ? data.tokenColors : []), ...customRules(tokenCustom), ...customRules(scoped(tokenCustom))];
+    const rules: TokenRule[] = [
+      ...(Array.isArray(data.tokenColors) ? data.tokenColors : []),
+      ...customRules(tokenCustom),
+      ...customRules(scoped(tokenCustom)),
+    ];
 
     const vars: Record<string, string> = { ...computeTokens(colors, kind), ...computeSyntax(rules) };
     const font = (key: string, d: string) => str(settings[key], d);
-    vars["--editor-font"] = font("editor.fontFamily", 'var(--font-mono)');
+    vars["--editor-font"] = font("editor.fontFamily", "var(--font-mono)");
     vars["--editor-font-size"] = `${num(settings["editor.fontSize"], 13)}px`;
     const lh = num(settings["editor.lineHeight"], 1.5);
     vars["--editor-line-height"] = lh > 4 ? `${lh}px` : String(lh || 1.5);
@@ -176,7 +189,9 @@ export const useTheming = create<ThemingState>((set, get) => {
       fontSize: num(settings["terminal.integrated.fontSize"], 13),
       lineHeight: num(settings["terminal.integrated.lineHeight"], 1.15),
       cursorBlink: settings["terminal.integrated.cursorBlink"] !== false,
-      cursorStyle: (["block", "underline", "bar"].includes(String(settings["terminal.integrated.cursorStyle"])) ? settings["terminal.integrated.cursorStyle"] : "block") as "block" | "underline" | "bar",
+      cursorStyle: (["block", "underline", "bar"].includes(String(settings["terminal.integrated.cursorStyle"]))
+        ? settings["terminal.integrated.cursorStyle"]
+        : "block") as "block" | "underline" | "bar",
       scrollback: num(settings["terminal.integrated.scrollback"], 15000),
     });
     terminals.applyTheme();
@@ -195,7 +210,8 @@ export const useTheming = create<ThemingState>((set, get) => {
       const loaded = await loadIconTheme(entry);
       if (gen === iconGen) set({ iconTheme: loaded, iconThemeError: null });
     } catch (e) {
-      if (gen === iconGen) set({ iconTheme: builtinIconTheme(), iconThemeError: `Couldn't load icon theme: ${String(e)}` });
+      if (gen === iconGen)
+        set({ iconTheme: builtinIconTheme(), iconThemeError: `Couldn't load icon theme: ${String(e)}` });
     }
   };
 
@@ -326,8 +342,13 @@ export const useTheming = create<ThemingState>((set, get) => {
 function customRules(o: Record<string, unknown>): TokenRule[] {
   const rules: TokenRule[] = [];
   const short: Record<string, string> = {
-    comments: "comment", strings: "string", keywords: "keyword, storage", numbers: "constant.numeric",
-    types: "entity.name.type, support.type", functions: "entity.name.function, support.function", variables: "variable",
+    comments: "comment",
+    strings: "string",
+    keywords: "keyword, storage",
+    numbers: "constant.numeric",
+    types: "entity.name.type, support.type",
+    functions: "entity.name.function, support.function",
+    variables: "variable",
   };
   for (const [k, scope] of Object.entries(short)) {
     const val = o[k];

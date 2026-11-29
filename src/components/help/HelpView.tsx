@@ -7,7 +7,7 @@ import { useTheming } from "../../theming/store";
 import { useWorkspace } from "../../store/workspace";
 import { Icon } from "../icons";
 import { useUpdater } from "../../updater";
-import { HELP_SECTIONS, SHORTCUTS_SECTION_ID, type HelpAction, type HelpItem } from "./helpContent";
+import { GUIDE_BASE_URL, HELP_SECTIONS, SHORTCUTS_SECTION_ID, type HelpAction, type HelpItem } from "./helpContent";
 import "./help.css";
 
 function runAction(a: HelpAction) {
@@ -25,7 +25,10 @@ interface ShortcutRow {
 
 /** Title for a binding with args, e.g. tcon.selectProject + 3 → "Go to project 3". */
 function bindingTitle(command: string, title: string, args: unknown): string {
-  if (command === "tcon.selectProject") return typeof args === "number" && args < 0 ? "Go to last project" : `Go to project ${typeof args === "number" ? args : 1}`;
+  if (command === "tcon.selectProject")
+    return typeof args === "number" && args < 0
+      ? "Go to last project"
+      : `Go to project ${typeof args === "number" ? args : 1}`;
   return title;
 }
 
@@ -35,7 +38,13 @@ function shortcutRows(bindings: Keybinding[]): ShortcutRow[] {
     const list = bindings.filter((b) => b.command === c.id);
     if (c.id === "tcon.selectProject" && list.length) {
       // one row per project slot instead of a single "Go to Project N" row
-      for (const b of list) rows.push({ command: c.id, title: bindingTitle(c.id, c.title, b.args), args: b.args, keys: [{ label: keyLabel(b.key), when: b.when }] });
+      for (const b of list)
+        rows.push({
+          command: c.id,
+          title: bindingTitle(c.id, c.title, b.args),
+          args: b.args,
+          keys: [{ label: keyLabel(b.key), when: b.when }],
+        });
       continue;
     }
     rows.push({ command: c.id, title: c.title, keys: list.map((b) => ({ label: keyLabel(b.key), when: b.when })) });
@@ -59,12 +68,19 @@ export function HelpView() {
   const q = norm(query.trim());
 
   const itemMatches = (it: HelpItem) =>
-    !q || norm(`${it.title} ${it.how} ${(it.commands ?? []).map((c) => `${c} ${keysOf(c).join(" ")}`).join(" ")}`).includes(q);
+    !q ||
+    norm(`${it.title} ${it.how} ${(it.commands ?? []).map((c) => `${c} ${keysOf(c).join(" ")}`).join(" ")}`).includes(
+      q,
+    );
   const shortcuts = useMemo(() => shortcutRows(bindings), [bindings]);
-  const shownShortcuts = shortcuts.filter((r) => !q || norm(`${r.title} ${r.command} ${r.keys.map((k) => `${k.label} ${k.when ?? ""}`).join(" ")}`).includes(q));
+  const shownShortcuts = shortcuts.filter(
+    (r) =>
+      !q || norm(`${r.title} ${r.command} ${r.keys.map((k) => `${k.label} ${k.when ?? ""}`).join(" ")}`).includes(q),
+  );
 
   const sections = HELP_SECTIONS.map((s) => {
-    if (s.id === SHORTCUTS_SECTION_ID) return { ...s, visible: shownShortcuts.length > 0 || (!!q && norm(s.title).includes(q)) };
+    if (s.id === SHORTCUTS_SECTION_ID)
+      return { ...s, visible: shownShortcuts.length > 0 || (!!q && norm(s.title).includes(q)) };
     const sectionHit = !!q && norm(s.title).includes(q);
     const items = sectionHit ? s.items : s.items.filter(itemMatches);
     return { ...s, items, visible: items.length > 0 };
@@ -102,7 +118,12 @@ export function HelpView() {
       <nav className="help-toc" aria-label="Help sections">
         <div className="help-toc-title">Help</div>
         {sections.map((s) => (
-          <button key={s.id} className={`help-toc-item${active === s.id ? " on" : ""}${s.visible ? "" : " dim"}`} disabled={!s.visible} onClick={() => goTo(s.id)}>
+          <button
+            key={s.id}
+            className={`help-toc-item${active === s.id ? " on" : ""}${s.visible ? "" : " dim"}`}
+            disabled={!s.visible}
+            onClick={() => goTo(s.id)}
+          >
             {s.title}
           </button>
         ))}
@@ -125,7 +146,11 @@ export function HelpView() {
               }
             }}
           />
-          {query && <button className="icon-btn" aria-label="Clear search" onClick={() => setQuery("")}><Icon name="close" size={14} /></button>}
+          {query && (
+            <button className="icon-btn" aria-label="Clear search" onClick={() => setQuery("")}>
+              <Icon name="close" size={14} />
+            </button>
+          )}
         </div>
         <div className="help-content">
           {!anyVisible && <p className="help-empty">Nothing matches “{query}”.</p>}
@@ -134,12 +159,29 @@ export function HelpView() {
               <section key={s.id} className="help-section" data-help-section={s.id} aria-labelledby={`help-${s.id}`}>
                 <h2 id={`help-${s.id}`}>{s.title}</h2>
                 {s.intro && !q && <p className="help-intro">{s.intro}</p>}
+                {s.guide && (
+                  <p className="help-intro">
+                    <button
+                      className="help-link"
+                      onClick={() => runAction({ label: "", url: GUIDE_BASE_URL + s.guide })}
+                    >
+                      Read the guide
+                    </button>
+                  </p>
+                )}
                 {s.id === SHORTCUTS_SECTION_ID ? (
                   <>
                     <p className="help-intro">
                       Your current bindings: defaults plus ~/.tcon/keybindings.json.
-                      <button className="help-link" onClick={() => runAction({ label: "", command: "tcon.openKeybindingsJson" })}>Edit keybindings.json</button>
-                      <button className="help-link" onClick={() => runAction({ label: "", settings: "keyboard" })}>Keyboard Shortcuts settings</button>
+                      <button
+                        className="help-link"
+                        onClick={() => runAction({ label: "", command: "tcon.openKeybindingsJson" })}
+                      >
+                        Edit keybindings.json
+                      </button>
+                      <button className="help-link" onClick={() => runAction({ label: "", settings: "keyboard" })}>
+                        Keyboard Shortcuts settings
+                      </button>
                     </p>
                     <table className="help-keys">
                       <tbody>
@@ -159,7 +201,12 @@ export function HelpView() {
                               ))}
                             </td>
                             <td className="help-keys-run">
-                              <button className="help-run" title={`Run ${r.title}`} aria-label={`Run ${r.title}`} onClick={() => COMMAND_MAP.get(r.command)?.run(r.args)}>
+                              <button
+                                className="help-run"
+                                title={`Run ${r.title}`}
+                                aria-label={`Run ${r.title}`}
+                                onClick={() => COMMAND_MAP.get(r.command)?.run(r.args)}
+                              >
                                 <Icon name="arrowRight" size={12} />
                               </button>
                             </td>
@@ -174,7 +221,11 @@ export function HelpView() {
                       <div key={it.title} className="help-item">
                         <dt>
                           <span>{it.title}</span>
-                          {(it.commands ?? []).flatMap((c) => keysOf(c).slice(0, 1)).map((k, i) => <Kbd key={i} k={k} />)}
+                          {(it.commands ?? [])
+                            .flatMap((c) => keysOf(c).slice(0, 1))
+                            .map((k, i) => (
+                              <Kbd key={i} k={k} />
+                            ))}
                         </dt>
                         <dd>
                           <span>{it.how}</span>
@@ -206,7 +257,10 @@ function HelpVersion() {
   return (
     <div className="help-version">
       <span>tCon {current ?? ""}</span>
-      <button className="help-link" onClick={() => useWorkspace.getState().setModal({ kind: "profiles", section: "updates" })}>
+      <button
+        className="help-link"
+        onClick={() => useWorkspace.getState().setModal({ kind: "profiles", section: "updates" })}
+      >
         {available ? `${available.version} available` : "Check for updates"}
       </button>
     </div>

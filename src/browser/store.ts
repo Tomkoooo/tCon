@@ -2,7 +2,7 @@
 // Chrome profile (status + live tabs over CDP) and dev-server URLs detected in terminal output.
 // Backend events are subscribed once, when this module is first imported.
 import { create } from "zustand";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { findEditorTab, findPane, useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
 import { browserApi, type BrowserEngine, type BrowserInfo, type ChromeStatus, type ChromeTab } from "./api";
@@ -16,14 +16,19 @@ export interface PageState {
   notice?: string | null;
 }
 
-export interface DevServer { url: string; paneId: string; at: number }
+export interface DevServer {
+  url: string;
+  paneId: string;
+  at: number;
+}
 
 export const ENGINE_SETTING = "browser.defaultEngine";
 export const CHROME_PATH_SETTING = "browser.chromePath";
 export const CHROME_PORT_SETTING = "browser.chromeDebugPort";
 export const DEFAULT_CHROME_PORT = 9333;
 
-export const defaultEngine = (): BrowserEngine => (useTheming.getState().settings[ENGINE_SETTING] === "chrome" ? "chrome" : "builtin");
+export const defaultEngine = (): BrowserEngine =>
+  useTheming.getState().settings[ENGINE_SETTING] === "chrome" ? "chrome" : "builtin";
 export const chromePath = (): string | null => {
   const v = useTheming.getState().settings[CHROME_PATH_SETTING];
   return typeof v === "string" && v.trim() ? v.trim() : null;
@@ -128,7 +133,13 @@ export function findBrowserTab(tabId: string) {
 
 // ---------------- backend events ----------------
 
-interface PageEvent { tabId: string; url?: string | null; title?: string | null; loading?: boolean | null; favicon?: string | null }
+interface PageEvent {
+  tabId: string;
+  url?: string | null;
+  title?: string | null;
+  loading?: boolean | null;
+  favicon?: string | null;
+}
 
 let subscribed = false;
 function subscribe() {
@@ -150,10 +161,13 @@ function subscribe() {
   });
   void listen<{ tabId: string; url: string }>("browser-new-window", ({ payload }) => {
     const found = findBrowserTab(payload.tabId);
-    if (found) useWorkspace.getState().openEditor(found.project.id, payload.url, { kind: "browser", groupId: found.group.id });
+    if (found)
+      useWorkspace.getState().openEditor(found.project.id, payload.url, { kind: "browser", groupId: found.group.id });
   });
   void listen<{ tabId: string; path: string; success: boolean }>("browser-download", ({ payload }) => {
-    useBrowser.getState().patchPage(payload.tabId, { notice: payload.success ? `Downloaded ${payload.path.split("/").pop()} to Downloads` : "Download failed" });
+    useBrowser.getState().patchPage(payload.tabId, {
+      notice: payload.success ? `Downloaded ${payload.path.split("/").pop()} to Downloads` : "Download failed",
+    });
   });
   void listen<{ paneId: string; url: string }>("dev-server", ({ payload }) => {
     const found = findPane(useWorkspace.getState(), payload.paneId);
@@ -161,7 +175,12 @@ function subscribe() {
     const pid = found[0].id;
     useBrowser.setState((s) => {
       const list = (s.devServers[pid] ?? []).filter((d) => d.url !== payload.url);
-      return { devServers: { ...s.devServers, [pid]: [{ url: payload.url, paneId: payload.paneId, at: Date.now() }, ...list].slice(0, 12) } };
+      return {
+        devServers: {
+          ...s.devServers,
+          [pid]: [{ url: payload.url, paneId: payload.paneId, at: Date.now() }, ...list].slice(0, 12),
+        },
+      };
     });
   });
   // A dev server's terminal exited: its URL is stale.

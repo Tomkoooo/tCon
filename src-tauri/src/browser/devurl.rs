@@ -20,7 +20,11 @@ impl DevUrlScanner {
     pub fn feed(&mut self, chunk: &[u8]) -> Vec<String> {
         let mut found = Vec::new();
         let has = |b: &[u8]| b.windows(3).any(|w| w == b"://");
-        let boundary = [&self.tail[self.tail.len().saturating_sub(2)..], &chunk[..chunk.len().min(2)]].concat();
+        let boundary = [
+            &self.tail[self.tail.len().saturating_sub(2)..],
+            &chunk[..chunk.len().min(2)],
+        ]
+        .concat();
         if has(chunk) || has(&self.tail) || has(&boundary) {
             let mut buf = Vec::with_capacity(self.tail.len() + chunk.len());
             buf.extend_from_slice(&self.tail);
@@ -45,50 +49,16 @@ impl DevUrlScanner {
     }
 }
 
-/// Remove CSI / OSC escape sequences (colors, hyperlinks, cursor moves).
-pub fn strip_ansi(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        if c != '\x1b' {
-            out.push(c);
-            continue;
-        }
-        match it.peek() {
-            Some('[') => {
-                it.next();
-                // parameters / intermediates, then one final byte in 0x40..=0x7e
-                for c in it.by_ref() {
-                    if ('\x40'..='\x7e').contains(&c) {
-                        break;
-                    }
-                }
-            }
-            Some(']') => {
-                it.next();
-                // until BEL or ST (ESC \)
-                while let Some(c) = it.next() {
-                    if c == '\x07' {
-                        break;
-                    }
-                    if c == '\x1b' && it.peek() == Some(&'\\') {
-                        it.next();
-                        break;
-                    }
-                }
-            }
-            Some(_) => {
-                it.next();
-            }
-            None => {}
-        }
-    }
-    out
-}
+pub use tcon_core::ansi::strip_ansi;
 
 fn is_loopback_host(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
-    h == "localhost" || h.ends_with(".localhost") || h == "127.0.0.1" || h == "0.0.0.0" || h == "[::1]" || h == "[::]"
+    h == "localhost"
+        || h.ends_with(".localhost")
+        || h == "127.0.0.1"
+        || h == "0.0.0.0"
+        || h == "[::1]"
+        || h == "[::]"
 }
 
 /// Loopback http(s) URLs in plain text, normalized (0.0.0.0 / [::] → localhost, no trailing "/").
@@ -99,7 +69,10 @@ pub fn find_dev_urls(text: &str) -> Vec<String> {
     while let Some(off) = text[i..].find("://") {
         let at = i + off;
         i = at + 3;
-        let scheme_start = text[..at].rfind(|c: char| !c.is_ascii_alphabetic()).map(|p| p + 1).unwrap_or(0);
+        let scheme_start = text[..at]
+            .rfind(|c: char| !c.is_ascii_alphabetic())
+            .map(|p| p + 1)
+            .unwrap_or(0);
         let scheme = text[scheme_start..at].to_ascii_lowercase();
         if scheme != "http" && scheme != "https" {
             continue;
@@ -115,7 +88,8 @@ pub fn find_dev_urls(text: &str) -> Vec<String> {
                 end += 1;
                 continue;
             }
-            if c.is_ascii_whitespace() || b"\"'<>`|)]},".contains(&c) || c >= 0x80 || c < 0x20 {
+            if c.is_ascii_whitespace() || b"\"'<>`|)]},".contains(&c) || !(0x20..0x80).contains(&c)
+            {
                 break;
             }
             end += 1;
@@ -141,17 +115,23 @@ pub fn find_dev_urls(text: &str) -> Vec<String> {
         if !is_loopback_host(host) {
             continue;
         }
-        if let Some(p) = port {
-            if p.is_empty() || !p.chars().all(|c| c.is_ascii_digit()) || p.parse::<u32>().map_or(true, |n| n == 0 || n > 65535) {
-                continue;
-            }
+        if let Some(p) = port
+            && (p.is_empty()
+                || !p.chars().all(|c| c.is_ascii_digit())
+                || p.parse::<u32>().map_or(true, |n| n == 0 || n > 65535))
+        {
+            continue;
         }
         let host_norm = match host {
             "0.0.0.0" | "[::]" => "localhost".to_string(),
             h => h.to_ascii_lowercase(),
         };
         let path = &rest[authority_end..];
-        let mut url = format!("{scheme}://{host_norm}{}{}", port.map(|p| format!(":{p}")).unwrap_or_default(), path);
+        let mut url = format!(
+            "{scheme}://{host_norm}{}{}",
+            port.map(|p| format!(":{p}")).unwrap_or_default(),
+            path
+        );
         if url.ends_with('/') && path == "/" {
             url.pop();
         }
@@ -177,7 +157,11 @@ mod tests {
         let s = "- Local:        http://localhost:3000\n ready on 0.0.0.0:8080, url: http://0.0.0.0:8080/app.\nhttps://127.0.0.1:8443/x?y=1 (https)";
         assert_eq!(
             find_dev_urls(s),
-            vec!["http://localhost:3000", "http://localhost:8080/app", "https://127.0.0.1:8443/x?y=1"]
+            vec![
+                "http://localhost:3000",
+                "http://localhost:8080/app",
+                "https://127.0.0.1:8443/x?y=1"
+            ]
         );
     }
 

@@ -9,7 +9,11 @@ const note = (text: string, error = false) => useTasks.getState().setNotice(text
 
 export async function mergeTaskBranch(root: string, task: Task) {
   try {
-    await tasksApi.worktreeMerge(root, task.branch, planMeta(task).depends.map((d) => `tcon/${d}`));
+    await tasksApi.worktreeMerge(
+      root,
+      task.branch,
+      planMeta(task).depends.map((d) => `tcon/${d}`),
+    );
     await useTasks.getState().update(root, task.id, { log: `Merged ${task.branch} into the main checkout` });
     note(`Merged ${task.branch}. Remove the worktree when you're done with it.`);
   } catch (e) {
@@ -20,7 +24,12 @@ export async function mergeTaskBranch(root: string, task: Task) {
 export async function openTaskPr(root: string, task: Task) {
   try {
     const url = await tasksApi.worktreePr(root, task.branch, `${task.id}: ${task.title}`);
-    await useTasks.getState().update(root, task.id, { log: url ? `Pull request: ${url}` : "Pull request opened" });
+    const pr = /^https:\/\//.test(url) ? url : "";
+    // landing.ts watches it: merged → Done + worktree and branches removed; closed → blocked.
+    await useTasks.getState().update(root, task.id, {
+      pr,
+      log: url ? `Pull request: ${url} (tCon cleans up when it merges)` : "Pull request opened",
+    });
     if (/^https:\/\//.test(url)) void openUrl(url);
   } catch (e) {
     note(String(e), true);

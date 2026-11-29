@@ -1,14 +1,14 @@
 //! PTY session manager: one portable-pty session per terminal pane.
 
+use crate::events::{self, Sink};
 use crate::osc::{OscEvent, OscFilter, PROBE_REPLY};
 use parking_lot::Mutex;
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter};
 
 struct Session {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -18,7 +18,7 @@ struct Session {
 
 #[derive(Default)]
 pub struct PtyManager {
-    sessions: Mutex<HashMap<String, Session>>,
+    sessions: Arc<Mutex<HashMap<String, Session>>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -113,11 +113,25 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let home = dirs::home_dir().ok_or_else(|| std::io::Error::other("no home directory"))?;
     let dir = home.join(".tcon").join("run");
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
-    let safe: String = pane_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let safe: String = pane_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(64)
+        .collect();
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let path = dir.join(format!("start-{safe}-{nonce:x}.sh"));
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
     // The script removes itself first; the shell keeps reading it from the open file.
     writeln!(f, "rm -f -- {}", sh_quote(&path.to_string_lossy()))?;
     writeln!(f, "{cmd}")?;
@@ -125,23 +139,33 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
 }
 
 impl PtyManager {
-    pub fn spawn(&self, app: AppHandle, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
+    pub fn spawn(&self, sink: Sink, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
         let pty = native_pty_system();
-        let pair = pty.openpty(PtySize { rows: opts.rows.max(2), cols: opts.cols.max(2), pixel_width: 0, pixel_height: 0 })?;
+        let pair = pty.openpty(PtySize {
+            rows: opts.rows.max(2),
+            cols: opts.cols.max(2),
+            pixel_width: 0,
+            pixel_height: 0,
+        })?;
 
         let mut cmd = CommandBuilder::new(default_shell());
         cmd.arg("-l");
         let cwd = if std::path::Path::new(&opts.cwd).is_dir() {
             opts.cwd.clone()
         } else {
-            dirs::home_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into())
+            dirs::home_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "/".into())
         };
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "tCon");
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        cmd.env("LANG", std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()));
+        cmd.env(
+            "LANG",
+            std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()),
+        );
         cmd.env_remove("CLAUDECODE"); // don't let nested sessions think they're inside Claude
         // Lets the SessionStart hook tCon passes to Claude record which pane a session runs in.
         cmd.env("TCON_PANE_ID", &opts.pane_id);
@@ -150,85 +174,150 @@ impl PtyManager {
             cmd.env_remove(k);
         }
         // tCon never injects secrets: the project env editor rejects them, and so does this.
-        for (k, v) in opts.env.iter().filter(|(k, _)| !crate::security::is_secret_env_name(k)) {
+        for (k, v) in opts
+            .env
+            .iter()
+            .filter(|(k, _)| !crate::security::is_secret_env_name(k))
+        {
             cmd.env(k, v);
         }
 
         let child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader()?;
-        let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(pair.master.take_writer()?));
+        let writer: Arc<Mutex<Box<dyn Write + Send>>> =
+            Arc::new(Mutex::new(pair.master.take_writer()?));
         let child = Arc::new(Mutex::new(child));
 
-        if let Some(c) = opts.startup_command.as_ref().filter(|c| !c.trim().is_empty()) {
+        if let Some(c) = opts
+            .startup_command
+            .as_ref()
+            .filter(|c| !c.trim().is_empty())
+        {
             let line = typed_startup_line(c.trim(), &opts.pane_id);
             let mut w = writer.lock();
             let _ = w.write_all(format!("{line}\r").as_bytes());
         }
 
+        let sessions = self.sessions.clone();
         let pane_id = opts.pane_id.clone();
         let w2 = writer.clone();
         let child2 = child.clone();
-        std::thread::Builder::new().name(format!("pty-{pane_id}")).spawn(move || {
-            let mut filter = OscFilter::new();
-            let mut dev_urls = crate::browser::devurl::DevUrlScanner::default();
-            let mut limits = crate::limits::LimitScanner::default();
-            let mut buf = vec![0u8; 64 * 1024];
-            let mut events = Vec::new();
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        events.clear();
-                        let out = filter.feed(&buf[..n], &mut events);
-                        for ev in events.drain(..) {
-                            match ev {
-                                OscEvent::Probe => {
-                                    let mut w = w2.lock();
-                                    let _ = w.write_all(PROBE_REPLY);
-                                    let _ = w.flush();
-                                }
-                                OscEvent::Status(status) => {
-                                    let _ = app.emit("pane-status", StatusEvent { pane_id: pane_id.clone(), status });
-                                }
-                                OscEvent::Cwd(cwd) => {
-                                    let _ = app.emit("pane-cwd", CwdEvent { pane_id: pane_id.clone(), cwd });
+        std::thread::Builder::new()
+            .name(format!("pty-{pane_id}"))
+            .spawn(move || {
+                let mut filter = OscFilter::new();
+                let mut dev_urls = crate::browser::devurl::DevUrlScanner::default();
+                let mut limits = crate::limits::LimitScanner::default();
+                let mut buf = vec![0u8; 64 * 1024];
+                let mut events = Vec::new();
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            events.clear();
+                            let out = filter.feed(&buf[..n], &mut events);
+                            for ev in events.drain(..) {
+                                match ev {
+                                    OscEvent::Probe => {
+                                        let mut w = w2.lock();
+                                        let _ = w.write_all(PROBE_REPLY);
+                                        let _ = w.flush();
+                                    }
+                                    OscEvent::Status(status) => {
+                                        events::emit(
+                                            &*sink,
+                                            "pane-status",
+                                            &StatusEvent {
+                                                pane_id: pane_id.clone(),
+                                                status,
+                                            },
+                                        );
+                                    }
+                                    OscEvent::Cwd(cwd) => {
+                                        events::emit(
+                                            &*sink,
+                                            "pane-cwd",
+                                            &CwdEvent {
+                                                pane_id: pane_id.clone(),
+                                                cwd,
+                                            },
+                                        );
+                                    }
                                 }
                             }
-                        }
-                        let scan = limits.feed(&out);
-                        if let Some(usage) = scan.usage {
-                            let _ = app.emit_to("main", "pane-usage", UsageEvent { pane_id: pane_id.clone(), usage });
-                        }
-                        if let Some(hit) = scan.hit {
-                            let _ = app.emit_to("main", "pane-limit", LimitEvent { pane_id: pane_id.clone(), hit });
-                        }
-                        for url in dev_urls.feed(&out) {
-                            let _ = app.emit_to("main", "dev-server", DevServerEvent { pane_id: pane_id.clone(), url });
-                        }
-                        if !out.is_empty() && on_data.send(InvokeResponseBody::Raw(out)).is_err() {
-                            break;
+                            let scan = limits.feed(&out);
+                            if let Some(usage) = scan.usage {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "pane-usage",
+                                    &UsageEvent {
+                                        pane_id: pane_id.clone(),
+                                        usage,
+                                    },
+                                );
+                            }
+                            if let Some(hit) = scan.hit {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "pane-limit",
+                                    &LimitEvent {
+                                        pane_id: pane_id.clone(),
+                                        hit,
+                                    },
+                                );
+                            }
+                            for url in dev_urls.feed(&out) {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "dev-server",
+                                    &DevServerEvent {
+                                        pane_id: pane_id.clone(),
+                                        url,
+                                    },
+                                );
+                            }
+                            if !out.is_empty()
+                                && on_data.send(InvokeResponseBody::Raw(out)).is_err()
+                            {
+                                break;
+                            }
                         }
                     }
                 }
-            }
-            let code = child2.lock().wait().ok().map(|s| s.exit_code());
-            let mut current = true;
-            if let Some(state) = tauri::Manager::try_state::<PtyManager>(&app) {
-                let mut sessions = state.sessions.lock();
-                // Only remove if the map still holds *this* session (not a respawn).
-                current = sessions.get(&pane_id).is_some_and(|s| Arc::ptr_eq(&s.child, &child2));
-                if current {
-                    sessions.remove(&pane_id);
+                let code = child2.lock().wait().ok().map(|s| s.exit_code());
+                let current;
+                {
+                    let mut sessions = sessions.lock();
+                    // Only remove if the map still holds *this* session (not a respawn).
+                    current = sessions
+                        .get(&pane_id)
+                        .is_some_and(|s| Arc::ptr_eq(&s.child, &child2));
+                    if current {
+                        sessions.remove(&pane_id);
+                    }
                 }
-            }
-            // A replaced (respawned) session exiting must not mark the pane as exited.
-            if current {
-                let _ = app.emit("pane-exit", ExitEvent { pane_id: pane_id.clone(), code });
-            }
-        })?;
+                // A replaced (respawned) session exiting must not mark the pane as exited.
+                if current {
+                    events::emit(
+                        &*sink,
+                        "pane-exit",
+                        &ExitEvent {
+                            pane_id: pane_id.clone(),
+                            code,
+                        },
+                    );
+                }
+            })?;
 
-        let old = self.sessions.lock().insert(opts.pane_id, Session { writer, master: pair.master, child });
+        let old = self.sessions.lock().insert(
+            opts.pane_id,
+            Session {
+                writer,
+                master: pair.master,
+                child,
+            },
+        );
         if let Some(old) = old {
             let _ = old.child.lock().kill(); // respawn of a still-running pane
         }
@@ -247,7 +336,12 @@ impl PtyManager {
 
     pub fn resize(&self, pane_id: &str, cols: u16, rows: u16) -> anyhow::Result<()> {
         if let Some(s) = self.sessions.lock().get(pane_id) {
-            s.master.resize(PtySize { rows: rows.max(2), cols: cols.max(2), pixel_width: 0, pixel_height: 0 })?;
+            s.master.resize(PtySize {
+                rows: rows.max(2),
+                cols: cols.max(2),
+                pixel_width: 0,
+                pixel_height: 0,
+            })?;
         }
         Ok(())
     }
@@ -269,9 +363,17 @@ impl PtyManager {
         let sessions = self.sessions.lock();
         let s = sessions.get(pane_id)?;
         let pid = s.master.process_group_leader()?;
-        let out = std::process::Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().ok()?;
+        let out = std::process::Command::new("ps")
+            .args(["-o", "comm=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
         let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let name = name.rsplit('/').next().unwrap_or(&name).trim_start_matches('-').to_string();
+        let name = name
+            .rsplit('/')
+            .next()
+            .unwrap_or(&name)
+            .trim_start_matches('-')
+            .to_string();
         if name.is_empty() { None } else { Some(name) }
     }
 }
@@ -282,7 +384,10 @@ mod startup_tests {
 
     #[test]
     fn short_commands_are_typed_as_is() {
-        assert_eq!(typed_startup_line("claude --continue", "p1"), "claude --continue");
+        assert_eq!(
+            typed_startup_line("claude --continue", "p1"),
+            "claude --continue"
+        );
     }
 
     #[test]

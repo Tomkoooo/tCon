@@ -39,7 +39,13 @@ export function fileIcons(): Plugin {
         folderNamesExpanded: src.folderNamesExpanded ?? {},
         languageIds: src.languageIds ?? {},
       });
-      const data = { ...pick(manifest), light: pick(manifest.light), file: manifest.file, folder: manifest.folder, folderExpanded: manifest.folderExpanded };
+      const data = {
+        ...pick(manifest),
+        light: pick(manifest.light),
+        file: manifest.file,
+        folder: manifest.folder,
+        folderExpanded: manifest.folderExpanded,
+      };
       return `export default ${JSON.stringify(data)};`;
     },
     configureServer(server) {

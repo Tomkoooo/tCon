@@ -9,7 +9,7 @@
 ## Testing
 
 - [ ] `npx tsc --noEmit`
-- [ ] `cd src-tauri && cargo test`
+- [ ] `cargo test --workspace`
 - [ ] Tried it in `npm run tauri dev`
 
 ## Screenshots

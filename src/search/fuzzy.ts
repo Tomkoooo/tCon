@@ -29,7 +29,12 @@ export function fuzzyMatch(query: string, candidate: string): FuzzyMatch | null 
     for (let i = 0; i < positions.length; i++) {
       const p = positions[i];
       score += 1;
-      if (p === 0 || isSep(candidate[p - 1]) || (candidate[p - 1] === candidate[p - 1].toLowerCase() && candidate[p] !== candidate[p].toLowerCase())) score += 4;
+      if (
+        p === 0 ||
+        isSep(candidate[p - 1]) ||
+        (candidate[p - 1] === candidate[p - 1].toLowerCase() && candidate[p] !== candidate[p].toLowerCase())
+      )
+        score += 4;
       if (i > 0 && positions[i - 1] === p - 1) score += 3;
       if (p >= nameStart) score += 2;
     }
@@ -44,7 +49,12 @@ export function fuzzyMatch(query: string, candidate: string): FuzzyMatch | null 
 }
 
 /** Best `limit` candidates for the query, best first. */
-export function fuzzyFilter<T>(items: T[], query: string, key: (t: T) => string, limit = 200): { item: T; match: FuzzyMatch }[] {
+export function fuzzyFilter<T>(
+  items: T[],
+  query: string,
+  key: (t: T) => string,
+  limit = 200,
+): { item: T; match: FuzzyMatch }[] {
   const out: { item: T; match: FuzzyMatch }[] = [];
   for (const item of items) {
     const m = fuzzyMatch(query, key(item));

@@ -34,7 +34,10 @@ const THRESHOLD = 5;
 
 /** Call from a tab's onPointerDown. The drag starts once the pointer moves a few pixels, so a plain
  *  click still selects the tab. Presses on buttons and inputs inside the tab are ignored. */
-export function startTabDrag(e: { button: number; clientX: number; clientY: number; target: EventTarget; currentTarget: EventTarget }, opts: TabDragOptions) {
+export function startTabDrag(
+  e: { button: number; clientX: number; clientY: number; target: EventTarget; currentTarget: EventTarget },
+  opts: TabDragOptions,
+) {
   if (e.button !== 0) return;
   if ((e.target as Element).closest?.("button, input, textarea, select")) return;
   const source = e.currentTarget as HTMLElement;

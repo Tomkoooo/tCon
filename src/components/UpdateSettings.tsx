@@ -24,14 +24,22 @@ export function UpdatesSection() {
 
   const busy = phase === "checking" || phase === "downloading" || phase === "installing";
   const status =
-    phase === "checking" ? "Checking…"
-    : phase === "available" && available ? `tCon ${available.version} is available.`
-    : phase === "upToDate" ? "You're up to date."
-    : phase === "error" ? `Last check failed: ${error}`
-    : null;
+    phase === "checking"
+      ? "Checking…"
+      : phase === "available" && available
+        ? `tCon ${available.version} is available.`
+        : phase === "upToDate"
+          ? "You're up to date."
+          : phase === "error"
+            ? `Last check failed: ${error}`
+            : null;
 
   return (
-    <SettingsSection id="updates" title="Updates" description="tCon updates itself from its GitHub releases. Updates are signed and verified before they're installed.">
+    <SettingsSection
+      id="updates"
+      title="Updates"
+      description="tCon updates itself from its GitHub releases. Updates are signed and verified before they're installed."
+    >
       <SettingRow
         label="Version"
         keywords="version about update check release notes changelog"
@@ -50,8 +58,15 @@ export function UpdatesSection() {
         <div className="row wrap">
           {phase === "available" && available ? (
             <>
-              <button className="btn primary" onClick={() => void install()}>Install &amp; restart</button>
-              <button className="btn ghost" onClick={() => void openUrl(releaseNotesUrl(available.version)).catch(() => {})}>Release notes</button>
+              <button className="btn primary" onClick={() => void install()}>
+                Install &amp; restart
+              </button>
+              <button
+                className="btn ghost"
+                onClick={() => void openUrl(releaseNotesUrl(available.version)).catch(() => {})}
+              >
+                Release notes
+              </button>
             </>
           ) : (
             <button className="btn" disabled={busy} onClick={() => void checkNow(true)}>
@@ -59,7 +74,12 @@ export function UpdatesSection() {
             </button>
           )}
           {phase !== "available" && (
-            <button className="btn ghost" onClick={() => void openUrl(current ? releaseNotesUrl(current) : RELEASES_URL).catch(() => {})}>Release notes</button>
+            <button
+              className="btn ghost"
+              onClick={() => void openUrl(current ? releaseNotesUrl(current) : RELEASES_URL).catch(() => {})}
+            >
+              Release notes
+            </button>
           )}
         </div>
       </SettingRow>
@@ -81,7 +101,9 @@ export function UpdatesSection() {
           ariaLabel="Update channel"
           value="stable"
           onChange={setChannel}
-          options={[{ value: "stable", label: "Stable", title: "Every published release (alphas included before 1.0)" }]}
+          options={[
+            { value: "stable", label: "Stable", title: "Every published release (alphas included before 1.0)" },
+          ]}
         />
       </SettingRow>
     </SettingsSection>

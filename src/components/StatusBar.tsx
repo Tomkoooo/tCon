@@ -4,6 +4,7 @@ import { useTheming } from "../theming/store";
 import { MODEL_SETTING, modelLabel, normalizeModel } from "../claudeModel";
 import { ClaudeMark, Icon } from "./icons";
 import { AgentStatusItem } from "./tasks/AgentStatus";
+import { integrationNeedsAttention, useIntegration } from "../integration/store";
 
 export function StatusBar() {
   const project = useWorkspace((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : null));
@@ -23,33 +24,79 @@ export function StatusBar() {
   const globalModel = useTheming((s) => normalizeModel(s.settings[MODEL_SETTING]));
   const override = project?.claudeModel ? normalizeModel(project.claudeModel) : null;
   const model = override ?? globalModel;
+  const integrationAttn = useIntegration(integrationNeedsAttention);
 
   return (
     <div className="statusbar">
       {project && (
         <>
-          <span className="sb-item path" title={project.rootPath}>{project.rootPath.replace(/^\/Users\/[^/]+/, "~")}</span>
+          <span className="sb-item path" title={project.rootPath}>
+            {project.rootPath.replace(/^\/Users\/[^/]+/, "~")}
+          </span>
           {git?.isRepo && (
-            <button className="sb-item clickable" title="Source Control (⇧⌘G)" onClick={() => updateProject(project.id, { sidebarOpen: true, sidebarTab: "git" })}>
+            <button
+              className="sb-item clickable"
+              title="Source Control (⇧⌘G)"
+              onClick={() => updateProject(project.id, { sidebarOpen: true, sidebarTab: "git" })}
+            >
               <Icon name="branch" size={12} />
               {git.branch ?? git.head ?? "detached"}
               {git.dirty && <span className="sb-sep">· {git.files.length} changed</span>}
-              {git.ahead > 0 && <span className="sb-sync" title={`${git.ahead} to push`}><Icon name="arrowUp" size={12} />{git.ahead}</span>}
-              {git.behind > 0 && <span className="sb-sync" title={`${git.behind} to pull`}><Icon name="arrowDown" size={12} />{git.behind}</span>}
+              {git.ahead > 0 && (
+                <span className="sb-sync" title={`${git.ahead} to push`}>
+                  <Icon name="arrowUp" size={12} />
+                  {git.ahead}
+                </span>
+              )}
+              {git.behind > 0 && (
+                <span className="sb-sync" title={`${git.behind} to pull`}>
+                  <Icon name="arrowDown" size={12} />
+                  {git.behind}
+                </span>
+              )}
             </button>
           )}
         </>
       )}
       <span className="spacer" />
+      {integrationAttn && (
+        <button
+          className="sb-item clickable attn"
+          title="A Claude account has an old or missing tcon-tasks skill, or broken shared links"
+          onClick={() => setModal({ kind: "profiles", section: "integration" })}
+        >
+          <Icon name="refresh" size={12} />
+          Skill update
+        </button>
+      )}
       <AgentStatusItem />
-      {working > 0 && <span className="sb-item"><span className="sb-pip working" />{working} working</span>}
-      {blocked > 0 && <button className="sb-item clickable attn" onClick={jumpToAttention} title="Jump to it (⌘J)"><span className="sb-pip" />{blocked} need{blocked === 1 ? "s" : ""} you</button>}
-      {done > 0 && <button className="sb-item clickable ok" onClick={jumpToAttention} title="Jump to it (⌘J)"><Icon name="check" size={12} />{done} done</button>}
+      {working > 0 && (
+        <span className="sb-item">
+          <span className="sb-pip working" />
+          {working} working
+        </span>
+      )}
+      {blocked > 0 && (
+        <button className="sb-item clickable attn" onClick={jumpToAttention} title="Jump to it (⌘J)">
+          <span className="sb-pip" />
+          {blocked} need{blocked === 1 ? "s" : ""} you
+        </button>
+      )}
+      {done > 0 && (
+        <button className="sb-item clickable ok" onClick={jumpToAttention} title="Jump to it (⌘J)">
+          <Icon name="check" size={12} />
+          {done} done
+        </button>
+      )}
       {project && (
         <button
           className="sb-item clickable"
           title={override ? "Claude model for this project" : "Default Claude model for new sessions"}
-          onClick={() => setModal(override ? { kind: "projectSettings", projectId: project.id } : { kind: "profiles", section: "claude" })}
+          onClick={() =>
+            setModal(
+              override ? { kind: "projectSettings", projectId: project.id } : { kind: "profiles", section: "claude" },
+            )
+          }
         >
           <ClaudeMark size={11} />
           {modelLabel(model)}

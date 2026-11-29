@@ -5,8 +5,12 @@
 
 use tauri::AppHandle;
 
-const DEFAULT: &[u8] = include_bytes!("../../assets/icon.png");
+const DEFAULT: &[u8] = include_bytes!("../../assets/icons/tcon_icon.png");
 const VARIANTS: &[(&str, &[u8])] = &[
+    (
+        "previous",
+        include_bytes!("../../assets/icons/previous.png"),
+    ),
     ("classic", include_bytes!("../../assets/icons/classic.png")),
     ("light", include_bytes!("../../assets/icons/light.png")),
     ("mono", include_bytes!("../../assets/icons/mono.png")),
@@ -56,9 +60,10 @@ mod macos {
         let mtm = MainThreadMarker::new().ok_or("not on the main thread")?;
         let image = match src {
             Source::Bytes(b) => NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b)),
-            Source::File(p) => {
-                NSImage::initWithContentsOfFile(NSImage::alloc(), &NSString::from_str(&p.to_string_lossy()))
-            }
+            Source::File(p) => NSImage::initWithContentsOfFile(
+                NSImage::alloc(),
+                &NSString::from_str(&p.to_string_lossy()),
+            ),
         }
         .ok_or("couldn't read the image (use a PNG, ICNS, JPEG or SVG file)")?;
         let ns_app = NSApplication::sharedApplication(mtm);
@@ -73,7 +78,11 @@ fn apply(app: &AppHandle, src: Source) -> Result<(), String> {
     let bytes = match src {
         Source::Bytes(b) => b.to_vec(),
         Source::File(p) => {
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            let ext = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
             if ext != "png" {
                 return Err("only PNG app icons are supported on this platform".into());
             }
@@ -100,7 +109,12 @@ pub async fn app_icon_preview(path: String) -> Result<String, String> {
     use base64::Engine;
     tauri::async_runtime::spawn_blocking(move || {
         let p = std::path::PathBuf::from(&path);
-        let mime = match p.extension().and_then(|x| x.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
+        let mime = match p
+            .extension()
+            .and_then(|x| x.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
             Some("png") => "image/png",
             Some("svg") => "image/svg+xml",
             Some("jpg") | Some("jpeg") => "image/jpeg",
@@ -112,7 +126,10 @@ pub async fn app_icon_preview(path: String) -> Result<String, String> {
         if bytes.len() > 16 * 1024 * 1024 {
             return Err("image too large".into());
         }
-        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+        Ok(format!(
+            "data:{mime};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
     })
     .await
     .map_err(|e| e.to_string())?

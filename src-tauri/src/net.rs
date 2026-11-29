@@ -9,8 +9,12 @@ const PROBE_HOST: &str = "api.anthropic.com:443";
 #[tauri::command]
 pub async fn net_check() -> bool {
     tauri::async_runtime::spawn_blocking(|| {
-        let Ok(addrs) = PROBE_HOST.to_socket_addrs() else { return false };
-        addrs.into_iter().any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok())
+        let Ok(addrs) = PROBE_HOST.to_socket_addrs() else {
+            return false;
+        };
+        addrs
+            .into_iter()
+            .any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok())
     })
     .await
     .unwrap_or(false)

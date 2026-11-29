@@ -27,7 +27,17 @@ test("remote URLs map to the hosting site", () => {
 });
 
 test("unknown or malformed remotes give no URL", () => {
-  for (const r of ["", null, undefined, "/srv/git/repo.git", "../other", "file:///tmp/r.git", "git@example.com:o/r.git", "https://github.com/onlyowner", "not a url"]) {
+  for (const r of [
+    "",
+    null,
+    undefined,
+    "/srv/git/repo.git",
+    "../other",
+    "file:///tmp/r.git",
+    "git@example.com:o/r.git",
+    "https://github.com/onlyowner",
+    "not a url",
+  ]) {
     assert.equal(remoteToWeb(r), null, String(r));
   }
   assert.equal(commitWebUrl("git@github.com:o/r.git", "HEAD~1"), null);
@@ -45,7 +55,9 @@ test("lane changes are vertical-tangent cubic curves", () => {
   // fork: node centre in lane 0 → bottom edge of lane 2
   const d = segmentPath({ x1: 0, y1: 0.5, x2: 2, y2: 1, color: 0 }, G);
   assert.equal(d, "M7 11C7 16.5 27 16.5 27 22");
-  const [, x1, y1, c1x, c1y, c2x, c2y, x2, y2] = /^M(\S+) (\S+)C(\S+) (\S+) (\S+) (\S+) (\S+) (\S+)$/.exec(d)!.map(Number);
+  const [, x1, y1, c1x, c1y, c2x, c2y, x2, y2] = /^M(\S+) (\S+)C(\S+) (\S+) (\S+) (\S+) (\S+) (\S+)$/
+    .exec(d)!
+    .map(Number);
   // control points keep the start and end x, so the curve leaves and arrives vertically
   assert.equal(c1x, x1);
   assert.equal(c2x, x2);
@@ -53,7 +65,15 @@ test("lane changes are vertical-tangent cubic curves", () => {
 });
 
 test("graph layout: fork and merge", () => {
-  const c = (id: string, parents: string[]) => ({ id, shortId: id, summary: id, author: "", time: 0, parents, refs: [] });
+  const c = (id: string, parents: string[]) => ({
+    id,
+    shortId: id,
+    summary: id,
+    author: "",
+    time: 0,
+    parents,
+    refs: [],
+  });
   // m merges b into a; both come from root r
   const rows = computeGraph([c("m", ["a", "b"]), c("b", ["r"]), c("a", ["r"]), c("r", [])]);
   assert.equal(rows[0].isMerge, true);

@@ -11,11 +11,14 @@ async function resolveDirty(tabId: string, path: string): Promise<boolean> {
   if (!useWorkspace.getState().dirtyEditors[tabId]) return true;
   let answer: string;
   try {
-    answer = await message(`Do you want to save the changes you made to ${baseName(path)}?\n\nYour changes will be lost if you don't save them.`, {
-      title: "Unsaved changes",
-      kind: "warning",
-      buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
-    });
+    answer = await message(
+      `Do you want to save the changes you made to ${baseName(path)}?\n\nYour changes will be lost if you don't save them.`,
+      {
+        title: "Unsaved changes",
+        kind: "warning",
+        buttons: { yes: "Save", no: "Don't Save", cancel: "Cancel" },
+      },
+    );
   } catch {
     answer = window.confirm(`Discard unsaved changes in ${baseName(path)}?`) ? "No" : "Cancel";
   }

@@ -11,7 +11,7 @@ import { api } from "../api";
 import type { Pane } from "../types";
 import { useWorkspace } from "../store/workspace";
 import { pathsForTerminal } from "./quotePath";
-
+import { isShiftEnter } from "./keys";
 interface Entry {
   term: Terminal;
   fit: FitAddon;
@@ -29,8 +29,22 @@ function cssVar(name: string) {
 }
 
 const ANSI_KEYS = [
-  "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
-  "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "brightBlack",
+  "brightRed",
+  "brightGreen",
+  "brightYellow",
+  "brightBlue",
+  "brightMagenta",
+  "brightCyan",
+  "brightWhite",
 ] as const;
 
 /** xterm theme from the current CSS tokens (set by the theming store). */
@@ -93,12 +107,17 @@ class TerminalRegistry {
     term.open(host);
 
     term.attachCustomKeyEventHandler((ev) => {
-      if (ev.type !== "keydown") return true;
-      // Shift+Enter → newline in Claude Code's input (ESC CR == Meta+Enter).
-      if (ev.key === "Enter" && ev.shiftKey && !ev.metaKey && !ev.ctrlKey) {
-        void api.ptyWrite(pane.id, "\x1b\r");
+      // Shift+Enter → newline in Claude Code's input (ESC CR == Meta+Enter). xterm asks this
+      // handler for keydown, keypress and keyup: swallow all three, or the keypress still sends
+      // a plain CR after our ESC CR and the prompt is submitted.
+      if (isShiftEnter(ev)) {
+        if (ev.type === "keydown") {
+          ev.preventDefault();
+          void api.ptyWrite(pane.id, "\x1b\r");
+        }
         return false;
       }
+      if (ev.type !== "keydown") return true;
       // Let app-level Cmd shortcuts through to the window handler (except copy/paste/select-all).
       if (ev.metaKey && !["c", "v", "a"].includes(ev.key.toLowerCase())) return false;
       return true;
@@ -261,7 +280,8 @@ let parkingEl: HTMLDivElement | null = null;
 function parking() {
   if (!parkingEl) {
     parkingEl = document.createElement("div");
-    parkingEl.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:600px;visibility:hidden;pointer-events:none;";
+    parkingEl.style.cssText =
+      "position:fixed;left:-10000px;top:0;width:900px;height:600px;visibility:hidden;pointer-events:none;";
     document.body.appendChild(parkingEl);
   }
   return parkingEl;

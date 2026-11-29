@@ -1,11 +1,18 @@
 //! Manual check: run `claude` in a PTY, answer the OSC 7501 probe, print status events.
-use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use portable_pty::{CommandBuilder, PtySize, native_pty_system};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 use tcon_lib::osc::{OscEvent, OscFilter, PROBE_REPLY};
 
 fn main() {
-    let pair = native_pty_system().openpty(PtySize { rows: 40, cols: 120, pixel_width: 0, pixel_height: 0 }).unwrap();
+    let pair = native_pty_system()
+        .openpty(PtySize {
+            rows: 40,
+            cols: 120,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .unwrap();
     let mut cmd = CommandBuilder::new(std::env::args().nth(1).unwrap_or("claude".into()));
     cmd.cwd(std::env::current_dir().unwrap());
     cmd.env("TERM", "xterm-256color");
@@ -23,7 +30,9 @@ fn main() {
         let mut ev = Vec::new();
         let mut total = 0usize;
         while let Ok(n) = reader.read(&mut buf) {
-            if n == 0 { break; }
+            if n == 0 {
+                break;
+            }
             total += n;
             // Answer DA1 too (xterm.js would), since Claude uses it as a probe sentinel.
             if buf[..n].windows(3).any(|w| w == b"\x1b[c") {
@@ -32,14 +41,19 @@ fn main() {
             ev.clear();
             f.feed(&buf[..n], &mut ev);
             for e in ev.drain(..) {
-                if e == OscEvent::Probe { let _ = w2.lock().unwrap().write_all(PROBE_REPLY); }
+                if e == OscEvent::Probe {
+                    let _ = w2.lock().unwrap().write_all(PROBE_REPLY);
+                }
                 println!("[{:>5}ms] {:?}", start.elapsed().as_millis(), e);
             }
         }
         println!("reader done, {total} bytes");
     });
     std::thread::sleep(Duration::from_secs(12));
-    let _ = writer.lock().unwrap().write_all(b"say only the word pong\r");
+    let _ = writer
+        .lock()
+        .unwrap()
+        .write_all(b"say only the word pong\r");
     std::thread::sleep(Duration::from_secs(25));
     let _ = child.kill();
 }

@@ -3,8 +3,7 @@
 // tray's project list fresh and asks once about launching at login.
 import { useEffect } from "react";
 import { create } from "zustand";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen } from "../transport";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { useWorkspace } from "../store/workspace";
@@ -29,8 +28,12 @@ export interface BackgroundStatus {
 export const useBackground = create<{ status: BackgroundStatus | null }>(() => ({ status: null }));
 
 export const backgroundApi = {
-  apply: (settings: { shortcut?: string; keepRunningInBackground?: boolean; showTrayIcon?: boolean; launchAtLogin?: boolean }) =>
-    invoke<BackgroundStatus>("background_apply", { settings }),
+  apply: (settings: {
+    shortcut?: string;
+    keepRunningInBackground?: boolean;
+    showTrayIcon?: boolean;
+    launchAtLogin?: boolean;
+  }) => invoke<BackgroundStatus>("background_apply", { settings }),
   status: () => invoke<BackgroundStatus>("background_status"),
   checkShortcut: (shortcut: string) => invoke<string>("background_check_shortcut", { shortcut }),
   toggleQuick: () => invoke<void>("quick_toggle"),
@@ -40,7 +43,17 @@ export const backgroundApi = {
 /** "Alt+Shift+Space" → "⌥⇧Space" on macOS, unchanged elsewhere. */
 export function formatShortcut(s: string): string {
   if (!navigator.platform.toLowerCase().includes("mac")) return s.replace(/\bCmd\b/g, "Super");
-  const sym: Record<string, string> = { cmdorctrl: "⌘", cmd: "⌘", command: "⌘", super: "⌘", ctrl: "⌃", control: "⌃", alt: "⌥", option: "⌥", shift: "⇧" };
+  const sym: Record<string, string> = {
+    cmdorctrl: "⌘",
+    cmd: "⌘",
+    command: "⌘",
+    super: "⌘",
+    ctrl: "⌃",
+    control: "⌃",
+    alt: "⌥",
+    option: "⌥",
+    shift: "⇧",
+  };
   const parts = s.split("+");
   const key = parts.pop() ?? "";
   return parts.map((p) => sym[p.toLowerCase()] ?? p).join("") + key;
@@ -122,7 +135,9 @@ export function useBackgroundBridge() {
     });
 
     const offs = [
-      listen<{ root: string; taskId: string | null; board: boolean }>("quick-open", ({ payload }) => openFromQuick(payload.root, payload.taskId, payload.board)),
+      listen<{ root: string; taskId: string | null; board: boolean }>("quick-open", ({ payload }) =>
+        openFromQuick(payload.root, payload.taskId, payload.board),
+      ),
       // Tray "Launch at Login" toggled: record it in settings.json.
       listen<[string, boolean]>("background-setting", ({ payload: [key, value] }) => {
         if (key === LAUNCH_AT_LOGIN_KEY) void useTheming.getState().setSetting(key, value);

@@ -5,17 +5,26 @@ mod browser;
 mod cli;
 mod clipboard;
 mod db;
+mod events;
 mod fs;
+mod fs_ops;
 mod git;
-mod limits;
 mod net;
-pub mod osc;
+mod overview;
+mod plans;
 mod pty;
+mod remote;
 mod search;
 mod security;
 mod sessions;
+mod skill;
+mod sync;
 mod tasks;
 mod themes;
+
+// Tauri-free core (crates/tcon-core): re-exported under the old module paths.
+use tcon_core::limits;
+pub use tcon_core::osc;
 
 use db::{Db, Profile, RecentPath};
 use pty::{PtyManager, SpawnOptions};
@@ -29,8 +38,15 @@ fn e<E: std::fmt::Display>(err: E) -> String {
 // ---------- PTY ----------
 
 #[tauri::command]
-fn pty_spawn(app: tauri::AppHandle, state: State<'_, PtyManager>, opts: SpawnOptions, on_data: Channel) -> Result<(), String> {
-    state.spawn(app, opts, on_data).map_err(e)
+fn pty_spawn(
+    app: tauri::AppHandle,
+    state: State<'_, PtyManager>,
+    opts: SpawnOptions,
+    on_data: Channel,
+) -> Result<(), String> {
+    state
+        .spawn(events::TauriSink::new(app), opts, on_data)
+        .map_err(e)
 }
 
 #[tauri::command]
@@ -39,7 +55,12 @@ fn pty_write(state: State<'_, PtyManager>, pane_id: String, data: String) -> Res
 }
 
 #[tauri::command]
-fn pty_resize(state: State<'_, PtyManager>, pane_id: String, cols: u16, rows: u16) -> Result<(), String> {
+fn pty_resize(
+    state: State<'_, PtyManager>,
+    pane_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     state.resize(&pane_id, cols, rows).map_err(e)
 }
 
@@ -93,7 +114,9 @@ fn setting_set(db: State<'_, Db>, key: String, value: String) -> Result<(), Stri
 }
 #[tauri::command]
 fn home_dir() -> String {
-    dirs::home_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into())
+    dirs::home_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "/".into())
 }
 
 /// Custom menu: like the default, but without "Close Window" (⌘W closes panes here).
@@ -105,7 +128,13 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         true,
         &[
             &P::about(app, None, None)?,
-            &tauri::menu::MenuItem::with_id(app, "tcon.checkForUpdates", "Check for Updates…", true, None::<&str>)?,
+            &tauri::menu::MenuItem::with_id(
+                app,
+                "tcon.checkForUpdates",
+                "Check for Updates…",
+                true,
+                None::<&str>,
+            )?,
             &P::separator(app)?,
             &P::hide(app, None)?,
             &P::hide_others(app, None)?,
@@ -129,9 +158,15 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         ],
     )?;
     let view = Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?;
-    let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::maximize(app, None)?])?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[&P::minimize(app, None)?, &P::maximize(app, None)?],
+    )?;
     // Custom items carry a frontend command id; on_menu_event forwards it as "menu-command".
-    let help_item = tauri::menu::MenuItem::with_id(app, "tcon.help", "tCon Help", true, None::<&str>)?;
+    let help_item =
+        tauri::menu::MenuItem::with_id(app, "tcon.help", "tCon Help", true, None::<&str>)?;
     let help = Submenu::with_items(app, "Help", true, &[&help_item])?;
     Menu::with_items(app, &[&app_menu, &edit, &view, &window, &help])
 }
@@ -181,111 +216,138 @@ pub fn run() {
         })
         // Closing the main window hides it while background mode is on.
         .on_window_event(|w, ev| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
-                if w.label() == background::MAIN_LABEL {
-                    background::on_main_close(w, api);
-                }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev
+                && w.label() == background::MAIN_LABEL
+            {
+                background::on_main_close(w, api);
             }
         })
         // browser::guard_invoke: pages in the integrated browser (`browser-*` webviews) never reach commands.
         // background::guard_invoke: the quick panel only reaches its own few commands.
-        .invoke_handler(background::guard_invoke(browser::guard_invoke(tauri::generate_handler![
-            appicon::app_set_icon,
-            appicon::app_icon_preview,
-            clipboard::clipboard_file_paths,
-            search::project_files,
-            search::project_search,
-            sessions::claude_pane_sessions,
-            sessions::claude_forget_panes,
-            sessions::claude_copy_session,
-            agent_worktree::task_worktree_add,
-            agent_worktree::task_worktree_remove,
-            agent_worktree::task_worktree_merge,
-            agent_worktree::task_worktree_pr,
-            agent_worktree::task_integrate_prepare,
-            agent_worktree::task_integrate_land,
-            pty_spawn,
-            pty_write,
-            pty_resize,
-            pty_kill,
-            pty_foreground,
-            recent_list,
-            recent_touch,
-            recent_pin,
-            recent_remove,
-            profiles_list,
-            profile_save,
-            profile_delete,
-            setting_get,
-            setting_set,
-            home_dir,
-            git::git_status,
-            git::git_log,
-            git::git_branches,
-            git::git_worktrees,
-            git::git_diff,
-            git::git_commit_details,
-            git::git_commit_diff,
-            cli::git_op,
-            cli::claude_auth_status,
-            cli::claude_auth_logout,
-            cli::account_prepare_dir,
-            security::security_audit,
-            security::security_fix_permissions,
-            security::security_keychain_acl,
-            themes::themes_scan,
-            themes::theme_load,
-            themes::icon_theme_load,
-            themes::theme_asset,
-            themes::config_init,
-            themes::config_read,
-            themes::config_write,
-            fs::fs_list_dir,
-            fs::fs_read_text,
-            fs::fs_write_text,
-            fs::fs_create_project_dir,
-            fs::fs_watch,
-            fs::fs_unwatch,
-            net::net_check,
-            tasks::tasks_load,
-            tasks::tasks_init,
-            tasks::task_create,
-            tasks::task_update,
-            tasks::task_move,
-            tasks::task_delete,
-            tasks::tasks_save_settings,
-            tasks::tasks_install_skill,
-            tasks::tasks_refresh_skill,
-            tasks::tasks_set_queue,
-            tasks::task_bulk,
-            background::background_apply,
-            background::background_status,
-            background::background_check_shortcut,
-            background::quick_toggle,
-            background::tray_refresh,
-            background::quick_projects,
-            background::quick_hide,
-            background::quick_open,
-            background::quick_start_drag,
-            background::quick_reset_position,
-            browser::builtin::browser_info,
-            browser::builtin::browser_create,
-            browser::builtin::browser_set_bounds,
-            browser::builtin::browser_navigate,
-            browser::builtin::browser_action,
-            browser::builtin::browser_url,
-            browser::builtin::browser_close,
-            browser::builtin::browser_clear_data,
-            browser::chrome::chrome_status,
-            browser::chrome::chrome_launch,
-            browser::chrome::chrome_tabs,
-            browser::chrome::chrome_open,
-            browser::chrome::chrome_activate,
-            browser::chrome::chrome_close,
-            browser::chrome::chrome_link_native_hosts,
-            browser::import::browser_import_sources,
-            browser::import::browser_import,
-        ])))
+        .invoke_handler(background::guard_invoke(browser::guard_invoke(
+            tauri::generate_handler![
+                appicon::app_set_icon,
+                appicon::app_icon_preview,
+                clipboard::clipboard_file_paths,
+                search::project_files,
+                search::project_search,
+                sync::sync_export,
+                sync::sync_import,
+                sessions::claude_pane_sessions,
+                sessions::claude_forget_panes,
+                sessions::claude_copy_session,
+                sessions::claude_session_exists,
+                sessions::claude_session_limit_state,
+                agent_worktree::task_worktree_add,
+                agent_worktree::task_worktree_remove,
+                agent_worktree::task_worktree_list,
+                agent_worktree::task_worktree_clean,
+                agent_worktree::task_worktree_remove_leftover,
+                agent_worktree::task_sync_base,
+                agent_worktree::task_pr_state,
+                agent_worktree::task_ci_warning,
+                agent_worktree::task_worktree_merge,
+                agent_worktree::task_worktree_pr,
+                agent_worktree::task_integrate_prepare,
+                agent_worktree::task_integrate_land,
+                agent_worktree::task_integrate_pr_state,
+                pty_spawn,
+                pty_write,
+                pty_resize,
+                pty_kill,
+                pty_foreground,
+                recent_list,
+                recent_touch,
+                recent_pin,
+                recent_remove,
+                profiles_list,
+                profile_save,
+                profile_delete,
+                setting_get,
+                setting_set,
+                home_dir,
+                git::git_status,
+                git::git_log,
+                git::git_branches,
+                git::git_worktrees,
+                git::git_diff,
+                git::git_commit_details,
+                git::git_commit_diff,
+                cli::git_op,
+                cli::claude_auth_status,
+                cli::claude_auth_logout,
+                cli::account_prepare_dir,
+                cli::account_check_links,
+                cli::account_repair_links,
+                cli::account_orphans,
+                cli::account_remove_orphan,
+                security::security_audit,
+                security::security_fix_permissions,
+                security::security_keychain_acl,
+                themes::themes_scan,
+                themes::theme_load,
+                themes::icon_theme_load,
+                themes::theme_asset,
+                themes::config_init,
+                themes::config_read,
+                themes::config_write,
+                fs::fs_list_dir,
+                fs::fs_read_text,
+                fs::fs_write_text,
+                fs::fs_create_project_dir,
+                fs::fs_watch,
+                fs::fs_unwatch,
+                fs_ops::fs_move,
+                fs_ops::fs_copy,
+                fs_ops::fs_import,
+                fs_ops::fs_undo_move,
+                fs_ops::fs_drag_out,
+                net::net_check,
+                plans::plans_load,
+                plans::plan_save,
+                plans::plan_delete,
+                tasks::tasks_load,
+                tasks::tasks_init,
+                tasks::task_create,
+                tasks::task_update,
+                tasks::task_move,
+                tasks::task_delete,
+                tasks::tasks_save_settings,
+                skill::skill_status,
+                skill::skill_sync,
+                skill::skill_install_repo,
+                tasks::tasks_set_queue,
+                tasks::task_bulk,
+                overview::tasks_overview,
+                background::background_apply,
+                background::background_status,
+                background::background_check_shortcut,
+                background::quick_toggle,
+                background::tray_refresh,
+                background::quick_projects,
+                background::quick_hide,
+                background::quick_open,
+                background::quick_start_drag,
+                background::quick_reset_position,
+                browser::builtin::browser_info,
+                browser::builtin::browser_create,
+                browser::builtin::browser_set_bounds,
+                browser::builtin::browser_navigate,
+                browser::builtin::browser_action,
+                browser::builtin::browser_url,
+                browser::builtin::browser_close,
+                browser::builtin::browser_clear_data,
+                browser::chrome::chrome_status,
+                browser::chrome::chrome_launch,
+                browser::chrome::chrome_tabs,
+                browser::chrome::chrome_open,
+                browser::chrome::chrome_activate,
+                browser::chrome::chrome_close,
+                browser::chrome::chrome_link_native_hosts,
+                browser::import::browser_import_sources,
+                browser::import::browser_import,
+            ],
+        )))
         .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -295,7 +357,11 @@ pub fn run() {
             }
             // Dock icon clicked while the main window is hidden.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = &event {
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = &event
+            {
                 background::show_main(app);
             }
         });

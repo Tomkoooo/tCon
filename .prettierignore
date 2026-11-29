@@ -1,0 +1,8 @@
+dist
+node_modules
+src-tauri
+package-lock.json
+CHANGELOG.md
+*.md
+*.css
+src/vite-env.d.ts

@@ -1,6 +1,7 @@
 // Run-queue scheduling, as pure functions (no stores, no I/O) so they can be unit tested.
 // The agent runtime (agent.ts) feeds in the board's queue, tasks and settings and launches
 // whatever `schedule()` says should start now.
+import { filesOverlap } from "./plan.ts";
 import type { Task } from "./types";
 
 export type RunMode = "rolling" | "batch" | "parallel-safe";
@@ -29,7 +30,10 @@ export function planMeta(task: Pick<Task, "sections" | "id"> & { depends?: strin
   const conflictsWith = new Set<string>();
   const depends = new Set<string>(task.depends ?? []);
   for (const raw of plan.split("\n")) {
-    const line = raw.replace(/^\s*[-*]\s*/, "").replace(/\*\*/g, "").trim();
+    const line = raw
+      .replace(/^\s*[-*]\s*/, "")
+      .replace(/\*\*/g, "")
+      .trim();
     const m = /^(files|parallel[- ]safe|depends(?: on)?|phase|conflicts?[- ]with)\s*:\s*(.*)$/i.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
@@ -102,7 +106,10 @@ export function conflicts(a: SchedTask, b: SchedTask): boolean {
 
 /** Stable sort by plan phase (tasks without a `Phase:` count as phase 1), so phase 1 starts before phase 2. */
 function byPhase(list: SchedTask[]): SchedTask[] {
-  return list.map((t, i) => ({ t, i })).sort((a, b) => (a.t.meta.phase ?? 1) - (b.t.meta.phase ?? 1) || a.i - b.i).map((x) => x.t);
+  return list
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (a.t.meta.phase ?? 1) - (b.t.meta.phase ?? 1) || a.i - b.i)
+    .map((x) => x.t);
 }
 
 function overlaps(a: string[], b: Set<string>): boolean {
@@ -123,7 +130,8 @@ export function schedule(input: SchedInput): SchedResult {
     eligible.push(t);
   }
   eligible.splice(0, eligible.length, ...byPhase(eligible));
-  const reason = (msg: string, from = 0) => eligible.slice(from).forEach((t) => !waiting.has(t.id) && waiting.set(t.id, msg));
+  const reason = (msg: string, from = 0) =>
+    eligible.slice(from).forEach((t) => !waiting.has(t.id) && waiting.set(t.id, msg));
 
   if (input.paused && !input.oneShot) {
     reason("Queue stopped");
@@ -185,7 +193,10 @@ export function schedule(input: SchedInput): SchedResult {
         reason("Waits: the task before it runs alone", i + 1);
         return { start, waiting };
       }
-      waiting.set(t.id, t.meta.files === null ? "Runs alone (no Files line in its plan)" : "Runs alone (not parallel-safe)");
+      waiting.set(
+        t.id,
+        t.meta.files === null ? "Runs alone (no Files line in its plan)" : "Runs alone (not parallel-safe)",
+      );
       // Don't let later tasks overtake a task that needs the whole tree.
       reason("Waits for a task that runs alone", i + 1);
       return { start, waiting };
@@ -239,7 +250,12 @@ const PRIO_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 
 export const prioRank = (p: string) => PRIO_RANK[p] ?? 4;
 
 /** Insert ids into a queue: at the end, the front, or by priority (after equal priority). */
-export function insertIntoQueue(queue: string[], ids: string[], position: string, priorityOf: (id: string) => string): string[] {
+export function insertIntoQueue(
+  queue: string[],
+  ids: string[],
+  position: string,
+  priorityOf: (id: string) => string,
+): string[] {
   const rest = queue.filter((id) => !ids.includes(id));
   if (position === "front") return [...ids, ...rest];
   if (position !== "priority") return [...rest, ...ids];
@@ -250,4 +266,102 @@ export function insertIntoQueue(queue: string[], ids: string[], position: string
     out.splice(at < 0 ? out.length : at, 0, id);
   }
   return out;
+}
+
+// ---------------- streams (plans) ----------------
+// With an approved plan the unit of work is a stream: one branch, one worktree, one agent
+// session that does the stream's tasks in order. Cards outside any stream keep using `schedule`
+// above (a card without a stream counts as a one-task stream).
+
+export interface StreamSched {
+  /** `<plan>-<stream>`: also the branch suffix and the worktree folder. */
+  key: string;
+  phase: number;
+  tasks: string[];
+  files: string[];
+}
+
+export interface StreamInput {
+  /** Streams of the approved plans, in plan order. */
+  streams: StreamSched[];
+  tasks: Map<string, Pick<SchedTask, "status" | "agent">>;
+  /** Stream keys that have a live agent occupying a slot. */
+  running: string[];
+  maxAgents: number;
+  paused: boolean;
+  oneShot?: boolean;
+}
+
+export interface StreamResult {
+  start: string[];
+  /** Why streams aren't starting (key → text). */
+  waiting: Map<string, string>;
+}
+
+const OWNED_AGENTS = new Set(["running", "blocked", "interrupted", "limited", "waiting", "planning"]);
+
+export const streamDone = (s: StreamSched, tasks: StreamInput["tasks"]) =>
+  s.tasks.every((id) => {
+    const t = tasks.get(id);
+    return !t || DONEISH.has(t.status);
+  });
+
+/** A stream whose session exists but isn't running (interrupted, waiting for a usage limit, blocked on the user): resumed elsewhere, never started fresh. */
+export const streamOwned = (s: StreamSched, tasks: StreamInput["tasks"]) =>
+  s.tasks.some((id) => OWNED_AGENTS.has(tasks.get(id)?.agent ?? ""));
+
+export function scheduleStreams(input: StreamInput): StreamResult {
+  const waiting = new Map<string, string>();
+  const open = input.streams.filter((s) => !streamDone(s, input.tasks));
+  if (!open.length) return { start: [], waiting };
+  const phase = Math.min(...open.map((s) => s.phase));
+  const hold = (msg: string) =>
+    open.forEach((s) => !waiting.has(s.key) && !input.running.includes(s.key) && waiting.set(s.key, msg));
+  for (const s of open) if (s.phase > phase) waiting.set(s.key, `Waits for phase ${phase}`);
+  if (input.paused && !input.oneShot) {
+    hold("Queue stopped");
+    return { start: [], waiting };
+  }
+  const free = Math.min(Math.max(1, input.maxAgents) - input.running.length, input.oneShot ? 1 : Infinity);
+  const busy = input.streams.filter((s) => input.running.includes(s.key));
+  const start: string[] = [];
+  for (const s of open.filter((x) => x.phase === phase)) {
+    if (input.running.includes(s.key)) continue;
+    if (streamOwned(s, input.tasks)) {
+      waiting.set(s.key, "Has an agent session to resume");
+      continue;
+    }
+    if (s.tasks.some((id) => input.tasks.get(id)?.agent === "failed")) {
+      waiting.set(s.key, "A task of this stream failed");
+      continue;
+    }
+    const next = nextStreamTask(s, input.tasks);
+    if (!next || input.tasks.get(next)?.agent !== "queued") {
+      waiting.set(s.key, "Not queued");
+      continue;
+    }
+    if (start.length >= free) {
+      waiting.set(s.key, "Waits for a free agent slot");
+      continue;
+    }
+    const clash = [...busy, ...input.streams.filter((x) => start.includes(x.key))].find(
+      (b) => filesOverlap(s.files, b.files) !== null,
+    );
+    if (clash) {
+      waiting.set(s.key, `Touches the same files as stream ${clash.key}`);
+      continue;
+    }
+    start.push(s.key);
+  }
+  return { start, waiting };
+}
+
+/** The next task of a stream to work on: the first one that isn't in Review/Done. */
+export function nextStreamTask(s: Pick<StreamSched, "tasks">, tasks: StreamInput["tasks"]): string | null {
+  return (
+    s.tasks.find((id) => {
+      const t = tasks.get(id);
+      return t && !DONEISH.has(t.status);
+    }) ?? null
+  );
 }

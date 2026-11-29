@@ -63,10 +63,15 @@ export interface EditorTab {
   preview?: boolean;
   diff?: { file: string | null; staged: boolean } | null;
   /** non-file editor: "board" = the project's task board (path is virtual), "browser" = a built-in browser page (path = its URL),
-   *  "help" = the Help page (path is virtual), "commit" = one commit's changes (path = "git-commit:<full sha>") */
-  kind?: "board" | "browser" | "help" | "commit";
+   *  "help" = the Help page (path is virtual), "commit" = one commit's changes (path = "git-commit:<full sha>"),
+   *  "dashboard" = the cross-project task dashboard (path is virtual) */
+  kind?: "board" | "browser" | "help" | "commit" | "dashboard";
 }
-export interface EditorGroup { id: string; tabs: EditorTab[]; activeTabId: string | null }
+export interface EditorGroup {
+  id: string;
+  tabs: EditorTab[];
+  activeTabId: string | null;
+}
 
 export type PanelPosition = "bottom" | "top" | "left" | "right";
 
@@ -104,11 +109,24 @@ export interface Project {
   sidebarWidth: number;
 }
 
-export interface RecentPath { path: string; lastUsed: number; pinned: boolean }
+export interface RecentPath {
+  path: string;
+  lastUsed: number;
+  pinned: boolean;
+}
 
-export interface Profile { id: string; name: string; color: string; env: Record<string, string> }
+export interface Profile {
+  id: string;
+  name: string;
+  color: string;
+  env: Record<string, string>;
+}
 
-export interface GitFileStatus { path: string; index: string; worktree: string }
+export interface GitFileStatus {
+  path: string;
+  index: string;
+  worktree: string;
+}
 export interface GitStatus {
   isRepo: boolean;
   root?: string | null;
@@ -140,7 +158,10 @@ export type GitOp =
   | { op: "stashPop" };
 
 /** A Claude Code login = one CLAUDE_CONFIG_DIR (null = the default ~/.claude). */
-export interface Account { id: string; configDir: string | null }
+export interface Account {
+  id: string;
+  configDir: string | null;
+}
 
 /** Subset of `claude auth status --json`. */
 export interface AuthStatus {
@@ -151,18 +172,130 @@ export interface AuthStatus {
   subscriptionType?: string;
   planTier?: string;
 }
+/** The tcon-tasks skill in one Claude config dir (src-tauri/src/skill.rs). */
+export type SkillState = "current" | "outdated" | "newer" | "missing";
+export interface SkillStatus {
+  configDir: string;
+  path: string;
+  state: SkillState;
+  version: string | null;
+  /** another config dir whose skills folder this one shares */
+  linkedTo: string | null;
+  updated: boolean;
+  error: string | null;
+}
+export interface SkillReport {
+  appVersion: string;
+  statuses: SkillStatus[];
+}
+/** A shared item of an account dir that isn't linked to ~/.claude (src-tauri/src/cli.rs). */
+export interface LinkIssue {
+  item: string;
+  problem: "missing" | "notLinked" | "wrongTarget";
+}
+export interface AccountLinks {
+  dir: string;
+  issues: LinkIssue[];
+}
+export interface OrphanDir {
+  dir: string;
+  hasCredentials: boolean;
+}
 export type CommitSync = "outgoing" | "incoming" | "local";
-export interface GitCommit { id: string; shortId: string; summary: string; author: string; time: number; parents: string[]; refs: string[]; sync?: CommitSync | null }
+export interface GitCommit {
+  id: string;
+  shortId: string;
+  summary: string;
+  author: string;
+  time: number;
+  parents: string[];
+  refs: string[];
+  sync?: CommitSync | null;
+}
 /** git_commit_details: lazily loaded for the graph's hover card. */
 export interface GitCommitDetails {
-  id: string; summary: string; body: string; author: string; authorEmail: string; time: number; parents: string[];
-  filesChanged: number; insertions: number; deletions: number; remoteUrl?: string | null;
+  id: string;
+  summary: string;
+  body: string;
+  author: string;
+  authorEmail: string;
+  time: number;
+  parents: string[];
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  remoteUrl?: string | null;
 }
-export interface GitBranch { name: string; isRemote: boolean; isHead: boolean; upstream?: string | null; target: string }
-export interface GitWorktree { name: string; path: string; branch?: string | null; isMain: boolean }
+export interface GitBranch {
+  name: string;
+  isRemote: boolean;
+  isHead: boolean;
+  upstream?: string | null;
+  target: string;
+}
+export interface GitWorktree {
+  name: string;
+  path: string;
+  branch?: string | null;
+  isMain: boolean;
+}
 
-export interface FsEntry { name: string; path: string; isDir: boolean; isSymlink: boolean; size: number; modified: number }
-export interface FileContent { content: string; isBinary: boolean; tooLarge: boolean; size: number }
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isSymlink: boolean;
+  size: number;
+  modified: number;
+}
+export interface FileContent {
+  content: string;
+  isBinary: boolean;
+  tooLarge: boolean;
+  size: number;
+}
 
 /** Emitted as "fs-changed" by fs_watch. */
-export interface FsChangedEvent { root: string; paths: string[]; git: boolean }
+export interface FsChangedEvent {
+  root: string;
+  paths: string[];
+  git: boolean;
+}
+
+/** One moved/copied item (`from` → `to`) reported by the file operations. */
+export interface FsOpItem {
+  from: string;
+  to: string;
+}
+export interface FsOpResult {
+  done: FsOpItem[];
+  errors: string[];
+}
+
+// Settings → Security (security_* commands)
+export interface Issue {
+  severity: "warn" | "info";
+  kind: "plaintext-credentials" | "loose-dir" | "loose-file" | "external-symlink" | "shared-credentials" | "missing";
+  message: string;
+  paths: string[];
+  count: number;
+  fixable: boolean;
+}
+export interface AccountAudit {
+  configDir: string | null;
+  path: string;
+  exists: boolean;
+  dirMode: string | null;
+  keychain: { service: string; present: boolean } | null;
+  credentialFiles: string[];
+  issues: Issue[];
+  scanned: number;
+  truncated: boolean;
+}
+export interface KeychainAcl {
+  service: string;
+  anyApplication: boolean;
+  trustedApps: string[];
+  requiresPassword: boolean;
+  partitions: string[];
+}

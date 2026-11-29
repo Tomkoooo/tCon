@@ -1,0 +1,86 @@
+// Settings → Sync: encrypted export/import of settings, keybindings, project list and profile names.
+// Never includes Claude sessions or credentials, profile env values or terminal state (see docs/sync.md).
+import { useState } from "react";
+import { api } from "../api";
+import { SettingRow, SettingsSection } from "./settingsKit";
+
+export function SyncSection() {
+  const [pass, setPass] = useState("");
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (f: () => Promise<string>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setMsg(await f());
+    } catch (e) {
+      setMsg(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const doExport = () =>
+    run(async () => {
+      setText(await api.syncExport(pass));
+      return "Encrypted. Copy the text to your other device, then import it there.";
+    });
+  const doImport = () =>
+    run(async () => {
+      const r = await api.syncImport(text, pass);
+      return `Imported: ${r.settings ? "settings, " : ""}${r.keybindings ? "keybindings, " : ""}${r.projectsAdded} new project(s), ${r.profilesAdded} new profile(s). Restart tCon to apply everything.`;
+    });
+
+  return (
+    <SettingsSection
+      id="sync"
+      title="Sync"
+      description="Move settings, keybindings, your project list and profile names to another device as an encrypted text. No server or account. Claude sessions, credentials, profile environment values and terminals are never included."
+    >
+      <SettingRow
+        label="Passphrase"
+        keywords="sync export import encrypt passphrase device"
+        description="At least 8 characters. Not stored anywhere: use the same one to import."
+      >
+        <input
+          type="password"
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          autoComplete="off"
+          aria-label="Sync passphrase"
+        />
+      </SettingRow>
+      <SettingRow
+        label="Encrypted sync text"
+        keywords="sync export import backup"
+        stacked
+        description={msg ?? undefined}
+      >
+        <textarea
+          rows={5}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          spellCheck={false}
+          placeholder="Export creates this text. Paste text here to import."
+          style={{ width: "100%" }}
+        />
+        <div className="row wrap">
+          <button className="btn small" disabled={busy || pass.length < 8} onClick={() => void doExport()}>
+            Export
+          </button>
+          <button
+            className="btn small"
+            disabled={busy || pass.length < 8 || !text.trim()}
+            onClick={() => void doImport()}
+          >
+            Import
+          </button>
+          <button className="btn small ghost" disabled={!text} onClick={() => void navigator.clipboard.writeText(text)}>
+            Copy
+          </button>
+        </div>
+      </SettingRow>
+    </SettingsSection>
+  );
+}

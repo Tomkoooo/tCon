@@ -7,7 +7,17 @@ import { api } from "../api";
 import type { Account, AuthStatus } from "../types";
 import { findPane, profileEnv, useWorkspace } from "./workspace";
 import { isSessionId, resumeCommand, sessionsApi } from "../claudeSessions";
-import { isLimited, limitedUntil, limitWindow, pruneLimits, usageCurrent, type AccountLimit, type AccountUsage, type AccountUsageByWindow } from "../accountRotation";
+import {
+  asWindow,
+  isLimited,
+  limitedUntil,
+  pruneLimits,
+  usageCurrent,
+  type AccountLimit,
+  type AccountUsage,
+  type AccountUsageByWindow,
+  type UsageWindow,
+} from "../accountRotation";
 
 export const DEFAULT_ACCOUNT: Account = { id: "default", configDir: null };
 
@@ -39,8 +49,8 @@ interface AccountsState {
   logout(id: string): Promise<void>;
   onPaneExit(projectId: string, paneId: string, code: number | null): void;
   dismissNudge(): void;
-  markLimited(id: string, resetAt: number | null, message: string): void;
-  noteUsage(id: string, usage: AccountUsage): void;
+  markLimited(id: string, resetAt: number | null, message: string, window?: UsageWindow): void;
+  noteUsage(id: string, usage: AccountUsage, window?: UsageWindow): void;
   /** Forget limits / warnings whose reset has passed. */
   pruneLimits(): void;
 }
@@ -82,8 +92,12 @@ export function accountForConfigDir(dir: string | null | undefined): Account | u
   return useAccounts.getState().accounts.find((a) => (a.configDir ?? null) === (dir || null));
 }
 
+/** Format of the saved limits. Version 1 (no `v`) came from a detector that also matched limit
+ *  text an agent merely printed (T-79), so those records are dropped once on load. */
+const LIMITS_VERSION = 2;
+
 function persistLimits(limits: Record<string, AccountLimit>, usage: Record<string, AccountUsageByWindow>) {
-  api.settingSet("claudeAccountLimits", JSON.stringify({ limits, usage })).catch(() => {});
+  api.settingSet("claudeAccountLimits", JSON.stringify({ v: LIMITS_VERSION, limits, usage })).catch(() => {});
 }
 
 let lastRefresh = 0;
@@ -106,9 +120,18 @@ export const useAccounts = create<AccountsState>((set, get) => ({
       const accounts = [DEFAULT_ACCOUNT, ...extra];
       const active = await api.settingGet("claudeActiveAccount");
       const dismissed = (await api.settingGet("accountsNudgeDismissed")) === "1";
-      set({ accounts, activeId: accounts.some((a) => a.id === active) ? active! : DEFAULT_ACCOUNT.id, nudgeDismissed: dismissed || accounts.length > 1 });
-      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as { limits?: Record<string, AccountLimit>; usage?: Record<string, AccountUsageByWindow> };
-      set({ limits: saved.limits ?? {}, usage: saved.usage ?? {} });
+      set({
+        accounts,
+        activeId: accounts.some((a) => a.id === active) ? active! : DEFAULT_ACCOUNT.id,
+        nudgeDismissed: dismissed || accounts.length > 1,
+      });
+      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as {
+        v?: number;
+        limits?: Record<string, AccountLimit>;
+        usage?: Record<string, AccountUsageByWindow>;
+      };
+      if (saved.v === LIMITS_VERSION) set({ limits: saved.limits ?? {}, usage: saved.usage ?? {} });
+      else if (saved.limits || saved.usage) persistLimits({}, {});
       get().pruneLimits();
     } catch {
       /* backend not ready */
@@ -155,7 +178,10 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     get().dismissNudge();
     persist(accounts, get().activeId);
     if (!get().login(id)) {
-      await message("Open a project first — the login runs in one of its terminals.", { title: "Add account", kind: "info" });
+      await message("Open a project first — the login runs in one of its terminals.", {
+        title: "Add account",
+        kind: "info",
+      });
     }
   },
 
@@ -203,20 +229,23 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     api.settingSet("accountsNudgeDismissed", "1").catch(() => {});
   },
 
-  markLimited(id, resetAt, message) {
-    const window = limitWindow(message);
+  markLimited(id, resetAt, message, win) {
+    const window = asWindow(win, message);
     const prev = get().limits[id];
     // A weekly limit outlasts a 5-hour one: keep whichever lifts later.
     const next: AccountLimit = { limitedAt: Date.now(), window, resetAt, message };
     const keepPrev = !!prev && isLimited(prev, Date.now()) && limitedUntil(prev) > limitedUntil(next);
     const limits = keepPrev ? get().limits : { ...get().limits, [id]: next };
-    const usage = { ...get().usage, [id]: { ...get().usage[id], [window]: { percent: 100, resetAt, at: Date.now(), message } } };
+    const usage = {
+      ...get().usage,
+      [id]: { ...get().usage[id], [window]: { percent: 100, resetAt, at: Date.now(), message } },
+    };
     set({ limits, usage });
     persistLimits(limits, usage);
   },
 
-  noteUsage(id, note) {
-    const usage = { ...get().usage, [id]: { ...get().usage[id], [limitWindow(note.message)]: note } };
+  noteUsage(id, note, win) {
+    const usage = { ...get().usage, [id]: { ...get().usage[id], [asWindow(win, note.message)]: note } };
     set({ usage });
     persistLimits(get().limits, usage);
   },
@@ -227,7 +256,9 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     let dropped = Object.keys(limits).length !== Object.keys(get().limits).length;
     const usage: Record<string, AccountUsageByWindow> = {};
     for (const [id, byWindow] of Object.entries(get().usage)) {
-      const kept = Object.fromEntries(Object.entries(byWindow ?? {}).filter(([, u]) => usageCurrent(u as AccountUsage, now))) as AccountUsageByWindow;
+      const kept = Object.fromEntries(
+        Object.entries(byWindow ?? {}).filter(([, u]) => usageCurrent(u as AccountUsage, now)),
+      ) as AccountUsageByWindow;
       if (Object.keys(kept).length !== Object.keys(byWindow ?? {}).length) dropped = true;
       if (Object.keys(kept).length) usage[id] = kept;
     }
@@ -244,13 +275,15 @@ export const useAccounts = create<AccountsState>((set, get) => ({
       delete logins[paneId];
       return { logins };
     });
-    void get().refresh(accountId).then(() => {
-      const ok = code === 0 && get().status[accountId]?.loggedIn;
-      if (ok && get().pendingActivate === accountId) {
-        set({ pendingActivate: null });
-        void get().setActive(accountId);
-      }
-    });
+    void get()
+      .refresh(accountId)
+      .then(() => {
+        const ok = code === 0 && get().status[accountId]?.loggedIn;
+        if (ok && get().pendingActivate === accountId) {
+          set({ pendingActivate: null });
+          void get().setActive(accountId);
+        }
+      });
     if (code === 0) {
       // Successful login: close its terminal, unless it's the last thing in the project.
       const p = useWorkspace.getState().projects[projectId];
@@ -264,7 +297,12 @@ export const useAccounts = create<AccountsState>((set, get) => ({
  *  recorded id resume exactly (the transcript is copied into the new config dir first); the
  *  rest fall back to `claude --continue`, once per directory. `prompt` is sent as the first
  *  message of the resumed session. */
-export async function restartOnActiveAccount(paneId: string, prevConfig: string | null, continued: Set<string>, prompt?: string) {
+export async function restartOnActiveAccount(
+  paneId: string,
+  prevConfig: string | null,
+  continued: Set<string>,
+  prompt?: string,
+) {
   const ws = useWorkspace.getState();
   const found = findPane(ws, paneId);
   if (!found) return;
@@ -307,23 +345,34 @@ async function offerRestart(accountId: string, prevConfig: string | null) {
   const busy: string[] = [];
   for (const p of Object.values(ws.projects)) {
     for (const pane of Object.values(p.panes)) {
-      if (pane.ephemeral || pane.exited || !pane.isClaude || !pane.startupCommand?.trim().startsWith("claude")) continue;
+      if (pane.ephemeral || pane.exited || !pane.isClaude || !pane.startupCommand?.trim().startsWith("claude"))
+        continue;
       // A project/pane profile with its own CLAUDE_CONFIG_DIR isn't affected by the global account.
-      if (profileEnv(ws.profiles, pane.profileId ?? p.profileId).CLAUDE_CONFIG_DIR || p.env?.CLAUDE_CONFIG_DIR) continue;
+      if (profileEnv(ws.profiles, pane.profileId ?? p.profileId).CLAUDE_CONFIG_DIR || p.env?.CLAUDE_CONFIG_DIR)
+        continue;
       const state = ws.statuses[pane.id]?.state;
       if (state === "working" || state === "blocked") busy.push(pane.id);
       else candidates.push(pane.id);
     }
   }
   if (!candidates.length && !busy.length) return;
-  const name = accountLabel(useAccounts.getState().accounts.find((a) => a.id === accountId)!, useAccounts.getState().status[accountId]);
+  const name = accountLabel(
+    useAccounts.getState().accounts.find((a) => a.id === accountId)!,
+    useAccounts.getState().status[accountId],
+  );
   const total = candidates.length + busy.length;
   const parts = [
     `Running Claude sessions still use the previous account.`,
     `Move ${total} session${total > 1 ? "s" : ""} to ${name}? Each one continues its own conversation on the new account.`,
-    busy.length ? `${busy.length} busy session${busy.length > 1 ? "s move" : " moves"} as soon as ${busy.length > 1 ? "they finish their" : "it finishes its"} current turn.` : "",
+    busy.length
+      ? `${busy.length} busy session${busy.length > 1 ? "s move" : " moves"} as soon as ${busy.length > 1 ? "they finish their" : "it finishes its"} current turn.`
+      : "",
   ].filter(Boolean);
-  const answer = await message(parts.join("\n\n"), { title: "Account switched", kind: "info", buttons: { ok: "Move sessions", cancel: "Later" } });
+  const answer = await message(parts.join("\n\n"), {
+    title: "Account switched",
+    kind: "info",
+    buttons: { ok: "Move sessions", cancel: "Later" },
+  });
   if (answer !== "Ok" && answer !== "Move sessions") return;
   const continued = new Set<string>();
   for (const id of candidates) await restartOnActiveAccount(id, prevConfig, continued);

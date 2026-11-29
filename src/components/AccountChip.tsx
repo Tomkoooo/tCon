@@ -11,15 +11,23 @@ import { useTheming } from "../theming/store";
 type Status = ReturnType<typeof useAccounts.getState>["status"][string];
 
 export function accountOrg(st?: Status): string | null {
-  return st && st.loggedIn && "orgName" in st ? (st as AuthStatus).orgName ?? null : null;
+  return st && st.loggedIn && "orgName" in st ? ((st as AuthStatus).orgName ?? null) : null;
 }
 
 /** Round avatar with the account's initial; colored by login state. */
 export function AccountAvatar({ account, status, size = 28 }: { account: Account; status?: Status; size?: number }) {
   const label = accountLabel(account, status);
-  const initial = (status && "email" in status && status.email ? status.email : label).replace(/^~\/?\.?/, "").charAt(0).toUpperCase() || "?";
+  const initial =
+    (status && "email" in status && status.email ? status.email : label)
+      .replace(/^~\/?\.?/, "")
+      .charAt(0)
+      .toUpperCase() || "?";
   return (
-    <span className={`account-avatar${status?.loggedIn ? "" : " off"}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }} aria-hidden>
+    <span
+      className={`account-avatar${status?.loggedIn ? "" : " off"}`}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }}
+      aria-hidden
+    >
       {initial}
     </span>
   );
@@ -63,9 +71,20 @@ export function AccountChip() {
             <div className="account-menu-id">
               <div className="account-menu-email">{loggedIn ? accountLabel(active, st) : "Not logged in"}</div>
               <div className="account-menu-sub">
-                {[plan, loggedIn ? org ?? (active.configDir ? "Separate login" : "Default account") : accountLabel(active, st)].filter(Boolean).join(" · ")}
+                {[
+                  plan,
+                  loggedIn
+                    ? (org ?? (active.configDir ? "Separate login" : "Default account"))
+                    : accountLabel(active, st),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
-              {use && <div className={`account-menu-usage${use.limited ? " limited" : ""}`} title={use.long}>{use.short}</div>}
+              {use && (
+                <div className={`account-menu-usage${use.limited ? " limited" : ""}`} title={use.long}>
+                  {use.short}
+                </div>
+              )}
             </div>
           </div>
         ),
@@ -76,7 +95,9 @@ export function AccountChip() {
       items.push({
         custom: (
           <div className="account-nudge">
-            <div className="account-nudge-text">Add another Claude account to switch between logins without signing in again.</div>
+            <div className="account-nudge-text">
+              Add another Claude account to switch between logins without signing in again.
+            </div>
             <div className="row">
               <button
                 className="btn primary small"
@@ -109,7 +130,7 @@ export function AccountChip() {
         const u = usageText(acc.limits[a.id], acc.usage[a.id], Date.now(), showWeekly);
         items.push({
           label: accountLabel(a, s),
-          hint: !s?.loggedIn ? "logged out" : u ? u.short : planLabel(s) ?? undefined,
+          hint: !s?.loggedIn ? "logged out" : u ? u.short : (planLabel(s) ?? undefined),
           title: u?.long,
           checked: a.id === activeId,
           action: () => void acc.setActive(a.id),
@@ -131,7 +152,12 @@ export function AccountChip() {
       items.push({
         label: "Log Out",
         action: async () => {
-          if (await ask(`Log out ${accountLabel(active, st)} from Claude Code?\n\nRunning sessions keep working until restarted.`, { title: "Log out", kind: "warning" }))
+          if (
+            await ask(
+              `Log out ${accountLabel(active, st)} from Claude Code?\n\nRunning sessions keep working until restarted.`,
+              { title: "Log out", kind: "warning" },
+            )
+          )
             await acc.logout(active.id);
         },
       });
@@ -141,7 +167,8 @@ export function AccountChip() {
       items.push({
         label: "Auto-Switch on Usage Limit",
         checked: on,
-        title: "When a Claude session hits its usage limit, switch to the next account that isn't limited and continue there",
+        title:
+          "When a Claude session hits its usage limit, switch to the next account that isn't limited and continue there",
         action: () => void useTheming.getState().setSetting(AUTO_SWITCH_SETTING, on ? "off" : "everywhere"),
       });
     }
@@ -157,13 +184,24 @@ export function AccountChip() {
     <>
       <button
         className={`account-chip${loggedIn ? "" : " warn"}`}
-        title={error ?? (loggedIn ? `Claude Code account: ${accountLabel(active, st)}${accountOrg(st) ? `\n${accountOrg(st)}` : ""}${use ? `\n${use.long}` : ""}` : "Claude Code: not logged in")}
+        title={
+          error ??
+          (loggedIn
+            ? `Claude Code account: ${accountLabel(active, st)}${accountOrg(st) ? `\n${accountOrg(st)}` : ""}${use ? `\n${use.long}` : ""}`
+            : "Claude Code: not logged in")
+        }
         onClick={open}
       >
         <span className="account-dot" />
         <span className="account-name">{st ? (loggedIn ? accountLabel(active, st) : "Not logged in") : "…"}</span>
-        {loginsInFlight > 0 ? <span className="account-plan">Logging in…</span> : plan && <span className="account-plan">{plan}</span>}
-        {use && loginsInFlight === 0 && <span className={`account-usage${use.limited ? " limited" : ""}`}>{use.short}</span>}
+        {loginsInFlight > 0 ? (
+          <span className="account-plan">Logging in…</span>
+        ) : (
+          plan && <span className="account-plan">{plan}</span>
+        )}
+        {use && loginsInFlight === 0 && (
+          <span className={`account-usage${use.limited ? " limited" : ""}`}>{use.short}</span>
+        )}
         {showNudge && <span className="account-nudge-dot" />}
         <Icon name="chevronDown" size={12} />
       </button>

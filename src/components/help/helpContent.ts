@@ -26,8 +26,13 @@ export interface HelpSection {
   id: string;
   title: string;
   intro?: string;
+  /** guide page under docs/ with the long version of this section, e.g. "guide/git.md" (checked by npm run check:docs) */
+  guide?: string;
   items: HelpItem[];
 }
+
+/** Where the guides live; a section's `guide` is appended to this. */
+export const GUIDE_BASE_URL = "https://github.com/Tomkoooo/tCon/blob/main/docs/";
 
 export const SHORTCUTS_SECTION_ID = "shortcuts";
 
@@ -35,160 +40,623 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "start",
     title: "Getting started",
+    guide: "guide/getting-started.md",
     intro: "tCon runs Claude Code sessions next to an editor, git and a task board. Each open folder is a project tab.",
     items: [
-      { title: "Requirements", how: "Install Claude Code (the claude command) and git, and make sure both are on your shell's PATH." },
-      { title: "Open a project", how: "Pick a folder (or create one). It opens as a tab with its own terminals, editors and layout.", commands: ["tcon.newProject"], action: { label: "Open project", command: "tcon.newProject" } },
-      { title: "Start Claude", how: "Start a Claude Code terminal in the current project.", commands: ["terminal.newClaude"], action: { label: "New Claude terminal", command: "terminal.newClaude" } },
-      { title: "Sign in", how: "The first Claude session asks you to log in. Add more accounts later in Settings → Accounts.", action: { label: "Accounts", settings: "accounts" } },
-      { title: "Run any command", how: "Every command has a keyboard shortcut you can change; see Keyboard shortcuts below." },
-      { title: "Open this page", how: "Press the ? at the bottom of the activity bar, or use Help → tCon Help in the menu bar.", commands: ["tcon.help"] },
+      {
+        title: "Requirements",
+        how: "Install Claude Code (the claude command) and git, and make sure both are on your shell's PATH.",
+      },
+      {
+        title: "Open a project",
+        how: "Pick a folder (or create one). It opens as a tab with its own terminals, editors and layout.",
+        commands: ["tcon.newProject"],
+        action: { label: "Open project", command: "tcon.newProject" },
+      },
+      {
+        title: "Start Claude",
+        how: "Start a Claude Code terminal in the current project.",
+        commands: ["terminal.newClaude"],
+        action: { label: "New Claude terminal", command: "terminal.newClaude" },
+      },
+      {
+        title: "Sign in",
+        how: "The first Claude session asks you to log in. Add more accounts later in Settings → Accounts.",
+        action: { label: "Accounts", settings: "accounts" },
+      },
+      {
+        title: "Go to a file",
+        how: "Fuzzy-find any file in the project by name. It respects .gitignore and skips node_modules and build folders.",
+        commands: ["search.quickOpen"],
+        action: { label: "Go to file", command: "search.quickOpen" },
+      },
+      {
+        title: "Find in files",
+        how: "Search the project's text with match case, whole word and regex toggles. Picking a result opens the file at that line.",
+        commands: ["search.findInFiles"],
+        action: { label: "Find in files", command: "search.findInFiles" },
+      },
+      {
+        title: "Switch project",
+        how: "One list of open and recently used projects. ↵ switches to an open one or reopens a closed one, ⌘↵ opens it with Claude.",
+        commands: ["search.switchProject"],
+        action: { label: "Switch project", command: "search.switchProject" },
+      },
+      {
+        title: "Run any command",
+        how: "Every command has a keyboard shortcut you can change; see Keyboard shortcuts below.",
+      },
+      {
+        title: "Open this page",
+        how: "Press the ? at the bottom of the activity bar, or use Help → tCon Help in the menu bar.",
+        commands: ["tcon.help"],
+      },
+    ],
+  },
+  {
+    id: "whatsnew",
+    title: "What's new",
+    intro: "Highlights of the latest versions. The full list of changes is in the release notes.",
+    items: [
+      {
+        title: "tCon Brand theme and new icon",
+        how: "A theme built from the logo colors (Settings → Appearance → tCon Brand) and a new app icon. The old icon stays available as Previous under App icon.",
+        action: { label: "Appearance", settings: "appearance" },
+      },
+      {
+        title: "Shift+Enter in terminals",
+        how: "Shift+Enter starts a new line in Claude Code again instead of sending the prompt.",
+      },
+      {
+        title: "5-hour usage always visible",
+        how: 'The account chip shows the 5-hour usage with its reset time ("5h 62% · resets 15:00") and, optionally, the weekly usage.',
+      },
+      {
+        title: "Usage reserve",
+        how: "Keep part of your 5-hour and weekly limit free: the run queue starts no new agents once usage gets within the reserve.",
+      },
+      {
+        title: "Phased plans and review agent",
+        how: "Planning several tasks splits them into phases with Conflicts-with lines; the review agent merges finished task branches, checks them and lands them as a pull request or a push.",
+      },
+      {
+        title: "Agents that need you",
+        how: 'An in-app banner ("T-12 is asking for permission") stays until you act, also in Focus mode. Agents pause while offline and resume after you quit and reopen tCon.',
+      },
+      {
+        title: "Pinned web apps and bookmark folders",
+        how: "Pin browser pages to the activity bar, and group project tabs into named folders in the tab bar.",
+      },
+      {
+        title: "Release notes",
+        how: "Every version's changes, newest first.",
+        action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" },
+      },
     ],
   },
   {
     id: "projects",
     title: "Projects & terminals",
+    guide: "guide/projects-and-terminals.md",
     items: [
-      { title: "Switch projects", how: "Click a tab, or jump by number. Tabs and layouts are restored on relaunch.", commands: ["tcon.selectProject", "tcon.previousProject", "tcon.nextProject"] },
-      { title: "Project settings", how: "Right-click a project tab → Project Settings… for name, colour, account, Claude model, dev server URL and environment variables." },
-      { title: "Rename or close a project", how: "Right-click its tab → Rename… or Close Project. Closing asks first if sessions are still running." },
-      { title: "New terminal", how: "Open a plain shell terminal in the project.", commands: ["terminal.new"], action: { label: "New terminal", command: "terminal.new" } },
-      { title: "Split a terminal", how: "Split the focused terminal side by side or stacked; move between splits with the arrow shortcuts.", commands: ["terminal.splitRight", "terminal.splitDown", "tcon.focusNextPane"] },
-      { title: "Terminal panel", how: "Show, hide or maximize the panel. Use the Layout button at the bottom of the activity bar to dock it bottom, top, left or right.", commands: ["workbench.action.togglePanel", "workbench.action.toggleMaximizedPanel"] },
-      { title: "Clear or close", how: "Clear the focused terminal, or close whatever has focus (editor or terminal).", commands: ["terminal.clear", "tcon.close"] },
-      { title: "Terminal look", how: "Font, size, line height, cursor and scrollback are in Settings → Terminal.", action: { label: "Terminal settings", settings: "terminal" } },
-      { title: "Per-project environment", how: "Add KEY=value lines in Project Settings → Environment variables. They apply to new terminals." },
+      {
+        title: "Switch projects",
+        how: "Click a tab, or jump by number. Tabs and layouts are restored on relaunch.",
+        commands: ["tcon.selectProject", "tcon.previousProject", "tcon.nextProject"],
+      },
+      {
+        title: "Project settings",
+        how: "Right-click a project tab → Project Settings… for name, colour, account, Claude model, dev server URL and environment variables.",
+      },
+      {
+        title: "Rename or close a project",
+        how: "Right-click its tab → Rename… or Close Project. Closing asks first if sessions are still running.",
+      },
+      {
+        title: "Project colors",
+        how: "Each project tab is tinted with its project's color and the active one has a bold name. Set the color in Project Settings.",
+      },
+      {
+        title: "Bookmark folders",
+        how: 'Group projects in the tab bar under a name such as "Clients": right-click a project tab → Add to New Folder… or Add to "…", or drop the tab onto a folder. Click a folder to pick a project (it opens if it isn\'t open); right-click or double-click a folder to rename or delete it. Saved in settings.json under projects.folders.',
+      },
+      {
+        title: "Reorder tabs",
+        how: "Drag a project, terminal or editor tab; a line shows where it lands and Esc cancels.",
+      },
+      {
+        title: "New terminal",
+        how: "Open a plain shell terminal in the project.",
+        commands: ["terminal.new"],
+        action: { label: "New terminal", command: "terminal.new" },
+      },
+      {
+        title: "Split a terminal",
+        how: "Split the focused terminal side by side or stacked; move between splits with the arrow shortcuts.",
+        commands: ["terminal.splitRight", "terminal.splitDown", "tcon.focusNextPane"],
+      },
+      {
+        title: "Terminal panel",
+        how: "Show, hide or maximize the panel. Use the Layout button at the bottom of the activity bar to dock it bottom, top, left or right.",
+        commands: ["workbench.action.togglePanel", "workbench.action.toggleMaximizedPanel"],
+      },
+      {
+        title: "Clear or close",
+        how: "Clear the focused terminal, or close whatever has focus (editor or terminal).",
+        commands: ["terminal.clear", "tcon.close"],
+      },
+      {
+        title: "Terminal look",
+        how: "Font, size, line height, cursor and scrollback are in Settings → Terminal.",
+        action: { label: "Terminal settings", settings: "terminal" },
+      },
+      {
+        title: "Per-project environment",
+        how: "Add KEY=value lines in Project Settings → Environment variables. They apply to new terminals.",
+      },
     ],
   },
   {
     id: "claude",
     title: "Claude sessions & status",
+    guide: "guide/claude-and-accounts.md",
     items: [
-      { title: "Session status", how: "Claude tabs show working, needs you, done or error. The same state appears in the status bar and on the Dock badge." },
-      { title: "Jump to the session that needs you", how: "Goes to a blocked session first, then to unseen done or error ones.", commands: ["tcon.jumpToAttention"], action: { label: "Jump now", command: "tcon.jumpToAttention" } },
-      { title: "Notifications", how: "When a Claude session needs you, finishes or fails out of view, tCon sends a desktop notification, and the session's tab and terminal pulse until you answer. Choose which events notify in Settings → Notifications. Allow tCon in System Settings → Notifications." },
-      { title: "Choose a model", how: "Set the default Claude model in Settings → Claude, or override it per project in Project Settings.", action: { label: "Claude settings", settings: "claude" } },
-      { title: "How status works", how: "Claude Code writes a status escape sequence (OSC 7501) to its terminal. tCon reads and strips it; no plugin or API key is needed." },
+      {
+        title: "Session status",
+        how: "Claude tabs show working, needs you, done or error. The same state appears in the status bar and on the Dock badge.",
+      },
+      {
+        title: "Jump to the session that needs you",
+        how: "Goes to a blocked session first, then to unseen done or error ones.",
+        commands: ["tcon.jumpToAttention"],
+        action: { label: "Jump now", command: "tcon.jumpToAttention" },
+      },
+      { title: "New line in a prompt", how: "Shift+Enter starts a new line in Claude Code; Enter sends the prompt." },
+      {
+        title: "Drop or paste files",
+        how: "Drop files from Finder onto a terminal, or paste files copied in Finder, to insert their full paths. Claude Code attaches dropped images.",
+      },
+      {
+        title: "Notifications",
+        how: "When a Claude session needs you, finishes or fails out of view, tCon sends a desktop notification, and the session's tab and terminal pulse until you answer. Choose which events notify in Settings → Notifications. Allow tCon in System Settings → Notifications.",
+        action: { label: "Notifications", settings: "notifications" },
+      },
+      {
+        title: "Agent banner",
+        how: 'A task agent that needs you, or asks for a permission, shows a banner inside tCon ("T-12 needs you", with Open terminal) until you act on it, even in macOS Focus mode. Turn it off with In-app banner when an agent needs you in Settings → Notifications (notifications.inApp).',
+      },
+      {
+        title: "Sessions survive restarts",
+        how: "Every Claude terminal resumes its own conversation after a restart (claude --resume <its session>).",
+      },
+      {
+        title: "Choose a model",
+        how: "Set the default Claude model in Settings → Claude, or override it per project in Project Settings.",
+        action: { label: "Claude settings", settings: "claude" },
+      },
+      {
+        title: "How status works",
+        how: "Claude Code writes a status escape sequence (OSC 7501) to its terminal. tCon reads and strips it; no plugin or API key is needed.",
+      },
     ],
   },
   {
     id: "accounts",
     title: "Accounts",
+    guide: "guide/claude-and-accounts.md",
     items: [
-      { title: "Add an account", how: "Settings → Accounts → Add account. The login runs in a terminal of the current project.", commands: ["tcon.manageAccounts"], action: { label: "Manage accounts", command: "tcon.manageAccounts" } },
-      { title: "Switch accounts", how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones." },
-      { title: "Usage and limits", how: "The account chip and Settings → Accounts show the 5-hour and weekly usage Claude Code last printed for each account (e.g. \"5h 85% · Week 40%\") and, once a limit is hit, when it resets.", action: { label: "Accounts", settings: "accounts" } },
-      { title: "Switch accounts on usage limit", how: "Account chip → Auto-Switch on Usage Limit, or Settings → Accounts, for all sessions; or a board's Run queue → Switch accounts on usage limit for its agents only. tCon moves to the next account that isn't limited and resumes the session there. When every account is limited it stops, and switches to the account whose limit resets first at that time.", action: { label: "Accounts", settings: "accounts" } },
+      {
+        title: "Add an account",
+        how: "Settings → Accounts → Add account. The login runs in a terminal of the current project.",
+        commands: ["tcon.manageAccounts"],
+        action: { label: "Manage accounts", command: "tcon.manageAccounts" },
+      },
+      {
+        title: "Switch accounts",
+        how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones.",
+      },
+      {
+        title: "Usage and limits",
+        how: 'While a 5-hour window runs, the account chip in the header shows its usage and reset time ("5h 62% · resets 15:00"), with the weekly usage next to it. The switch menu and Settings → Accounts show both for each account. Hover the chip for when each value was last seen. tCon only knows what Claude Code prints, so numbers appear once Claude warns about them.',
+        action: { label: "Accounts", settings: "accounts" },
+      },
+      {
+        title: "Show weekly usage",
+        how: "Settings → Claude → Show weekly usage (usage.showWeekly). Off, the weekly usage only appears while no 5-hour window is running.",
+        action: { label: "Claude settings", settings: "claude" },
+      },
+      {
+        title: "Switch accounts on usage limit",
+        how: "Account chip → Auto-Switch on Usage Limit, or Settings → Accounts, for all sessions; or a board's Run queue → Switch accounts on usage limit for its agents only. tCon moves to the next account that isn't limited and resumes the session there. When every account is limited it stops, and switches to the account whose limit resets first at that time.",
+        action: { label: "Accounts", settings: "accounts" },
+      },
       { title: "Per-project account", how: "Pin a project to one account in Project Settings." },
-      { title: "What is shared", how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate." },
-      { title: "Where logins live", how: "Each account has its own CLAUDE_CONFIG_DIR under ~/.claude-accounts/. The default account uses ~/.claude." },
+      {
+        title: "What is shared",
+        how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate.",
+      },
+      {
+        title: "Where logins live",
+        how: "Each account has its own CLAUDE_CONFIG_DIR under ~/.claude-accounts/. The default account uses ~/.claude.",
+      },
     ],
   },
   {
     id: "editor",
     title: "Editor",
+    guide: "guide/projects-and-terminals.md",
     items: [
-      { title: "Open a file", how: "Click a file in the Explorer for a preview tab; double-click or edit it to keep it open.", commands: ["workbench.view.explorer"], action: { label: "Show Explorer", command: "workbench.view.explorer" } },
-      { title: "Split the editor", how: "Move the active tab to a new group on the right, or drag a tab onto the right edge. Up to 4 groups.", commands: ["workbench.action.splitEditor"] },
-      { title: "Switch tabs", how: "Cycle through editor and terminal tabs.", commands: ["workbench.action.nextTab", "workbench.action.previousTab"] },
+      {
+        title: "Open a file",
+        how: "Click a file in the Explorer for a preview tab; double-click or edit it to keep it open.",
+        commands: ["workbench.view.explorer"],
+        action: { label: "Show Explorer", command: "workbench.view.explorer" },
+      },
+      {
+        title: "Move files",
+        how: "Drag a file or folder onto a folder in the Explorer to move it (hold ⌥ to copy). Pause over a closed folder to open it. Undo is in the notice at the bottom.",
+      },
+      {
+        title: "Drop files in",
+        how: "Drop files or folders from Finder onto a folder in the Explorer to copy them there. Dropping onto a terminal pastes their paths.",
+      },
+      {
+        title: "Drag files out",
+        how: "Drag an Explorer row out of the tCon window into Finder or another app. Drop it on a terminal to paste its path.",
+      },
+      {
+        title: "Split the editor",
+        how: "Move the active tab to a new group on the right, or drag a tab onto the right edge. Up to 4 groups.",
+        commands: ["workbench.action.splitEditor"],
+      },
+      {
+        title: "Switch tabs",
+        how: "Cycle through editor and terminal tabs.",
+        commands: ["workbench.action.nextTab", "workbench.action.previousTab"],
+      },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },
-      { title: "Outside changes", how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.", commands: ["tcon.refresh"] },
-      { title: "Fonts", how: "Editor font family, size and line height are in Settings → Appearance.", action: { label: "Appearance", settings: "appearance" } },
+      {
+        title: "Outside changes",
+        how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.",
+        commands: ["tcon.refresh"],
+      },
+      {
+        title: "Fonts",
+        how: "Editor font family, size and line height are in Settings → Appearance.",
+        action: { label: "Appearance", settings: "appearance" },
+      },
     ],
   },
   {
     id: "git",
     title: "Git",
+    guide: "guide/git.md",
     items: [
-      { title: "Source Control", how: "Open the git view from the activity bar.", commands: ["workbench.view.scm"], action: { label: "Show Source Control", command: "workbench.view.scm" } },
-      { title: "Stage and commit", how: "Hover a file for stage, unstage, discard and open. Type a message and press ⌘↵; ⇧⌘↵ commits and pushes. The arrow next to Commit has Amend." },
+      {
+        title: "Source Control",
+        how: "Open the git view from the activity bar.",
+        commands: ["workbench.view.scm"],
+        action: { label: "Show Source Control", command: "workbench.view.scm" },
+      },
+      {
+        title: "Stage and commit",
+        how: "Hover a file for stage, unstage, discard and open. Type a message and press ⌘↵; ⇧⌘↵ commits and pushes. The arrow next to Commit has Amend.",
+      },
       { title: "View a diff", how: "Click a changed file, or the diff icon on Changes for the whole working tree." },
-      { title: "Branches", how: "Click the branch name for the switcher, new branch, stash and pop stash. Double-click a branch in Branches to check it out." },
-      { title: "Sync", how: "Fetch, pull and push from the header or the Graph toolbar. A branch without upstream shows Publish." },
-      { title: "Commit graph", how: "The current commit is a hollow circle and merges are rings. Auto shows the current branch and its upstream; switch to All branches in the Graph header." },
-      { title: "Commit details", how: "Hover a commit for author, full message, stats and actions; right-click for the same actions as a menu. Double-click opens its changes." },
-      { title: "Sync colours", how: "A thin left bar marks commits to push (orange), to pull (blue, dashed dot) and only on unpushed branches (purple)." },
+      {
+        title: "Branches",
+        how: "Click the branch name for the switcher, new branch, stash and pop stash. Double-click a branch in Branches to check it out.",
+      },
+      {
+        title: "Sync",
+        how: "Fetch, pull and push from the header or the Graph toolbar. A branch without upstream shows Publish.",
+      },
+      {
+        title: "Commit graph",
+        how: "The current commit is a hollow circle and merges are rings. Auto shows the current branch and its upstream; switch to All branches in the Graph header.",
+      },
+      {
+        title: "Commit details",
+        how: "Hover a commit for author, full message, stats and actions; right-click for the same actions as a menu. Double-click opens its changes.",
+      },
+      {
+        title: "Sync colours",
+        how: "A thin left bar marks commits to push (orange), to pull (blue, dashed dot) and only on unpushed branches (purple).",
+      },
       { title: "Open on GitHub", how: "Shown in the commit card when the remote is on GitHub, GitLab or Bitbucket." },
     ],
   },
   {
     id: "tasks",
     title: "Tasks & agents",
+    guide: "guide/tasks-and-agents.md",
     items: [
-      { title: "Quick-add a task", how: "Type a line and press Enter. Good for capturing issues during a meeting.", commands: ["tasks.quickAdd"], action: { label: "Add task", command: "tasks.quickAdd" } },
-      { title: "Task board", how: "Inbox → Todo → In Progress → Review → Done, with drag and drop.", commands: ["tasks.openBoard", "tasks.showView"], action: { label: "Open board", command: "tasks.openBoard" } },
-      { title: "Let Claude work on a task", how: "Open a task and press Start Claude on this task. The agent plans, implements, verifies, commits and moves the card." },
-      { title: "Agent state", how: "Cards show Working, Needs you, Blocked or Failed, plus the plan, progress log, checks and commits." },
-      { title: "Quick-add tokens", how: "Type #label and !high (or !urgent, !medium, !low) in a task title to set labels and priority." },
-      { title: "Plan with Claude", how: "A planning agent reads the task and the code, writes a plan with the files it will touch and its dependencies, and moves the card to Todo without changing code.", commands: ["tasks.planInbox"] },
-      { title: "Select several cards", how: "⌘-click or Ctrl-click to add a card, ⇧-click for a range, ⌘A for a whole column, or the column's checkbox. The bar at the bottom plans, starts, queues, moves, re-prioritizes or deletes them. Esc clears." },
-      { title: "Run queue", how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. While agents work, the card menu also offers Add to Agent Queue. Stop after current lets running agents finish.", commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"] },
-      { title: "Share the board", how: "Tasks are Markdown files in .tcon/tasks/, kept out of git by default. Board menu → Share Board via Git to commit them." },
-      { title: "Use tasks from any Claude session", how: "Board menu → Install tCon Task Skill adds the tcon-tasks skill to Claude Code." },
+      {
+        title: "Quick-add a task",
+        how: "Type a line and press Enter. Good for capturing issues during a meeting.",
+        commands: ["tasks.quickAdd"],
+        action: { label: "Add task", command: "tasks.quickAdd" },
+      },
+      {
+        title: "Task board",
+        how: "Inbox → Todo → In Progress → Review → Done, with drag and drop.",
+        commands: ["tasks.openBoard", "tasks.showView"],
+        action: { label: "Open board", command: "tasks.openBoard" },
+      },
+      {
+        title: "Let Claude work on a task",
+        how: "Open a task and press Start agent. The agent plans, implements, verifies, commits and moves the card.",
+      },
+      {
+        title: "Agent state",
+        how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits.",
+      },
+      {
+        title: "Quick-add tokens",
+        how: "Type #label and !high (or !urgent, !medium, !low) in a task title to set labels and priority.",
+      },
+      {
+        title: "Plan with Claude",
+        how: "A planning agent reads the task and the code, writes a plan with the files it will touch and its dependencies, and moves the card to Todo without changing code.",
+        commands: ["tasks.planInbox"],
+      },
+      {
+        title: "Select several cards",
+        how: "⌘-click or Ctrl-click to add a card, ⇧-click for a range, ⌘A for a whole column, or the column's checkbox. The bar at the bottom plans, starts, queues, moves, re-prioritizes or deletes them. Esc clears.",
+      },
+      {
+        title: "Run queue",
+        how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish.",
+        commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],
+      },
+      {
+        title: "Add to queue",
+        how: "While the board's agents are busy, the card menu offers Add to Agent Queue and the task drawer Add to queue, so the task waits its turn. Remove it with Remove from Agent Queue or the ✕ in the Queue panel.",
+      },
+      {
+        title: "Import notes",
+        how: "Paste meeting notes or a memo and Claude splits them into Inbox cards, for this project or spread over your open projects.",
+        commands: ["tasks.importNotes"],
+        action: { label: "Import notes", command: "tasks.importNotes" },
+      },
+      {
+        title: "Phased plans",
+        how: 'Planning several tasks together splits them into phases, marks tasks that change the same files with Conflicts-with: and writes an overview to .tcon/plans/. The queue runs phase 1 before phase 2, never runs conflicting tasks together, and shows a "Phase 2 · after T-9" badge. Reinstall the tcon-tasks skill to get the new instructions.',
+      },
+      {
+        title: "Worktree per task",
+        how: "Queue panel → isolation Worktree per task: each agent works on its own branch tcon/T-n in ~/.tcon/worktrees/. A task that depends on another starts from that task's branch. The drawer has Merge (refuses to land a task before its dependencies), Open PR and Remove worktree.",
+      },
+      {
+        title: "Review agent",
+        how: "Queue panel → Review agent: Manual or Auto. Select Review cards and choose Integrate with review agent: tCon merges their tcon/T-n branches, an agent reviews the diffs and runs the checks, creates fix tasks if needed, and tCon lands the result as a pull request or with Push to base (never forced).",
+      },
+      {
+        title: "Usage reserve",
+        how: 'Settings → Claude → Usage reserve (5-hour and weekly), or per project in the Run queue panel: once usage gets within the reserve, no new agents start and running ones finish. With Continue after the reset the queue restarts by itself; the panel shows "Paused for the usage reserve · resumes 15:00".',
+        action: { label: "Claude settings", settings: "claude" },
+      },
+      {
+        title: "Usage limits and interruptions",
+        how: 'An agent that hits a usage limit shows Usage limit and continues after the reset, or right away on another account. Quitting tCon marks working agents Interrupted and the next start resumes them. Without a connection agents wait and the status bar shows "offline, paused".',
+      },
+      {
+        title: "Agents tab and chat",
+        how: "Agent terminals open in the background under one Agents tab and close when their task is done (Close finished agent terminals in Settings → Claude). Open chat in the drawer, or Open Agent Chat on the card, reopens the conversation that worked on the task.",
+      },
+      {
+        title: "Live agent status",
+        how: "The status bar counts running, planning, waiting and queued agents across projects; click it for each agent's phase and Stop / Open terminal.",
+        commands: ["tasks.stopAllQueues", "tasks.resumeAllQueues"],
+      },
+      {
+        title: "Share the board",
+        how: "Tasks are Markdown files in .tcon/tasks/, kept out of git by default. Board menu → Share Board via Git to commit them.",
+      },
+      {
+        title: "Use tasks from any Claude session",
+        how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.",
+        commands: ["tcon.updateClaudeIntegration"],
+      },
     ],
   },
   {
     id: "browser",
     title: "Browser",
+    guide: "guide/browser.md",
     items: [
-      { title: "Open a URL", how: "Type a URL, localhost:3000 or just a port number.", commands: ["browser.openUrl"], action: { label: "Open URL", command: "browser.openUrl" } },
-      { title: "Open the dev server", how: "Opens the project's dev server URL, or the latest local URL a terminal printed.", commands: ["browser.openDevServer"], action: { label: "Open dev server", command: "browser.openDevServer" } },
-      { title: "Built-in pages", how: "Open as editor tabs with back, forward, address bar and Web Inspector. Cookies and logins persist." },
-      { title: "tCon Chrome", how: "Real Chrome on its own persistent profile, with DevTools and extensions. Choose the engine in Settings → Browser.", action: { label: "Browser settings", settings: "browser" } },
-      { title: "Pinned web apps", how: "Pin a page (a self-hosted MongoDB Compass web, Adminer, pgweb, Grafana…) to the activity bar with its own icon and color: More menu → Pin to Sidebar… in a browser tab. Click it to open or focus it; right-click to edit, reorder or unpin. Logins are kept by the built-in browser.", commands: ["browser.pinPage"], action: { label: "Pin a page", command: "browser.pinPage" } },
-      { title: "Import sessions", how: "Settings → Browser → Import sessions copies logins from Chrome, Brave, Edge or Chromium." },
-      { title: "Clear browsing data", how: "Settings → Browser → Clear browsing data deletes cookies, storage and cache of the built-in browser." },
-      { title: "Use with Claude", how: "The Browser view's Use with Claude helper gives the chrome-devtools-mcp setup for the tCon Chrome profile.", commands: ["browser.showView"] },
+      {
+        title: "Open a URL",
+        how: "Type a URL, localhost:3000 or just a port number.",
+        commands: ["browser.openUrl"],
+        action: { label: "Open URL", command: "browser.openUrl" },
+      },
+      {
+        title: "Open the dev server",
+        how: "Opens the project's dev server URL, or the latest local URL a terminal printed.",
+        commands: ["browser.openDevServer"],
+        action: { label: "Open dev server", command: "browser.openDevServer" },
+      },
+      {
+        title: "Built-in pages",
+        how: "Open as editor tabs with back, forward, address bar and Web Inspector. Cookies and logins persist.",
+      },
+      {
+        title: "tCon Chrome",
+        how: "Real Chrome on its own persistent profile, with DevTools and extensions. Choose the engine in Settings → Browser.",
+        action: { label: "Browser settings", settings: "browser" },
+      },
+      {
+        title: "Pinned web apps",
+        how: "Pin a page (a self-hosted MongoDB Compass web, Adminer, pgweb, Grafana…) to the activity bar with its own icon and color: More menu → Pin to Sidebar… in a browser tab. Click it to open or focus it; right-click to edit, reorder or unpin. Logins are kept by the built-in browser.",
+        commands: ["browser.pinPage"],
+        action: { label: "Pin a page", command: "browser.pinPage" },
+      },
+      {
+        title: "Import sessions",
+        how: "Settings → Browser → Import sessions copies logins from Chrome, Brave, Edge or Chromium.",
+      },
+      {
+        title: "Clear browsing data",
+        how: "Settings → Browser → Clear browsing data deletes cookies, storage and cache of the built-in browser.",
+      },
+      {
+        title: "Use with Claude",
+        how: "The Browser view's Use with Claude helper gives the chrome-devtools-mcp setup for the tCon Chrome profile.",
+        commands: ["browser.showView"],
+      },
     ],
   },
   {
     id: "customize",
     title: "Customization",
+    guide: "guide/settings-and-themes.md",
     intro: "Config lives in ~/.tcon/. Every file reloads live when you save it, in tCon or any other editor.",
     items: [
-      { title: "Color theme", how: "tCon finds themes installed in VS Code, Cursor, VSCodium and Windsurf, plus any in ~/.tcon/themes. Pick one in Settings → Appearance.", action: { label: "Appearance", settings: "appearance" } },
-      { title: "Light, dark or system", how: "Follow system appearance switches between your light and dark theme automatically." },
-      { title: "Rescan themes", how: "Run after installing a theme in VS Code.", commands: ["workbench.action.reloadThemes"], action: { label: "Rescan", command: "workbench.action.reloadThemes" } },
-      { title: "settings.json", how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, tcon.customCss, app.icon.", commands: ["tcon.openSettingsJson"], action: { label: "Open settings.json", command: "tcon.openSettingsJson" } },
-      { title: "keybindings.json", how: "VS Code syntax: [{ \"key\": \"cmd+e\", \"command\": \"terminal.new\" }]. Prefix a command with - to remove a default; when supports editorFocus, terminalFocus, !, && and ||.", commands: ["tcon.openKeybindingsJson"], action: { label: "Open keybindings.json", command: "tcon.openKeybindingsJson" } },
-      { title: "custom.css", how: "Set \"tcon.customCss\": true and put CSS in ~/.tcon/custom.css. Theme tokens like --accent and --sidebar-bg can be overridden there." },
-      { title: "Color overrides", how: "workbench.colorCustomizations accepts VS Code color ids, globally or per theme in a \"[Theme Name]\" block. tcon.<token> keys set tCon-only tokens." },
-      { title: "App icon", how: "Settings → Appearance → App icon: Default, Classic, Light, Graphite, or your own image.", action: { label: "Appearance", settings: "appearance" } },
+      {
+        title: "Color theme",
+        how: "Pick one in Settings → Appearance: the built-in themes, including tCon Brand (navy, orange, crimson and sky blue from the logo), plus themes installed in VS Code, Cursor, VSCodium and Windsurf, and any in ~/.tcon/themes.",
+        action: { label: "Appearance", settings: "appearance" },
+      },
+      {
+        title: "Light, dark or system",
+        how: "Follow system appearance switches between your light and dark theme automatically.",
+      },
+      {
+        title: "Rescan themes",
+        how: "Run after installing a theme in VS Code.",
+        commands: ["workbench.action.reloadThemes"],
+        action: { label: "Rescan", command: "workbench.action.reloadThemes" },
+      },
+      {
+        title: "settings.json",
+        how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, projects.folders, claude.accountAutoSwitch, tasks.closeAgentTerminals, agents.usageReserve5h, agents.usageReserveWeekly, agents.usageResumeAfterReset, usage.showWeekly, notifications.claude, notifications.tasks, notifications.whenFocused, notifications.inApp, update.autoCheck, app.launchAtLogin, app.keepRunningInBackground, app.showTrayIcon, tcon.customCss, app.icon.",
+        commands: ["tcon.openSettingsJson"],
+        action: { label: "Open settings.json", command: "tcon.openSettingsJson" },
+      },
+      {
+        title: "keybindings.json",
+        how: 'VS Code syntax: [{ "key": "cmd+e", "command": "terminal.new" }]. Prefix a command with - to remove a default; when supports editorFocus, terminalFocus, !, && and ||.',
+        commands: ["tcon.openKeybindingsJson"],
+        action: { label: "Open keybindings.json", command: "tcon.openKeybindingsJson" },
+      },
+      {
+        title: "custom.css",
+        how: 'Set "tcon.customCss": true and put CSS in ~/.tcon/custom.css. Theme tokens like --accent and --sidebar-bg can be overridden there.',
+      },
+      {
+        title: "Color overrides",
+        how: 'workbench.colorCustomizations accepts VS Code color ids, globally or per theme in a "[Theme Name]" block. tcon.<token> keys set tCon-only tokens.',
+      },
+      {
+        title: "App icon",
+        how: "Settings → Appearance → App icon: Default (the navy folder), Previous (the old icon), Classic, Light, Graphite, or your own image.",
+        action: { label: "Appearance", settings: "appearance" },
+      },
     ],
   },
   {
     id: "security",
     title: "Security",
+    guide: "architecture/security.md",
     items: [
-      { title: "Credential check", how: "Settings → Security audits each account: Keychain or plaintext login, file permissions and shared credential files. Fix permissions in one click.", action: { label: "Security", settings: "security" } },
-      { title: "Keychain access", how: "Shows which programs can read each Claude login from the Keychain without asking. No secret is decrypted." },
-      { title: "What can call tCon", how: "Only tCon's own UI can call its internal commands. Browser pages can't, and file commands refuse credential and ~/.ssh paths." },
-      { title: "Threat model", how: "SECURITY.md in the repository describes what tCon protects against and what it doesn't.", action: { label: "Open SECURITY.md", url: "https://github.com/Tomkoooo/tCon/blob/main/SECURITY.md" } },
+      {
+        title: "Credential check",
+        how: "Settings → Security audits each account: Keychain or plaintext login, file permissions and shared credential files. Fix permissions in one click.",
+        action: { label: "Security", settings: "security" },
+      },
+      {
+        title: "Keychain access",
+        how: "Shows which programs can read each Claude login from the Keychain without asking. No secret is decrypted.",
+      },
+      {
+        title: "What can call tCon",
+        how: "Only tCon's own UI can call its internal commands. Browser pages can't, and file commands refuse credential and ~/.ssh paths.",
+      },
+      {
+        title: "Threat model",
+        how: "SECURITY.md in the repository describes what tCon protects against and what it doesn't.",
+        action: { label: "Open SECURITY.md", url: "https://github.com/Tomkoooo/tCon/blob/main/SECURITY.md" },
+      },
     ],
   },
   {
     id: "updates",
     title: "Updates & versions",
+    guide: "guide/settings-and-themes.md",
     items: [
-      { title: "Auto-updates", how: "tCon checks GitHub releases shortly after launch and every 6 hours, and shows a notice when a new version is out. Downloads are signature-checked before they install.", action: { label: "Update settings", settings: "updates" } },
-      { title: "Check for updates", how: "Look for a new version now. Also in the tCon menu and Settings → Updates.", commands: ["tcon.checkForUpdates"], action: { label: "Check for updates", command: "tcon.checkForUpdates" } },
-      { title: "Versions", how: "Before 1.0 every release is an alpha (0.1.0-alpha.1, …) and is delivered as a normal update." },
-      { title: "Release notes", how: "Each version is a GitHub release with its changes.", action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" } },
+      {
+        title: "Auto-updates",
+        how: "tCon checks GitHub releases shortly after launch and every 6 hours, and shows a notice when a new version is out. Downloads are signature-checked before they install.",
+        action: { label: "Update settings", settings: "updates" },
+      },
+      {
+        title: "Check for updates",
+        how: "Look for a new version now. Also in the tCon menu and Settings → Updates.",
+        commands: ["tcon.checkForUpdates"],
+        action: { label: "Check for updates", command: "tcon.checkForUpdates" },
+      },
+      {
+        title: "Versions",
+        how: "Before 1.0 every release is an alpha (0.1.0-alpha.1, …) and is delivered as a normal update.",
+      },
+      {
+        title: "Release notes",
+        how: "Each version is a GitHub release with its changes.",
+        action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" },
+      },
     ],
   },
-  { id: SHORTCUTS_SECTION_ID, title: "Keyboard shortcuts", items: [] },
+  { id: SHORTCUTS_SECTION_ID, title: "Keyboard shortcuts", guide: "guide/shortcuts.md", items: [] },
   {
     id: "troubleshooting",
     title: "Troubleshooting",
     items: [
-      { title: "claude: command not found", how: "Terminals start a login shell. Make sure the shell profile (~/.zprofile or ~/.zshrc) adds Claude Code's install folder to PATH, then open a new terminal." },
-      { title: "Login doesn't stick", how: "Each account has its own login. Check Settings → Accounts; press Log in on any account that shows signed out.", action: { label: "Accounts", settings: "accounts" } },
-      { title: "Keychain prompts", how: "macOS asks when a new program reads a Claude login. Choose Always Allow for claude; Settings → Security → Keychain access shows who has access.", action: { label: "Security", settings: "security" } },
-      { title: "Permission errors", how: "Settings → Security → Credential check fixes loose permissions on account folders." },
-      { title: "Notifications don't show", how: "Allow tCon in System Settings → Notifications. In macOS Focus mode, also add tCon under Focus → Allowed Apps. A task agent that needs you also shows a banner inside tCon, which Focus mode can't hide." },
-      { title: "tCon Chrome won't start", how: "Set the Chrome path in Settings → Browser, or pick another debugging port if it's in use. Quit other Chrome windows using the tCon profile.", action: { label: "Browser settings", settings: "browser" } },
-      { title: "Git view is empty", how: "The project folder must be inside a git repository. Refresh files and git status after changing it outside tCon.", commands: ["tcon.refresh"], action: { label: "Refresh", command: "tcon.refresh" } },
-      { title: "A config file has an error", how: "Settings shows the parse error for settings.json or keybindings.json; tCon keeps the last good version until you fix it." },
+      {
+        title: "claude: command not found",
+        how: "Terminals start a login shell. Make sure the shell profile (~/.zprofile or ~/.zshrc) adds Claude Code's install folder to PATH, then open a new terminal.",
+      },
+      {
+        title: "Login doesn't stick",
+        how: "Each account has its own login. Check Settings → Accounts; press Log in on any account that shows signed out.",
+        action: { label: "Accounts", settings: "accounts" },
+      },
+      {
+        title: "Keychain prompts",
+        how: "macOS asks when a new program reads a Claude login. Choose Always Allow for claude; Settings → Security → Keychain access shows who has access.",
+        action: { label: "Security", settings: "security" },
+      },
+      {
+        title: "Permission errors",
+        how: "Settings → Security → Credential check fixes loose permissions on account folders.",
+      },
+      {
+        title: "Notifications don't show",
+        how: "Allow tCon in System Settings → Notifications. In macOS Focus mode, also add tCon under Focus → Allowed Apps. A task agent that needs you also shows a banner inside tCon, which Focus mode can't hide.",
+      },
+      {
+        title: "Agents don't start",
+        how: 'Check the Run queue panel: it says why the queue waits, e.g. "Paused for the usage reserve", a usage limit, Stop after current, or tasks waiting for their dependencies. The status bar shows "offline, paused" while there is no connection.',
+      },
+      {
+        title: "Shift+Enter sends the prompt",
+        how: "Fixed in the current version: Shift+Enter in a terminal inserts a new line in Claude Code. Check for updates if it still sends.",
+      },
+      {
+        title: "tCon Chrome won't start",
+        how: "Set the Chrome path in Settings → Browser, or pick another debugging port if it's in use. Quit other Chrome windows using the tCon profile.",
+        action: { label: "Browser settings", settings: "browser" },
+      },
+      {
+        title: "Git view is empty",
+        how: "The project folder must be inside a git repository. Refresh files and git status after changing it outside tCon.",
+        commands: ["tcon.refresh"],
+        action: { label: "Refresh", command: "tcon.refresh" },
+      },
+      {
+        title: "A config file has an error",
+        how: "Settings shows the parse error for settings.json or keybindings.json; tCon keeps the last good version until you fix it.",
+      },
     ],
   },
 ];

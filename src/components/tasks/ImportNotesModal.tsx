@@ -13,13 +13,17 @@ const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
-export function buildImportPrompt(opts: { notesFile: string; targets: { name: string; root: string }[]; plan: boolean }): string {
+export function buildImportPrompt(opts: {
+  notesFile: string;
+  targets: { name: string; root: string }[];
+  plan: boolean;
+}): string {
   const list = opts.targets.map((t) => `"${t.name}" at ${t.root}`).join("; ");
   const single = opts.targets.length === 1;
   return oneLine(`
     Read the notes in ${opts.notesFile} and turn them into tCon tasks.
     ${single ? `All tasks go to the project ${list}.` : `Distribute the tasks over these projects by topic: ${list}. If you can't tell which project an item belongs to, ask me before creating it.`}
-    Follow "Creating tasks" in the tCon task protocol (<project>/.tcon/PROTOCOL.md): one task file per actionable item
+    Follow the tCon task protocol for creating tasks (<project>/.tcon/protocol/create-tasks.md): one task file per actionable item
     in <project>/.tcon/tasks/, with the next free id of that project, status: inbox, agent: idle, a short title, and the
     item's original text copied word for word into the description (keep the notes' language).
     Skip items that are not actionable. Don't change any code.
@@ -50,19 +54,31 @@ export function ImportNotesModal({ onClose }: { onClose(): void }) {
     setError(null);
     try {
       for (const t of targets) await tasksApi.init(t.rootPath);
-      const host = target === "active" ? active : targets.find((t) => t.id === active.id) ?? targets[0];
+      const host = target === "active" ? active : (targets.find((t) => t.id === active.id) ?? targets[0]);
       const notesFile = `${trim(host.rootPath)}/.tcon/import-${Date.now()}.md`;
       await api.fsWriteText(notesFile, text);
-      const prompt = buildImportPrompt({ notesFile, targets: targets.map((t) => ({ name: t.name, root: trim(t.rootPath) })), plan });
+      const prompt = buildImportPrompt({
+        notesFile,
+        targets: targets.map((t) => ({ name: t.name, root: trim(t.rootPath) })),
+        plan,
+      });
       const model = projectModel(host);
       const flags = [
         model === "default" ? "" : `--model ${shq(model)}`,
         ...targets.filter((t) => t.id !== host.id).map((t) => `--add-dir ${shq(t.rootPath)}`),
-      ].filter(Boolean).join(" ");
+      ]
+        .filter(Boolean)
+        .join(" ");
       const cmd = `cd ${shq(host.rootPath)} && claude ${flags} ${shq(prompt)}`.replace(/\s+/g, " ");
-      const paneId = useWorkspace.getState().addTerminal(host.id, { claude: true, command: cmd, title: "Import notes → tasks", ephemeral: true });
+      const paneId = useWorkspace
+        .getState()
+        .addTerminal(host.id, { claude: true, command: cmd, title: "Import notes → tasks", ephemeral: true });
       if (!paneId) throw new Error("Couldn't open a terminal.");
-      useTasks.getState().setNotice(`Claude is turning your notes into tasks in ${targets.length === 1 ? targets[0].name : `${targets.length} projects`}.`);
+      useTasks
+        .getState()
+        .setNotice(
+          `Claude is turning your notes into tasks in ${targets.length === 1 ? targets[0].name : `${targets.length} projects`}.`,
+        );
       onClose();
     } catch (e) {
       setError(String(e));
@@ -71,13 +87,20 @@ export function ImportNotesModal({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <Modal title="Import notes as tasks" subtitle="Claude splits them into Inbox cards" onClose={onClose} className="wide">
+    <Modal
+      title="Import notes as tasks"
+      subtitle="Claude splits them into Inbox cards"
+      onClose={onClose}
+      className="wide"
+    >
       <div className="modal-body">
         <textarea
           className="tk-import-text"
           autoFocus
           rows={14}
-          placeholder={"Paste meeting notes, a memo or a to-do list.\nEach actionable item becomes a task; the original text is kept in its description."}
+          placeholder={
+            "Paste meeting notes, a memo or a to-do list.\nEach actionable item becomes a task; the original text is kept in its description."
+          }
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && void start()}
@@ -89,7 +112,11 @@ export function ImportNotesModal({ onClose }: { onClose(): void }) {
             onChange={setTarget}
             options={[
               { value: "active", label: active ? `Only ${active.name}` : "Active project" },
-              { value: "spread", label: "Distribute over projects", title: "Claude picks the project for each item and asks when unsure" },
+              {
+                value: "spread",
+                label: "Distribute over projects",
+                title: "Claude picks the project for each item and asks when unsure",
+              },
             ]}
           />
           <Toggle checked={plan} onChange={setPlan} label="Plan them afterwards" />
@@ -121,7 +148,9 @@ export function ImportNotesModal({ onClose }: { onClose(): void }) {
       <div className="modal-foot">
         <span className="tk-import-hint">The notes are saved in .tcon/ for Claude to read, then deleted.</span>
         <span className="spacer" />
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
         <button className="btn primary" disabled={busy || !text.trim() || !targets.length} onClick={() => void start()}>
           Create tasks with Claude <span className="tk-kbd">⌘↵</span>
         </button>

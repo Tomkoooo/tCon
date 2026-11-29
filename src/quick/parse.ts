@@ -11,10 +11,19 @@ export interface ParsedTask {
 }
 
 const PRIORITY: Record<string, string> = {
-  urgent: "urgent", u: "urgent", "1": "urgent",
-  high: "high", h: "high", "2": "high",
-  medium: "medium", med: "medium", m: "medium", "3": "medium",
-  low: "low", l: "low", "4": "low",
+  urgent: "urgent",
+  u: "urgent",
+  "1": "urgent",
+  high: "high",
+  h: "high",
+  "2": "high",
+  medium: "medium",
+  med: "medium",
+  m: "medium",
+  "3": "medium",
+  low: "low",
+  l: "low",
+  "4": "low",
 };
 
 export function parseQuickInput(text: string): ParsedTask {

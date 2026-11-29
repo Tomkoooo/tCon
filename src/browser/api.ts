@@ -1,10 +1,14 @@
 // Typed wrappers around the browser commands (src-tauri/src/browser).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 
 export type BrowserEngine = "builtin" | "chrome";
 export type ChromeFamily = "chrome" | "canary" | "chromium" | "brave" | "edge" | "arc" | "other";
 
-export interface ChromeBinary { family: ChromeFamily; name: string; path: string }
+export interface ChromeBinary {
+  family: ChromeFamily;
+  name: string;
+  path: string;
+}
 export interface ChromeStatus {
   running: boolean;
   port: number | null;
@@ -19,9 +23,21 @@ export interface ChromeStatus {
   /** …and those already copied into the tCon profile */
   nativeHostsLinked: string[];
 }
-export interface ChromeTab { id: string; title: string; url: string; faviconUrl?: string | null }
-export interface BrowserInfo { isolatedStore: boolean; storeLocation: string }
-export interface ImportProfile { dir: string; name: string; user?: string | null }
+export interface ChromeTab {
+  id: string;
+  title: string;
+  url: string;
+  faviconUrl?: string | null;
+}
+export interface BrowserInfo {
+  isolatedStore: boolean;
+  storeLocation: string;
+}
+export interface ImportProfile {
+  dir: string;
+  name: string;
+  user?: string | null;
+}
 export interface ImportSource {
   browser: string;
   family: ChromeFamily | null;
@@ -31,21 +47,34 @@ export interface ImportSource {
   supported: boolean;
   reason?: string | null;
 }
-export interface ImportResult { backup: string | null; bytes: number; files: number }
-export interface Bounds { x: number; y: number; width: number; height: number }
+export interface ImportResult {
+  backup: string | null;
+  bytes: number;
+  files: number;
+}
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export const browserApi = {
   info: () => invoke<BrowserInfo>("browser_info"),
-  create: (tabId: string, url: string, b: Bounds, visible: boolean) => invoke<void>("browser_create", { tabId, url, ...b, visible }),
-  setBounds: (tabId: string, b: Bounds, visible: boolean) => invoke<void>("browser_set_bounds", { tabId, ...b, visible }),
+  create: (tabId: string, url: string, b: Bounds, visible: boolean) =>
+    invoke<void>("browser_create", { tabId, url, ...b, visible }),
+  setBounds: (tabId: string, b: Bounds, visible: boolean) =>
+    invoke<void>("browser_set_bounds", { tabId, ...b, visible }),
   navigate: (tabId: string, url: string) => invoke<void>("browser_navigate", { tabId, url }),
-  action: (tabId: string, action: "back" | "forward" | "reload" | "stop" | "devtools" | "focus") => invoke<void>("browser_action", { tabId, action }),
+  action: (tabId: string, action: "back" | "forward" | "reload" | "stop" | "devtools" | "focus") =>
+    invoke<void>("browser_action", { tabId, action }),
   url: (tabId: string) => invoke<string>("browser_url", { tabId }),
   close: (tabId: string) => invoke<void>("browser_close", { tabId }),
   clearData: () => invoke<void>("browser_clear_data"),
 
   chromeStatus: (binary: string | null) => invoke<ChromeStatus>("chrome_status", { binary }),
-  chromeLaunch: (binary: string | null, port: number, url: string | null) => invoke<ChromeStatus>("chrome_launch", { binary, port, url }),
+  chromeLaunch: (binary: string | null, port: number, url: string | null) =>
+    invoke<ChromeStatus>("chrome_launch", { binary, port, url }),
   chromeTabs: () => invoke<ChromeTab[]>("chrome_tabs"),
   chromeOpen: (url: string) => invoke<ChromeTab>("chrome_open", { url }),
   chromeActivate: (id: string) => invoke<void>("chrome_activate", { id }),
@@ -63,7 +92,8 @@ export function normalizeUrl(input: string): string | null {
   if (/^https?:\/\/\S+$/i.test(s) || s === "about:blank") return s;
   if (/^\d{2,5}$/.test(s)) return `http://localhost:${s}`;
   if (/^:\d{2,5}(\/\S*)?$/.test(s)) return `http://localhost${s}`;
-  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w-]+\.localhost)(:\d{1,5})?([/?#]\S*)?$/i.test(s)) return `http://${s.replace(/^0\.0\.0\.0/, "localhost")}`;
+  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w-]+\.localhost)(:\d{1,5})?([/?#]\S*)?$/i.test(s))
+    return `http://${s.replace(/^0\.0\.0\.0/, "localhost")}`;
   if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[\w.-]+:\d/.test(s)) return null; // another scheme (file:, javascript:, …)
   if (/^[\w-]+(\.[\w-]+)+(:\d{1,5})?([/?#]\S*)?$/.test(s)) return `https://${s}`;
   return null;
@@ -78,4 +108,5 @@ export function hostOf(url: string): string {
   }
 }
 
-export const isLoopback = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)(:|\/|$)/i.test(url);
+export const isLoopback = (url: string) =>
+  /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|[\w-]+\.localhost)(:|\/|$)/i.test(url);

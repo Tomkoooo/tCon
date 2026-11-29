@@ -1,7 +1,25 @@
 // Typed wrappers around Tauri commands. All backend access goes through here.
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel } from "@tauri-apps/api/core";
+import { invoke } from "./transport";
 import type {
-  AuthStatus, FileContent, FsEntry, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, Profile, RecentPath,
+  AccountAudit,
+  AccountLinks,
+  AuthStatus,
+  FileContent,
+  FsEntry,
+  FsOpItem,
+  FsOpResult,
+  GitBranch,
+  GitCommit,
+  GitCommitDetails,
+  GitOp,
+  GitStatus,
+  GitWorktree,
+  KeychainAcl,
+  OrphanDir,
+  Profile,
+  RecentPath,
+  SkillReport,
 } from "./types";
 
 export interface SpawnOptions {
@@ -14,6 +32,10 @@ export interface SpawnOptions {
 }
 
 export const api = {
+  // Security
+  securityAudit: (configDirs: (string | null)[]) => invoke<AccountAudit[]>("security_audit", { configDirs }),
+  securityFixPermissions: (configDirs: (string | null)[]) => invoke<number>("security_fix_permissions", { configDirs }),
+  securityKeychainAcl: () => invoke<KeychainAcl[]>("security_keychain_acl"),
   // PTY
   ptySpawn: (opts: SpawnOptions, onData: (data: Uint8Array) => void) => {
     const ch = new Channel<ArrayBuffer>();
@@ -36,12 +58,19 @@ export const api = {
   settingGet: (key: string) => invoke<string | null>("setting_get", { key }),
   settingSet: (key: string, value: string) => invoke<void>("setting_set", { key, value }),
   homeDir: () => invoke<string>("home_dir"),
+  syncExport: (passphrase: string) => invoke<string>("sync_export", { passphrase }),
+  syncImport: (text: string, passphrase: string) =>
+    invoke<{ settings: boolean; keybindings: boolean; projectsAdded: number; profilesAdded: number }>("sync_import", {
+      text,
+      passphrase,
+    }),
   /** Full paths of files copied in Finder (macOS; empty otherwise). */
   clipboardFilePaths: () => invoke<string[]>("clipboard_file_paths"),
 
   // Git
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
-  gitLog: (path: string, limit = 200, currentOnly = false) => invoke<GitCommit[]>("git_log", { path, limit, currentOnly }),
+  gitLog: (path: string, limit = 200, currentOnly = false) =>
+    invoke<GitCommit[]>("git_log", { path, limit, currentOnly }),
   gitCommitDetails: (root: string, id: string) => invoke<GitCommitDetails>("git_commit_details", { root, id }),
   gitCommitDiff: (root: string, id: string) => invoke<string>("git_commit_diff", { root, id }),
   gitBranches: (path: string) => invoke<GitBranch[]>("git_branches", { path }),
@@ -53,6 +82,18 @@ export const api = {
   claudeAuthStatus: (configDir: string | null) => invoke<AuthStatus>("claude_auth_status", { configDir }),
   claudeAuthLogout: (configDir: string | null) => invoke<void>("claude_auth_logout", { configDir }),
   accountPrepareDir: (dir: string) => invoke<void>("account_prepare_dir", { dir }),
+  accountCheckLinks: (dirs: string[]) => invoke<AccountLinks[]>("account_check_links", { dirs }),
+  /** Returns the backup paths of real files/folders that were moved aside. */
+  accountRepairLinks: (dir: string) => invoke<string[]>("account_repair_links", { dir }),
+  accountOrphans: (known: string[]) => invoke<OrphanDir[]>("account_orphans", { known }),
+  accountRemoveOrphan: (dir: string, known: string[]) => invoke<void>("account_remove_orphan", { dir, known }),
+
+  // tcon-tasks skill (src-tauri/src/skill.rs)
+  skillStatus: (configDirs: string[]) => invoke<SkillReport>("skill_status", { configDirs }),
+  skillSync: (configDirs: string[], installMissing: boolean) =>
+    invoke<SkillReport>("skill_sync", { configDirs, installMissing }),
+  /** Copy the skill into <root>/.claude/skills (for cloud sessions on that repo); returns the path. */
+  skillInstallRepo: (root: string) => invoke<string>("skill_install_repo", { root }),
 
   // Theming / config (~/.tcon)
   themesScan: () => invoke<import("./theming/types").ThemeCatalog>("themes_scan"),
@@ -70,4 +111,11 @@ export const api = {
   fsCreateProjectDir: (path: string, gitInit: boolean) => invoke<void>("fs_create_project_dir", { path, gitInit }),
   fsWatch: (root: string) => invoke<void>("fs_watch", { root }),
   fsUnwatch: (root: string) => invoke<void>("fs_unwatch", { root }),
+  fsMove: (sources: string[], destDir: string) => invoke<FsOpResult>("fs_move", { sources, destDir }),
+  fsCopy: (sources: string[], destDir: string) => invoke<FsOpResult>("fs_copy", { sources, destDir }),
+  /** Files from outside the app: always copied. */
+  fsImport: (paths: string[], destDir: string) => invoke<FsOpResult>("fs_import", { paths, destDir }),
+  fsUndoMove: (items: FsOpItem[]) => invoke<FsOpResult>("fs_undo_move", { items }),
+  /** Start a native OS drag so the files can be dropped into Finder or other apps. */
+  fsDragOut: (paths: string[]) => invoke<void>("fs_drag_out", { paths }),
 };

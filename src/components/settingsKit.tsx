@@ -9,10 +9,24 @@ export const SettingsSearch = createContext("");
 export function matches(query: string, ...texts: (string | undefined)[]) {
   if (!query) return true;
   const hay = texts.filter(Boolean).join(" ").toLowerCase();
-  return query.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+  return query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => hay.includes(w));
 }
 
-export function SettingsSection({ id, title, description, children }: { id: string; title: string; description?: React.ReactNode; children: React.ReactNode }) {
+export function SettingsSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const q = useContext(SettingsSearch);
   return (
     <section className="settings-section" data-section={id}>
@@ -34,7 +48,14 @@ export function SettingsGroup({ title }: { title: string }) {
  * (or below, with `stacked`). `settingKey` is shown as a hint and is searchable.
  */
 export function SettingRow({
-  label, description, settingKey, keywords, children, stacked, modified, hideLabel,
+  label,
+  description,
+  settingKey,
+  keywords,
+  children,
+  stacked,
+  modified,
+  hideLabel,
 }: {
   label: string;
   /** label is only used for search (the section title already says it) */
