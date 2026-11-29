@@ -1,13 +1,13 @@
 // Settings → Claude integration: the tcon-tasks skill in every Claude account (version, update,
 // install), the shared links of extra accounts, leftover account folders, and copying the skill
-// into a repo for cloud sessions. MCP / `tcon` CLI status joins here later (T-71).
+// into a repo for cloud sessions, and the `tcon` command and MCP server for Claude sessions.
 import { useEffect, useState } from "react";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { accountLabel, useAccounts } from "../store/accounts";
 import { useWorkspace } from "../store/workspace";
 import { KEEP_SKILL_SETTING, integrationNeedsAttention, useIntegration } from "../integration/store";
-import type { LinkIssue, SkillStatus } from "../types";
+import type { CliStatus, LinkIssue, McpResult, SkillStatus } from "../types";
 import { SettingRow, SettingsGroup, SettingsSection, useSetting } from "./settingsKit";
 import { Badge, Toggle } from "./ui";
 
@@ -55,7 +55,10 @@ export function IntegrationSection() {
   const projectMap = useWorkspace((s) => s.projects);
   const projects = order.map((id) => projectMap[id]).filter(Boolean);
   const [note, setNote] = useState<{ text: string; error?: boolean } | null>(null);
+  const [cli, setCli] = useState<CliStatus | null>(null);
+  const [mcp, setMcp] = useState<McpResult[]>([]);
   useEffect(() => void useIntegration.getState().check(), []);
+  useEffect(() => void api.integrationCliStatus().then(setCli, () => {}), []);
 
   const labelFor = (dir: string) => {
     const a =
@@ -71,6 +74,21 @@ export function IntegrationSection() {
       setNote({ text: String(e), error: true });
     }
   };
+  const installCli = () =>
+    run(async () => {
+      setCli(await api.integrationInstallCli());
+      return "The tcon command is installed.";
+    });
+  const installMcp = () =>
+    run(async () => {
+      const dirs = ["", ...accounts.map((a) => a.configDir).filter((d): d is string => !!d)];
+      const results = await api.integrationInstallMcp(dirs);
+      setMcp(results);
+      setCli(await api.integrationCliStatus());
+      return results.every((r) => r.ok)
+        ? "Added the tcon MCP server to every account."
+        : "Couldn't add the MCP server to every account.";
+    });
   const brokenLinks = Object.values(st.links).some((l) => l.length > 0);
   const attention = integrationNeedsAttention(st);
 
@@ -189,6 +207,57 @@ export function IntegrationSection() {
         description="Install the skill into accounts that don't have it when tCon starts. Off: only copies that already exist are updated."
       >
         <Toggle checked={keep} onChange={setKeep} />
+      </SettingRow>
+
+      <SettingsGroup title="tcon command and MCP server" />
+      <SettingRow
+        label="tcon command"
+        stacked
+        modified={false}
+        keywords="cli command terminal tcon queue agents"
+        description="Lets any Claude session or terminal manage tasks, the run queue, plans and agents (tcon tasks list, tcon queue add T-12, tcon agent status). Task commands work without tCon open; queue, plan and agent commands need it running."
+      >
+        <div className="account-cards">
+          {cli && !cli.supported && <div className="hint">Not available on this system yet.</div>}
+          {cli?.supported && (
+            <div className="account-card-sub">
+              <code title={cli.target ?? cli.link}>{tilde(cli.link)}</code>{" "}
+              {cli.current ? (
+                <Badge tone="ok">✓ installed</Badge>
+              ) : cli.blocked ? (
+                <Badge tone="warn" title="A file that isn't a link to tCon is in the way">
+                  ⚠ in the way
+                </Badge>
+              ) : cli.target ? (
+                <Badge tone="warn" title={`Points at ${cli.target}`}>
+                  ⚠ points elsewhere
+                </Badge>
+              ) : (
+                <Badge tone="warn">✗ not installed</Badge>
+              )}
+            </div>
+          )}
+          {cli?.supported && !cli.onPath && (
+            <div className="hint">~/.local/bin isn't on your PATH yet; add it to use `tcon` in a terminal.</div>
+          )}
+          <div className="row wrap account-actions">
+            <button className="btn small" disabled={!cli?.supported || cli.blocked} onClick={() => void installCli()}>
+              {cli?.current ? "Reinstall" : "Install"}
+            </button>
+            <button className="btn small" disabled={!cli?.supported || cli.blocked} onClick={() => void installMcp()}>
+              Add MCP server to Claude
+            </button>
+          </div>
+          {mcp.map((r) => (
+            <div key={r.configDir} className={r.ok ? "hint" : "settings-error"}>
+              {r.configDir ? labelFor(r.configDir) : "Default account"}: {r.message}
+            </div>
+          ))}
+          <p className="hint">
+            The MCP server runs `tcon mcp` and is added with `claude mcp add --scope user` for the default account and
+            every account listed above.
+          </p>
+        </div>
       </SettingRow>
 
       {st.orphans.length > 0 && (

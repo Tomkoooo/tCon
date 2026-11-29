@@ -47,13 +47,46 @@ The `status` field (inbox, todo, in-progress, review, done) is the board column.
 | Usage-limit and status parsing | `crates/tcon-core/src/limits.rs`, `osc.rs` |
 | Session ids, transcript copy between accounts | `crates/tcon-core/src/sessions.rs` |
 | Host runner (tmux, reaper, resume) | `crates/tcon-host/src/runner.rs` |
-| Desktop run queue, scheduler, usage reserve | `src/tasks/`, `src/usageBudget.ts`, `src/autoSwitch.ts` |
+| Run-queue scheduler (modes, dependencies, file conflicts, streams) | `crates/tcon-core/src/agent/schedule.rs` |
+| Desktop run queue, usage reserve | `src/tasks/`, `src/usageBudget.ts`, `src/autoSwitch.ts` |
 
 ## Host runner
 
 Each host agent runs in a tmux session named `tcon-<project>-<task id>`. The task's `pane` field is `tmux:<session>`, so the host reaps only agents it started.
 Every 30 seconds the host marks agents whose tmux session is gone as `interrupted` (planners: `idle`). On start it adopts sessions that still run.
 
-The desktop run queue (scheduler, limits, reserve, account switching) is still in the frontend. The host starts, stops and resumes agents on request but does not pump a queue yet.
+The scheduling rules live in `tcon-core` (`agent::schedule`, same behavior as the TypeScript `scheduler.ts`, which the desktop still uses until the queue pump moves). The host pumps the run queue itself (`queue_pump`, plus after every queue change). Limits, reserve and account switching are still in the frontend.
 
 Endpoints: [Host HTTP API](../host-api.md#agents).
+
+## Moving the engine into the core (T-64)
+
+Target: one engine in `tcon-core` that the desktop, `tcon-host` and the phone all drive. The window only renders and sends commands.
+
+Engine-owned state per project: the run queue (ordered task ids), the settings (max agents, run mode, batch size, paused), and for each live agent its session id, terminal handle and worktree.
+
+### Events
+
+The engine emits these on the event stream (desktop: Tauri events, host: SSE):
+
+| Event | When |
+| --- | --- |
+| `queue.changed` | Queue order, pause state or settings changed |
+| `agent.state` | A task's `agent` value changed (carries task id, old and new state, reason) |
+| `agent.started` / `agent.exited` | A terminal for an agent opened or closed |
+| `agent.limited` / `agent.resumed` | A usage limit was hit, or the reset time passed and the session resumed |
+| `agent.output` | Terminal output (ring buffer replay on subscribe) |
+| `waiting.changed` | The "why isn't it starting" texts of queued tasks changed |
+
+### Port order and status
+
+| Step | Status |
+| --- | --- |
+| Prompts | Done in Rust (`agent/prompt.rs`) |
+| Scheduler (`scheduler.ts`) | Ported (`agent/schedule.rs`, parity tests). The TS copy stays until the pump moves, because `agent.ts` still calls it |
+| Queue pump, reaper, resume | Done for the host: `agent/pump.rs` (launcher and event-sink traits, tested with a fake) drives `schedule.rs`; `tcon-host` pumps after queue changes and every 30 s, emits `queue.changed`, `waiting.changed`, `agent.state`, `agent.started`, `agent.exited`, reaps and adopts on start. Open: plan streams, desktop still uses `agent.ts`/`scheduler.ts` |
+| Usage limits, reserve, account switch | Done for the host: `agent/limit_machine.rs` (hit, pause, resume), `tcon-host/src/limits.rs` (terminal scan, resume). `agent/budget.rs` is the pure port of `usageBudget.ts` and the rotation in `accountRotation.ts`, with tests, but nothing calls it yet: the host has no accounts. `autoSwitch.ts` (switching the active account) is open |
+| Session tracking | `sessions.rs` is in Rust. Host agents get their session id from `--session-id`, so they need no tracker. `claudeSessionTracker.ts` (panes in the desktop) is open |
+| Restore after restart | Done for the host: `agent/restore.rs` and `AppState::restore` (adopt, reap, resume with `resumeInterrupted: auto`). Desktop `store/workspace.ts` is open |
+| Review agent (`review.ts`) | Open |
+| PTY session manager with `EventSink` and ring buffers | Open |

@@ -3,9 +3,11 @@
 //!
 //! - [`tasks`]: the per-project task board in `.tcon/`.
 //! - [`agent`]: the prompts task agents start with.
+//! - [`tools`]: the tool registry behind the `tcon` CLI, the MCP server and the app socket.
 //! - [`sessions`]: Claude Code session ids per pane, and copying transcripts between accounts.
 //! - [`agent_worktree`]: git worktrees for task agents.
 //! - [`osc`], [`limits`]: parsing terminal output (program status, usage-limit messages).
+//! - [`platform`]: the Unix/Windows differences (shell, startup scripts, links, the session hook).
 //! - [`process`], [`env`], [`fsutil`], [`ansi`]: helpers the above share with the app.
 pub mod agent;
 pub mod agent_worktree;
@@ -14,6 +16,8 @@ pub mod env;
 pub mod fsutil;
 pub mod limits;
 pub mod osc;
+pub mod platform;
 pub mod process;
 pub mod sessions;
 pub mod tasks;
+pub mod tools;

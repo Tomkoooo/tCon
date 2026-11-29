@@ -1,0 +1,386 @@
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
+
+use super::*;
+
+fn temp_project() -> PathBuf {
+    let d = std::env::temp_dir().join(format!("tcon-tools-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn call(root: &Path, tool: &str, mut args: Value) -> Result<Value, ToolError> {
+    args["root"] = json!(root.to_string_lossy());
+    execute_file(tool, &args, "test")
+}
+
+#[test]
+fn registry_is_consistent() {
+    let tools = registry();
+    let mut names: Vec<&str> = tools.iter().map(|t| t.name).collect();
+    let n = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), n, "duplicate tool names");
+    for t in &tools {
+        assert_eq!(t.schema["type"], "object", "{}", t.name);
+        assert_eq!(t.schema["additionalProperties"], false, "{}", t.name);
+        assert!(t.schema["properties"]["root"].is_object(), "{}", t.name);
+        for r in t.schema["required"].as_array().unwrap() {
+            assert!(
+                t.schema["properties"][r.as_str().unwrap()].is_object(),
+                "{}: {r}",
+                t.name
+            );
+        }
+        assert!(!t.description.is_empty());
+    }
+    for n in [
+        "tasks_list",
+        "queue_add",
+        "plan_create",
+        "agent_start",
+        "board_settings_set",
+        "worktrees_clean",
+    ] {
+        assert!(find(n).is_some(), "{n}");
+    }
+}
+
+#[test]
+fn schema_rejects_bad_arguments() {
+    let bad = |tool: &str, a: Value| check_call(tool, &a).unwrap_err();
+    assert!(matches!(bad("nope", json!({})), ToolError::Unknown(_)));
+    assert!(matches!(bad("tasks_get", json!({})), ToolError::Invalid(_)));
+    assert!(matches!(
+        bad("tasks_get", json!({"id": 3})),
+        ToolError::Invalid(_)
+    ));
+    assert!(matches!(
+        bad("tasks_get", json!({"id": "T-1", "shell": "rm"})),
+        ToolError::Invalid(_)
+    ));
+    assert!(matches!(
+        bad("tasks_update", json!({"id": "T-1", "status": "weird"})),
+        ToolError::Invalid(_)
+    ));
+    assert!(matches!(
+        bad("queue_add", json!({"ids": [1]})),
+        ToolError::Invalid(_)
+    ));
+    assert!(check_call("tasks_get", &json!({"id": "T-1"})).is_ok());
+}
+
+#[test]
+fn destructive_tools_need_confirm() {
+    let root = temp_project();
+    call(&root, "tasks_create", json!({"title": "one"})).unwrap();
+    let no = call(&root, "tasks_delete", json!({"id": "T-1", "confirm": ""})).unwrap_err();
+    assert!(matches!(no, ToolError::Invalid(_)));
+    let wrong = call(
+        &root,
+        "tasks_delete",
+        json!({"id": "T-1", "confirm": "T-2"}),
+    )
+    .unwrap_err();
+    assert!(matches!(wrong, ToolError::Invalid(_)));
+    assert_eq!(
+        call(&root, "tasks_list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    call(
+        &root,
+        "tasks_delete",
+        json!({"id": "T-1", "confirm": "T-1"}),
+    )
+    .unwrap();
+    assert!(
+        call(&root, "tasks_list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        call(&root, "worktrees_clean", json!({"confirm": "yes"})).unwrap_err(),
+        ToolError::Invalid(_)
+    ));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn file_tools_work_on_a_temp_board() {
+    let root = temp_project();
+    let t = call(
+        &root,
+        "tasks_create",
+        json!({"title": "First", "status": "todo", "priority": "high", "labels": ["a"]}),
+    )
+    .unwrap();
+    assert_eq!(t["id"], "T-1");
+    assert_eq!(t["priority"], "high");
+    call(&root, "tasks_create", json!({"title": "Second"})).unwrap();
+    call(
+        &root,
+        "tasks_comment",
+        json!({"id": "T-1", "text": "hello"}),
+    )
+    .unwrap();
+    call(
+        &root,
+        "tasks_update",
+        json!({"id": "T-2", "status": "todo", "depends": ["T-1"]}),
+    )
+    .unwrap();
+    call(
+        &root,
+        "tasks_move",
+        json!({"id": "T-1", "column": "review"}),
+    )
+    .unwrap();
+    let got = call(&root, "tasks_get", json!({"id": "T-1"})).unwrap();
+    assert_eq!(got["status"], "review");
+    assert!(got["sections"].as_str().unwrap().contains("hello"));
+    let todo = call(&root, "tasks_list", json!({"status": "todo"})).unwrap();
+    assert_eq!(todo.as_array().unwrap().len(), 1);
+    assert_eq!(todo[0]["depends"], json!(["T-1"]));
+    let q = call(&root, "queue_get", json!({})).unwrap();
+    assert_eq!(q["queue"], json!([]));
+    let s = call(
+        &root,
+        "board_settings_set",
+        json!({"settings": {"maxAgents": 3, "runMode": "batch"}}),
+    )
+    .unwrap();
+    assert_eq!(s["maxAgents"], 3);
+    assert_eq!(
+        call(&root, "board_settings_get", json!({})).unwrap()["runMode"],
+        "batch"
+    );
+    assert!(matches!(
+        call(
+            &root,
+            "board_settings_set",
+            json!({"settings": {"nope": 1}})
+        )
+        .unwrap_err(),
+        ToolError::Invalid(_)
+    ));
+    assert!(
+        call(&root, "plan_get", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        call(&root, "agent_status", json!({})).unwrap()["agents"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        call(&root, "tasks_get", json!({"id": "T-9"})).unwrap_err(),
+        ToolError::Failed(_)
+    ));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn live_tools_need_the_app() {
+    let root = temp_project();
+    let e = call(&root, "queue_add", json!({"ids": ["T-1"]})).unwrap_err();
+    assert!(matches!(e, ToolError::NeedsApp(_)));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn plan_get_lists_plans_sorted() {
+    let root = temp_project();
+    let dir = root.join(".tcon/plans");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("b.json"), r#"{"status":"approved"}"#).unwrap();
+    std::fs::write(dir.join("a.json"), r#"{"status":"draft"}"#).unwrap();
+    let l = call(&root, "plan_get", json!({})).unwrap();
+    assert_eq!(l[0]["id"], "a");
+    assert_eq!(l[1]["status"], "approved");
+    assert_eq!(
+        call(&root, "plan_get", json!({"id": "b"})).unwrap()["status"],
+        "approved"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn audit_line_has_no_free_text() {
+    let dir = temp_project();
+    let log = dir.join("log");
+    let args = json!({"root": "/p\nforged", "id": "T-1", "text": "secret comment"});
+    audit::write_line(&log, "cli", "tasks_comment", &args, None);
+    let text = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(text.lines().count(), 1);
+    assert!(text.contains("tasks_comment") && text.contains("T-1") && text.ends_with("ok\n"));
+    assert!(!text.contains("secret"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn mcp_lists_and_calls_tools() {
+    let cwd = std::env::temp_dir();
+    let seen = std::cell::RefCell::new(String::new());
+    let call = |n: &str, a: &Value| -> Result<Value, ToolError> {
+        *seen.borrow_mut() = format!("{n} {}", a["root"]);
+        if n == "tasks_get" {
+            Err(ToolError::Failed("boom".into()))
+        } else {
+            Ok(json!({"ok": 1}))
+        }
+    };
+    let init = mcp::handle(
+        &json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        &cwd,
+        &call,
+    )
+    .unwrap();
+    assert_eq!(init["result"]["serverInfo"]["name"], "tcon");
+    assert!(
+        mcp::handle(
+            &json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            &cwd,
+            &call
+        )
+        .is_none()
+    );
+    let list = mcp::handle(
+        &json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+        &cwd,
+        &call,
+    )
+    .unwrap();
+    assert_eq!(
+        list["result"]["tools"].as_array().unwrap().len(),
+        registry().len()
+    );
+    let ok = mcp::handle(&json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"queue_get","arguments":{"root":"/x"}}}), &cwd, &call).unwrap();
+    assert!(ok["result"]["isError"].is_null());
+    assert_eq!(*seen.borrow(), "queue_get \"/x\"");
+    let bad = mcp::handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"tasks_get","arguments":{}}}), &cwd, &call).unwrap();
+    assert_eq!(bad["result"]["isError"], true);
+    let unk = mcp::handle(
+        &json!({"jsonrpc":"2.0","id":5,"method":"nope"}),
+        &cwd,
+        &call,
+    )
+    .unwrap();
+    assert_eq!(unk["error"]["code"], -32601);
+}
+
+#[test]
+fn cli_recognises_its_commands() {
+    let a = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+    assert!(cli::is_cli(&a("tasks list")));
+    assert!(cli::is_cli(&a("--version")));
+    assert!(!cli::is_cli(&a("")) && !cli::is_cli(&[]));
+    assert!(!cli::is_cli(&a("/some/folder")));
+}
+
+#[test]
+fn cli_runs_help_and_tools() {
+    let cwd = std::env::temp_dir();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(cli::run(&["tools".into()], &cwd, &mut out, &mut err), 0);
+    assert!(String::from_utf8(out).unwrap().contains("queue_add"));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(
+        cli::run(&["tasks".into(), "bogus".into()], &cwd, &mut out, &mut err),
+        2
+    );
+    assert!(String::from_utf8(err).unwrap().contains("unknown command"));
+}
+
+#[test]
+fn doctor_reports_checks_and_fixes() {
+    let none = temp_project();
+    let checks = doctor::run_checks(&none);
+    let names: Vec<_> = checks.iter().map(|c| c.name).collect();
+    assert_eq!(names, ["project", "skill", "cli", "mcp", "app"]);
+    // A folder without .tcon/ or .git is a failure with a fix.
+    assert!(checks[0].level == doctor::Level::Fail && !checks[0].fix.is_empty());
+    assert_eq!(doctor::exit_code(&checks), 1);
+    let j = doctor::to_json(&checks);
+    assert_eq!(j["status"], "fail");
+    assert_eq!(j["checks"].as_array().unwrap().len(), 5);
+    assert!(doctor::to_text(&checks).contains("fix:"));
+    assert_eq!(
+        doctor::skill_version("---\nname: x\nmetadata:\n  version: \"1.2.3\"\n---\n").as_deref(),
+        Some("1.2.3")
+    );
+}
+
+#[cfg(unix)]
+mod socket {
+    use std::sync::Arc;
+
+    use super::*;
+
+    fn run_dir() -> PathBuf {
+        // Unix socket paths are short (104 bytes on macOS): keep the name small.
+        PathBuf::from("/tmp").join(format!(
+            "tc{}",
+            &uuid::Uuid::new_v4().simple().to_string()[..8]
+        ))
+    }
+
+    #[test]
+    fn socket_checks_the_token_and_the_allowlist() {
+        let dir = run_dir();
+        let handler: ipc::Handler = Arc::new(|tool, args| Ok(json!({"tool": tool, "args": args})));
+        let server = ipc::serve(&dir, handler).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&dir.join("token")), 0o600);
+        assert_eq!(mode(&dir.join("tcon.sock")), 0o600);
+
+        let good = ipc::call(&dir, "queue_get", &json!({"root": "/x"}));
+        assert!(matches!(&good, Ok(v) if v["tool"] == "queue_get"));
+
+        // Unknown tools and bad arguments never reach the handler.
+        assert!(matches!(
+            ipc::call(&dir, "rm_rf", &json!({})),
+            Err(ipc::CallError::Tool(ToolError::Unknown(_)))
+        ));
+        assert!(matches!(
+            ipc::call(
+                &dir,
+                "tasks_delete",
+                &json!({"root": "/x", "id": "T-1", "confirm": ""})
+            ),
+            Err(ipc::CallError::Tool(ToolError::Invalid(_)))
+        ));
+
+        // A wrong token is refused.
+        use std::io::{BufRead, BufReader, Write};
+        let mut c = std::os::unix::net::UnixStream::connect(dir.join("tcon.sock")).unwrap();
+        c.write_all(b"{\"token\":\"nope\",\"tool\":\"queue_get\",\"args\":{\"root\":\"/x\"}}\n")
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&c).read_line(&mut line).unwrap();
+        let v: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["error"]["kind"], "unauthorized");
+
+        drop(server);
+        assert!(!dir.join("tcon.sock").exists() && !dir.join("token").exists());
+        assert!(matches!(
+            ipc::call(&dir, "queue_get", &json!({"root": "/x"})),
+            Err(ipc::CallError::Unavailable)
+        ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

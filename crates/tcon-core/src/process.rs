@@ -11,6 +11,10 @@ use serde::Serialize;
 pub fn login_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
+        // Windows GUI apps get the full user PATH already; there is no login shell to ask.
+        if cfg!(windows) {
+            return std::env::var("PATH").unwrap_or_default();
+        }
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
         let out = Command::new(shell)
             .args(["-l", "-c", "printf '%s' \"$PATH\""])
@@ -44,10 +48,21 @@ pub fn login_path() -> &'static str {
 
 /// Find `bin` on [`login_path`].
 pub fn which(bin: &str) -> Option<PathBuf> {
+    let sep = if cfg!(windows) { ';' } else { ':' };
+    // On Windows a program is `bin.exe`, `bin.cmd` (npm shims) and so on.
+    let exts: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd", ".bat"]
+    } else {
+        &[""]
+    };
     login_path()
-        .split(':')
-        .map(|d| Path::new(d).join(bin))
-        .find(|p| p.is_file())
+        .split(sep)
+        .filter(|d| !d.is_empty())
+        .find_map(|d| {
+            exts.iter()
+                .map(|e| Path::new(d).join(format!("{bin}{e}")))
+                .find(|p| p.is_file())
+        })
 }
 
 #[derive(Serialize, Debug)]

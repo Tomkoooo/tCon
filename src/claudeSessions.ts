@@ -4,13 +4,7 @@
 // copied into the new account's config dir first.
 import { invoke } from "./transport";
 import type { Pane } from "./types";
-
-const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-
-const HOOK = `[ -n "$TCON_PANE_ID" ] && mkdir -p "$HOME/.tcon/sessions" && cat > "$HOME/.tcon/sessions/$TCON_PANE_ID.json"`;
-export const SESSION_SETTINGS = JSON.stringify({
-  hooks: { SessionStart: [{ hooks: [{ type: "command", command: HOOK }] }] },
-});
+import { SESSION_SETTINGS_REF } from "./shellSyntax";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSessionId = (s: string | undefined | null): s is string => !!s && UUID.test(s);
@@ -25,7 +19,7 @@ export function isInteractiveClaude(cmd: string | undefined): boolean {
 export function withSessionTracking(pane: Pane): Pane {
   const cmd = pane.startupCommand?.trim();
   if (!pane.isClaude || !isInteractiveClaude(cmd) || /\s--settings(\s|=)/.test(cmd!)) return pane;
-  return { ...pane, startupCommand: `${cmd} --settings ${shq(SESSION_SETTINGS)}` };
+  return { ...pane, startupCommand: `${cmd} --settings ${SESSION_SETTINGS_REF}` };
 }
 
 /** Command to bring a Claude pane back after a restart. */

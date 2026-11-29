@@ -32,6 +32,7 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_resume", agent_resume),
     ("agent_status", agent_status),
     ("agent_tail", agent_tail),
+    ("queue_pump", queue_pump),
 ];
 
 pub async fn rpc(
@@ -160,7 +161,13 @@ fn task_create(st: &AppState, v: Value) -> Result<Value, ApiError> {
 }
 fn task_update(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: UpdateArgs = parse(v)?;
-    to_json(tasks::update(&st.root(&a.root)?, &a.id, a.patch)?)
+    let root = st.root(&a.root)?;
+    let queues = a.patch.agent.as_deref() == Some("queued");
+    let t = tasks::update(&root, &a.id, a.patch)?;
+    if queues {
+        st.pump(&root, false);
+    }
+    to_json(t)
 }
 fn task_move(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: MoveArgs = parse(v)?;
@@ -183,11 +190,17 @@ fn task_bulk(st: &AppState, v: Value) -> Result<Value, ApiError> {
 }
 fn tasks_set_queue(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: QueueArgs = parse(v)?;
-    to_json(tasks::set_queue(&st.root(&a.root)?, a.queue, a.batch)?)
+    let root = st.root(&a.root)?;
+    let board = tasks::set_queue(&root, a.queue, a.batch)?;
+    st.pump(&root, false);
+    to_json(board)
 }
 fn tasks_save_settings(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: SettingsArgs = parse(v)?;
-    to_json(tasks::save_settings(&st.root(&a.root)?, a.settings)?)
+    let root = st.root(&a.root)?;
+    let board = tasks::save_settings(&root, a.settings)?;
+    st.pump(&root, false);
+    to_json(board)
 }
 fn agent_start(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: StartArgs = parse(v)?;
@@ -200,7 +213,10 @@ fn agent_start(st: &AppState, v: Value) -> Result<Value, ApiError> {
 }
 fn agent_stop(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: IdArgs = parse(v)?;
-    to_json(st.runner.stop(&st.root(&a.root)?, &a.id)?)
+    let root = st.root(&a.root)?;
+    let t = st.runner.stop(&root, &a.id)?;
+    st.pump(&root, false);
+    to_json(t)
 }
 fn agent_resume(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: ResumeArgs = parse(v)?;
@@ -216,4 +232,21 @@ fn agent_tail(st: &AppState, v: Value) -> Result<Value, ApiError> {
         .runner
         .tail(&st.root(&a.root)?, &a.id, a.lines.unwrap_or(DEFAULT_TAIL))?;
     Ok(json!({ "text": text }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PumpArgs {
+    root: String,
+    /// "Start next only": start one task although the queue is paused.
+    #[serde(default)]
+    one_shot: bool,
+}
+/// Start what the run queue allows now; returns what started, what failed and why the rest waits.
+fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: PumpArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let r = st.pump(&root, a.one_shot);
+    st.watchers.ensure(&root);
+    Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
 }

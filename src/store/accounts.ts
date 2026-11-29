@@ -7,6 +7,7 @@ import { api } from "../api";
 import type { Account, AuthStatus } from "../types";
 import { findPane, profileEnv, useWorkspace } from "./workspace";
 import { isSessionId, resumeCommand, sessionsApi } from "../claudeSessions";
+import { claudeEnvPrefix, exitIfOk, shq } from "../shellSyntax";
 import {
   asWindow,
   isLimited,
@@ -55,11 +56,9 @@ interface AccountsState {
   pruneLimits(): void;
 }
 
-const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-
 /** Shell prefix that points `claude` at the account's config dir (or the default one). */
 function envPrefix(a: Account) {
-  return a.configDir ? `CLAUDE_CONFIG_DIR=${shq(a.configDir)}` : "env -u CLAUDE_CONFIG_DIR";
+  return claudeEnvPrefix(a.configDir);
 }
 
 /** Env applied to every pane for the active account. */
@@ -208,7 +207,7 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     const projectId = ws.activeProjectId;
     if (!a || !projectId) return false;
     const pre = envPrefix(a);
-    const cmd = `${relogin ? `${pre} claude auth logout; ` : ""}${pre} claude auth login && exit`;
+    const cmd = `${relogin ? `${pre}claude auth logout; ` : ""}${pre}claude auth login${exitIfOk()}`;
     const paneId = ws.addTerminal(projectId, { claude: false, command: cmd, title: "Claude login", ephemeral: true });
     set((s) => ({ logins: { ...s.logins, [paneId]: id } }));
     return true;

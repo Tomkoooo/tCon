@@ -1,6 +1,6 @@
 [package]
 name = "tcon-host"
-version = "0.4.0-alpha.1"
+version = "0.4.0-alpha.2"
 description = "tCon's headless server: board API, live events and a tmux agent runner"
 edition = "2024"
 license = "MIT"
@@ -21,6 +21,7 @@ getrandom = "0.3.4"
 hex = "0.4.3"
 uuid = { version = "1.29.3", features = ["v4"] }
 dirs = "7.0.0"
+chrono = "0.4.45"
 parking_lot = "0.13.0"
 
 [dev-dependencies]

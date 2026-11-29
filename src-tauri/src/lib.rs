@@ -21,6 +21,7 @@ mod skill;
 mod sync;
 mod tasks;
 mod themes;
+mod tool_bridge;
 
 // Tauri-free core (crates/tcon-core): re-exported under the old module paths.
 use tcon_core::limits;
@@ -172,6 +173,16 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The app binary doubles as the `tcon` command line (see `tcon_core::tools::cli`).
+pub fn cli_requested(args: &[String]) -> bool {
+    tcon_core::tools::cli::is_cli(args)
+}
+
+pub fn run_cli(args: &[String]) -> i32 {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    tcon_core::tools::cli::run(args, &cwd, &mut std::io::stdout(), &mut std::io::stderr())
+}
+
 pub fn run() {
     let mut context = tauri::generate_context!();
     // The `devtools` feature (for the browser's Web Inspector) would also enable it in the
@@ -205,6 +216,8 @@ pub fn run() {
             app.manage(Db::open(&dir)?);
             app.set_menu(build_menu(app.handle())?)?;
             background::setup(app.handle())?;
+            // `tcon` CLI / MCP socket (kept for the app's lifetime).
+            app.manage(tool_bridge::start(app.handle().clone()));
             // Custom menu items (tCon Help, Check for Updates…) are forwarded to the frontend as "menu-command".
             app.on_menu_event(|app, ev| {
                 let id = ev.id().as_ref();
@@ -227,6 +240,10 @@ pub fn run() {
         .invoke_handler(background::guard_invoke(browser::guard_invoke(
             tauri::generate_handler![
                 appicon::app_set_icon,
+                tool_bridge::tool_reply,
+                tool_bridge::integration_cli_status,
+                tool_bridge::integration_install_cli,
+                tool_bridge::integration_install_mcp,
                 appicon::app_icon_preview,
                 clipboard::clipboard_file_paths,
                 search::project_files,

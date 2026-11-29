@@ -433,7 +433,13 @@ mod tests {
         assert!(SKILL_MD.starts_with("---\nname: tcon-tasks\ndescription: "));
         // The core file stays small: agents read the on-demand files only for their job.
         assert!(SKILL_MD.len() < 4000);
-        for f in ["work.md", "triage.md", "review-agent.md", "create-tasks.md"] {
+        for f in [
+            "work.md",
+            "triage.md",
+            "review-agent.md",
+            "create-tasks.md",
+            "manage-queue.md",
+        ] {
             assert!(SKILL_MD.contains(f), "SKILL.md must point at {f}");
         }
     }
