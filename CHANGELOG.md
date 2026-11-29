@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.1] - 2026-11-29
+
 ### Added
 - **Sync (settings, keybindings, project list, profile names)** in Settings → Sync: export an encrypted text with a passphrase and import it on another device. No server or account; Claude sessions, credentials and profile environment values are never included.
 - **Phone web app (experimental).** A mobile-first web app (PWA) for `tcon-host`: browse your projects, work the board one column at a time (swipe or tap), read cards with their plan, log and verification, create and edit cards, start, stop and resume agents with a live view of their last terminal lines, and see everything that needs you (blocked agents, cards in Review) in one place. Install it to the home screen; cards move live as agents work. Build it with `npm run build:pwa` and serve it with `tcon-host serve --web dist-pwa`. Sign-in is the host token for now, stored only on that device.
@@ -143,7 +145,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...HEAD
+[0.4.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...v0.4.0-alpha.1
 [0.3.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.2.0-alpha.1...v0.3.0-alpha.1
 [0.2.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.1.0-alpha.2...v0.2.0-alpha.1
