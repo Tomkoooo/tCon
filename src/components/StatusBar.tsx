@@ -4,6 +4,7 @@ import { useTheming } from "../theming/store";
 import { MODEL_SETTING, modelLabel, normalizeModel } from "../claudeModel";
 import { ClaudeMark, Icon } from "./icons";
 import { AgentStatusItem } from "./tasks/AgentStatus";
+import { integrationNeedsAttention, useIntegration } from "../integration/store";
 
 export function StatusBar() {
   const project = useWorkspace((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : null));
@@ -23,6 +24,7 @@ export function StatusBar() {
   const globalModel = useTheming((s) => normalizeModel(s.settings[MODEL_SETTING]));
   const override = project?.claudeModel ? normalizeModel(project.claudeModel) : null;
   const model = override ?? globalModel;
+  const integrationAttn = useIntegration(integrationNeedsAttention);
 
   return (
     <div className="statusbar">
@@ -41,6 +43,16 @@ export function StatusBar() {
         </>
       )}
       <span className="spacer" />
+      {integrationAttn && (
+        <button
+          className="sb-item clickable attn"
+          title="A Claude account has an old or missing tcon-tasks skill, or broken shared links"
+          onClick={() => setModal({ kind: "profiles", section: "integration" })}
+        >
+          <Icon name="refresh" size={12} />
+          Skill update
+        </button>
+      )}
       <AgentStatusItem />
       {working > 0 && <span className="sb-item"><span className="sb-pip working" />{working} working</span>}
       {blocked > 0 && <button className="sb-item clickable attn" onClick={jumpToAttention} title="Jump to it (⌘J)"><span className="sb-pip" />{blocked} need{blocked === 1 ? "s" : ""} you</button>}

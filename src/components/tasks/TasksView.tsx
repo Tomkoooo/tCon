@@ -58,9 +58,9 @@ export function boardMenuItems(root: string, state: BoardState | null, opts: { i
       label: "Install tCon Task Skill",
       checked: false,
       action: () =>
-        void installSkill()
-          .then((paths) => st.setNotice(`Installed the tcon-tasks skill (${paths.length} location${paths.length === 1 ? "" : "s"}).`))
-          .catch((e) => st.setNotice(`Couldn't install the skill: ${e}`, true)),
+        void installSkill().then((msg) =>
+          st.setNotice(msg || "The tcon-tasks skill is installed and up to date for every Claude account.", msg.startsWith("Couldn't")),
+        ),
     },
     { label: "Import Notes as Tasks…", title: "Paste notes; Claude splits them into Inbox cards", action: () => st.setImportOpen(true) },
     { label: "Plan Inbox with Claude", title: "Plan every Inbox card and move it to Todo, without changing code", action: () => void planTasks(root, state?.columns.inbox ?? []) },

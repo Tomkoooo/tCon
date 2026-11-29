@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes.
 - **Drag and drop in the file tree:** drag files and folders onto a folder to move them (⌥ to copy, with Undo), drop files from Finder into a folder to copy them in, and drag rows out of the window into Finder or other apps. Dragging a row onto a terminal pastes its path. Nothing is ever overwritten: a name clash becomes "name copy".
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 - A container image for running tCon's agent tools (Claude, git, Rust, Node) on a server, reachable over Tailscale from a phone. See `deploy/devbox/README.md`.
+- **Claude integration panel** (Settings → Claude integration): the tcon-tasks skill version for every Claude account (✓ current, ⚠ old, ✗ missing), with **Update all**, **Check now** and **Repair links** for accounts whose shared folders (skills, CLAUDE.md, settings…) aren't linked to `~/.claude`. It also lists leftover account folders you can remove, and copies the skill into a project's `.claude/skills` for cloud sessions. The status bar shows "Skill update" when something needs attention; the command palette has **tCon: Update Claude Integration**.
 
 ### Changed
 - Agents start with much shorter prompts and read only the protocol file for their job (work, plan, review) instead of the whole protocol, saving input tokens on every launch. Reinstall the skill from the board menu to get the new files.
@@ -24,6 +25,7 @@ Each release's section becomes its GitHub release notes.
 ### Fixed
 - Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
 - The review agent no longer reviews the same tasks again and again when it lands work as a pull request. The review card now stays in Review (labelled `pr-open`) until the pull request is merged, which moves its tasks to Done, or closed. While it is open, auto review doesn't start another integration, and auto review never takes a task that a review already verified or that was reviewed twice without landing. The Integrate button can still review such a task again.
+- The tcon-tasks skill is now installed for every Claude account and kept up to date: tCon checks it at every start (so after each app update), replaces older copies and leaves copies from newer builds alone. Turn off **Keep the tcon-tasks skill installed** to only update existing copies. New accounts always share `~/.claude/skills`.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

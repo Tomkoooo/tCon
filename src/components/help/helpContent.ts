@@ -162,7 +162,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Agents tab and chat", how: "Agent terminals open in the background under one Agents tab and close when their task is done (Close finished agent terminals in Settings → Claude). Open chat in the drawer, or Open Agent Chat on the card, reopens the conversation that worked on the task." },
       { title: "Live agent status", how: "The status bar counts running, planning, waiting and queued agents across projects; click it for each agent's phase and Stop / Open terminal.", commands: ["tasks.stopAllQueues", "tasks.resumeAllQueues"] },
       { title: "Share the board", how: "Tasks are Markdown files in .tcon/tasks/, kept out of git by default. Board menu → Share Board via Git to commit them." },
-      { title: "Use tasks from any Claude session", how: "Board menu → Install tCon Task Skill adds the tcon-tasks skill to Claude Code." },
+      { title: "Use tasks from any Claude session", how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.", commands: ["tcon.updateClaudeIntegration"] },
     ],
   },
   {

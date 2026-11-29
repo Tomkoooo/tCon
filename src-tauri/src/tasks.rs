@@ -1,6 +1,6 @@
 //! Tauri commands for the task board; the logic is in `tcon_core::tasks`.
 use tcon_core::tasks::{
-    bulk, create, delete, init, install_skill, load, move_task, refresh_skill, save_settings, set_queue, update, Board, BoardSettings,
+    bulk, create, delete, init, load, move_task, save_settings, set_queue, update, Board, BoardSettings,
     BoardState, BulkOp, BulkResult, Task, TaskPatch,
 };
 
@@ -55,12 +55,3 @@ pub async fn tasks_set_queue(root: String, queue: Vec<String>, batch: Option<Vec
     blocking(move || set_queue(&root, queue, batch)).await
 }
 
-#[tauri::command]
-pub async fn tasks_refresh_skill(config_dirs: Vec<String>) -> Result<Vec<String>, String> {
-    blocking(move || refresh_skill(&config_dirs)).await
-}
-
-#[tauri::command]
-pub async fn tasks_install_skill(config_dirs: Vec<String>) -> Result<Vec<String>, String> {
-    blocking(move || install_skill(&config_dirs)).await
-}

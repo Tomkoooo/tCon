@@ -25,7 +25,6 @@ export const tasksApi = {
   bulk: (root: string, ops: BulkOp[]) => invoke<{ state: BoardState; failed: [string, string][] }>("task_bulk", { root, ops }),
   saveSettings: (root: string, settings: BoardSettings) => invoke<Board>("tasks_save_settings", { root, settings }),
   setQueue: (root: string, queue: string[], batch?: string[]) => invoke<Board>("tasks_set_queue", { root, queue, batch: batch ?? null }),
-  installSkill: (configDirs: string[]) => invoke<string[]>("tasks_install_skill", { configDirs }),
   worktreeAdd: (root: string, taskId: string, deps: string[] = []) =>
     invoke<{ path: string; branch: string; base: string; from: string[] }>("task_worktree_add", { root, taskId, deps }),
   worktreeRemove: (root: string, path: string, branch: string, force: boolean) => invoke<string>("task_worktree_remove", { root, path, branch, force }),
@@ -39,5 +38,4 @@ export const tasksApi = {
     invoke<string>("task_integrate_pr_state", { root, branch }),
   /** Read-only overview of every given project root (the dashboard). */
   overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
-  refreshSkill: (configDirs: string[]) => invoke<string[]>("tasks_refresh_skill", { configDirs }),
 };

@@ -24,6 +24,7 @@ import { planPrompt, resumePrompt, workPrompt } from "./prompts";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
+import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -839,26 +840,8 @@ async function onAccountSwitch(prevConfig: string | null) {
   }
 }
 
-async function skillDirs(): Promise<string[]> {
-  const home = await api.homeDir();
-  return [`${home}/.claude`, ...useAccounts.getState().accounts.map((a) => a.configDir).filter((d): d is string => !!d)];
-}
-
 /** Install the tcon-tasks skill into ~/.claude and every configured account's config dir. */
-export async function installSkill(): Promise<string[]> {
-  return tasksApi.installSkill(await skillDirs());
-}
-
-/** Bring installed copies of the skill up to date with this tCon version. */
-async function refreshInstalledSkill() {
-  if (!hasBackend()) return;
-  try {
-    const updated = await tasksApi.refreshSkill(await skillDirs());
-    if (updated.length) useTasks.getState().setNotice(`Updated the tcon-tasks skill to this tCon version (${updated.length} location${updated.length === 1 ? "" : "s"}).`);
-  } catch {
-    /* best effort */
-  }
-}
+export const installSkill = () => useIntegration.getState().updateAll(true);
 
 // ---------------- runtime ----------------
 
@@ -893,7 +876,7 @@ let runtimeInstalled = false;
 export function installAgentRuntime(): () => void {
   if (runtimeInstalled) return () => {};
   runtimeInstalled = true;
-  window.setTimeout(() => void refreshInstalledSkill(), 3000);
+  window.setTimeout(() => void syncIntegrationOnStart((text, error) => useTasks.getState().setNotice(text, error)), 3000);
   const offAutoSwitch = installAutoSwitch();
   const offNet = installNetworkWatch();
   const offBack = onBackOnline(() => void onNetworkBack());

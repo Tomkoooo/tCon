@@ -12,6 +12,7 @@ import { useSearchUI } from "./search/Pickers";
 import { openBoard, openDashboard, planInbox, quickAddTask, resumeActiveQueue, resumeAllQueues, showTasksView, stopAllQueues, stopQueueAfterCurrent } from "./tasks/actions";
 import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actions";
 import { checkForUpdates } from "./updater";
+import { useIntegration } from "./integration/store";
 import { pinActivePage } from "./browser/pins";
 
 export interface Keybinding { key: string; command: string; when?: string; args?: unknown }
@@ -135,6 +136,14 @@ export const COMMANDS: Command[] = [
   { id: "browser.showView", title: "Browser: Show Browser View", run: toggleBrowserView },
   { id: "browser.pinPage", title: "Browser: Pin Page to Sidebar…", run: pinActivePage },
   { id: "tcon.checkForUpdates", title: "Check for Updates…", run: checkForUpdates },
+  {
+    id: "tcon.updateClaudeIntegration",
+    title: "tCon: Update Claude Integration",
+    run: () => {
+      ws().setModal({ kind: "profiles", section: "integration" });
+      void useIntegration.getState().updateAll(true);
+    },
+  },
 ];
 
 export const COMMAND_MAP = new Map(COMMANDS.map((c) => [c.id, c]));

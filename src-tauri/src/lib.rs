@@ -17,6 +17,7 @@ mod search;
 mod security;
 mod sessions;
 mod sync;
+mod skill;
 mod tasks;
 mod themes;
 
@@ -241,6 +242,10 @@ pub fn run() {
             cli::claude_auth_status,
             cli::claude_auth_logout,
             cli::account_prepare_dir,
+            cli::account_check_links,
+            cli::account_repair_links,
+            cli::account_orphans,
+            cli::account_remove_orphan,
             security::security_audit,
             security::security_fix_permissions,
             security::security_keychain_acl,
@@ -270,8 +275,9 @@ pub fn run() {
             tasks::task_move,
             tasks::task_delete,
             tasks::tasks_save_settings,
-            tasks::tasks_install_skill,
-            tasks::tasks_refresh_skill,
+            skill::skill_status,
+            skill::skill_sync,
+            skill::skill_install_repo,
             tasks::tasks_set_queue,
             tasks::task_bulk,
             overview::tasks_overview,
