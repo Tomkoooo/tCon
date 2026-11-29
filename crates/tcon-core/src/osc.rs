@@ -65,7 +65,10 @@ impl Default for OscFilter {
 
 impl OscFilter {
     pub fn new() -> Self {
-        Self { state: State::Normal, buf: Vec::new() }
+        Self {
+            state: State::Normal,
+            buf: Vec::new(),
+        }
     }
 
     /// Feed a chunk; returns the bytes to forward to the terminal renderer.
@@ -153,10 +156,10 @@ impl OscFilter {
             }
             return; // swallowed
         }
-        if let Some(url) = buf.strip_prefix(b"7;") {
-            if let Some(path) = parse_osc7(url) {
-                events.push(OscEvent::Cwd(path));
-            }
+        if let Some(url) = buf.strip_prefix(b"7;")
+            && let Some(path) = parse_osc7(url)
+        {
+            events.push(OscEvent::Cwd(path));
         }
         out.extend_from_slice(b"\x1b]");
         out.extend_from_slice(&buf);
@@ -202,12 +205,13 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+        {
+            out.push(v);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
@@ -246,7 +250,9 @@ mod tests {
     #[test]
     fn status_split_across_chunks() {
         let msg = base64::engine::general_purpose::STANDARD.encode("Allow edit?");
-        let full = format!("x\x1b]7501;state=blocked:app=claude-code:kind=permission:progress=40:msg={msg}\x07y");
+        let full = format!(
+            "x\x1b]7501;state=blocked:app=claude-code:kind=permission:progress=40:msg={msg}\x07y"
+        );
         let bytes = full.as_bytes();
         let (o, e) = run(&[&bytes[..5], &bytes[5..20], &bytes[20..]]);
         assert_eq!(o, b"xy");
@@ -264,7 +270,10 @@ mod tests {
     #[test]
     fn other_osc_passthrough_and_cwd() {
         let (o, e) = run(&[b"\x1b]0;title\x07\x1b]7;file://host/Users/me/my%20dir\x1b\\"]);
-        assert_eq!(o, b"\x1b]0;title\x07\x1b]7;file://host/Users/me/my%20dir\x1b\\");
+        assert_eq!(
+            o,
+            b"\x1b]0;title\x07\x1b]7;file://host/Users/me/my%20dir\x1b\\"
+        );
         assert_eq!(e, vec![OscEvent::Cwd("/Users/me/my dir".into())]);
     }
 

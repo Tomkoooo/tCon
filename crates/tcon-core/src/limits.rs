@@ -70,12 +70,17 @@ impl LimitScanner {
         let usage = if relevant && hit.is_none() { detect_usage(&plain, now_dt) } else { None };
         // Keep the end for messages split across reads.
         let cut = buf.len().saturating_sub(TAIL);
-        let cut = (cut..buf.len()).find(|&i| buf.is_char_boundary(i)).unwrap_or(buf.len());
+        let cut = (cut..buf.len())
+            .find(|&i| buf.is_char_boundary(i))
+            .unwrap_or(buf.len());
         self.tail = buf[cut..].to_string();
         let now = now_dt.timestamp();
         let mut scan = Scan::default();
         if let Some(u) = usage {
-            let repeat = self.last_usage.as_ref().is_some_and(|(m, t)| *m == u.message && now - t < USAGE_REPEAT_SECS);
+            let repeat = self
+                .last_usage
+                .as_ref()
+                .is_some_and(|(m, t)| *m == u.message && now - t < USAGE_REPEAT_SECS);
             if !repeat {
                 self.last_usage = Some((u.message.clone(), now));
                 scan.usage = Some(u);
@@ -225,23 +230,29 @@ fn plain_text(s: &str) -> String {
 
 /// "…|1735689600", "resets 3pm", "resets at 3:30 PM", "reset at 15:00" → the next such moment.
 pub fn reset_time(msg: &str, now: DateTime<Local>) -> Option<i64> {
-    if let Some((_, rest)) = msg.rsplit_once('|') {
-        if let Ok(ts) = rest.trim().parse::<i64>() {
-            return Some(ts);
-        }
+    if let Some((_, rest)) = msg.rsplit_once('|')
+        && let Ok(ts) = rest.trim().parse::<i64>()
+    {
+        return Some(ts);
     }
     let lower = msg.to_ascii_lowercase();
     let at = lower.find("reset")?;
     let after = &lower[at..];
     // first token that looks like a time
-    for raw in after.split(|c: char| c.is_whitespace() || c == '(' || c == ')' || c == ',' || c == '.').skip(1) {
+    for raw in after
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ')' || c == ',' || c == '.')
+        .skip(1)
+    {
         let tok = raw.trim();
         if tok.is_empty() || tok == "at" || tok == "s" {
             continue;
         }
         if let Some(t) = parse_clock(tok, after) {
             if let Some(date) = month_day(after, now) {
-                return Local.from_local_datetime(&date.and_time(t)).single().map(|w| w.timestamp());
+                return Local
+                    .from_local_datetime(&date.and_time(t))
+                    .single()
+                    .map(|w| w.timestamp());
             }
             let today = now.date_naive().and_time(t);
             let mut when = Local.from_local_datetime(&today).single()?;
@@ -256,11 +267,23 @@ pub fn reset_time(msg: &str, now: DateTime<Local>) -> Option<i64> {
 
 /// "resets oct 9 at 1pm" → Oct 9 of this year (next year if that's already past).
 fn month_day(after: &str, now: DateTime<Local>) -> Option<chrono::NaiveDate> {
-    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    let toks: Vec<&str> = after.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()).collect();
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let toks: Vec<&str> = after
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+        .collect();
     for w in toks.windows(2) {
-        let Some(m) = MONTHS.iter().position(|m| w[0].starts_with(m)) else { continue };
-        let Ok(d) = w[1].trim_end_matches(|c: char| !c.is_ascii_digit()).parse::<u32>() else { continue };
+        let Some(m) = MONTHS.iter().position(|m| w[0].starts_with(m)) else {
+            continue;
+        };
+        let Ok(d) = w[1]
+            .trim_end_matches(|c: char| !c.is_ascii_digit())
+            .parse::<u32>()
+        else {
+            continue;
+        };
         use chrono::Datelike;
         let mut date = chrono::NaiveDate::from_ymd_opt(now.year(), m as u32 + 1, d)?;
         if date < now.date_naive() {
@@ -272,10 +295,17 @@ fn month_day(after: &str, now: DateTime<Local>) -> Option<chrono::NaiveDate> {
 }
 
 fn parse_clock(tok: &str, context: &str) -> Option<NaiveTime> {
-    let (num, mut pm, mut am) = (tok.trim_end_matches("am").trim_end_matches("pm"), tok.ends_with("pm"), tok.ends_with("am"));
+    let (num, mut pm, mut am) = (
+        tok.trim_end_matches("am").trim_end_matches("pm"),
+        tok.ends_with("pm"),
+        tok.ends_with("am"),
+    );
     if !pm && !am {
         // "3 pm" split into two tokens
-        let rest = context.split_once(tok).map(|x| x.1.trim_start()).unwrap_or("");
+        let rest = context
+            .split_once(tok)
+            .map(|x| x.1.trim_start())
+            .unwrap_or("");
         pm = rest.starts_with("pm");
         am = rest.starts_with("am");
     }
@@ -300,24 +330,53 @@ mod tests {
     use super::*;
 
     fn at(h: u32, m: u32) -> DateTime<Local> {
-        Local.from_local_datetime(&chrono::NaiveDate::from_ymd_opt(2026, 11, 27).unwrap().and_hms_opt(h, m, 0).unwrap()).single().unwrap()
+        Local
+            .from_local_datetime(
+                &chrono::NaiveDate::from_ymd_opt(2026, 11, 27)
+                    .unwrap()
+                    .and_hms_opt(h, m, 0)
+                    .unwrap(),
+            )
+            .single()
+            .unwrap()
     }
 
     #[test]
     fn detects_messages() {
         let now = at(13, 0);
-        let h = detect("  ⎿  5-hour limit reached ∙ resets 3pm (Europe/Budapest)\n> ", now).unwrap();
+        let h = detect(
+            "  ⎿  5-hour limit reached ∙ resets 3pm (Europe/Budapest)\n> ",
+            now,
+        )
+        .unwrap();
         assert!(h.message.starts_with("5-hour limit reached"));
         assert_eq!(h.reset_at, Some(at(15, 0).timestamp()));
-        let h = detect("Claude usage limit reached. Your limit will reset at 3:30 PM.", now).unwrap();
+        let h = detect(
+            "Claude usage limit reached. Your limit will reset at 3:30 PM.",
+            now,
+        )
+        .unwrap();
         assert_eq!(h.reset_at, Some(at(15, 30).timestamp()));
         let h = detect("Weekly limit reached ∙ resets Dec 1 at 1pm", now).unwrap();
-        let dec1 = Local.from_local_datetime(&chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(13, 0, 0).unwrap()).single().unwrap();
+        let dec1 = Local
+            .from_local_datetime(
+                &chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+                    .unwrap()
+                    .and_hms_opt(13, 0, 0)
+                    .unwrap(),
+            )
+            .single()
+            .unwrap();
         assert_eq!(h.reset_at, Some(dec1.timestamp()));
         let h = detect("Claude AI usage limit reached|1735689600", now).unwrap();
         assert_eq!(h.reset_at, Some(1735689600));
         // Earlier today → tomorrow.
-        assert_eq!(detect("usage limit reached, resets 9am", now).unwrap().reset_at, Some(at(9, 0).timestamp() + 86400));
+        assert_eq!(
+            detect("usage limit reached, resets 9am", now)
+                .unwrap()
+                .reset_at,
+            Some(at(9, 0).timestamp() + 86400)
+        );
         assert!(detect("rate limiting middleware added", now).is_none());
         assert!(detect("no limits here", now).is_none());
     }
@@ -327,20 +386,40 @@ mod tests {
         let mut s = LimitScanner::default();
         assert!(s.feed(b"\x1b[31mClaude usage li").hit.is_none());
         assert!(s.feed(b"mit reached, resets 3pm\r\n").hit.is_some());
-        assert!(s.feed(b"Claude usage limit reached, resets 3pm\r\n").hit.is_none());
+        assert!(
+            s.feed(b"Claude usage limit reached, resets 3pm\r\n")
+                .hit
+                .is_none()
+        );
     }
 
     #[test]
     fn detects_usage_warnings() {
         let now = at(13, 0);
-        let u = detect_usage("  ⎿ You've used 85% of your 5-hour limit ∙ resets 3pm\n", now).unwrap();
+        let u = detect_usage(
+            "  ⎿ You've used 85% of your 5-hour limit ∙ resets 3pm\n",
+            now,
+        )
+        .unwrap();
         assert_eq!(u.percent, Some(85));
         assert_eq!(u.reset_at, Some(at(15, 0).timestamp()));
         let u = detect_usage("Approaching usage limit · resets at 10pm", now).unwrap();
         assert_eq!(u.percent, None);
         assert_eq!(u.reset_at, Some(at(22, 0).timestamp()));
-        let u = detect_usage("You've used 92% of your weekly limit · resets Dec 1 at 1pm", now).unwrap();
-        let dec1 = Local.from_local_datetime(&chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(13, 0, 0).unwrap()).single().unwrap();
+        let u = detect_usage(
+            "You've used 92% of your weekly limit · resets Dec 1 at 1pm",
+            now,
+        )
+        .unwrap();
+        let dec1 = Local
+            .from_local_datetime(
+                &chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+                    .unwrap()
+                    .and_hms_opt(13, 0, 0)
+                    .unwrap(),
+            )
+            .single()
+            .unwrap();
         assert_eq!(u.reset_at, Some(dec1.timestamp()));
         assert!(detect_usage("memory usage at 85% of the container limit", now).is_none());
         assert!(detect_usage("we hit 50% coverage", now).is_none());
@@ -399,8 +478,18 @@ mod tests {
     #[test]
     fn scanner_reports_changed_usage_once() {
         let mut s = LimitScanner::default();
-        assert_eq!(s.feed(b"You've used 80% of your weekly limit\r\n").usage.and_then(|u| u.percent), Some(80));
+        assert_eq!(
+            s.feed(b"You've used 80% of your weekly limit\r\n")
+                .usage
+                .and_then(|u| u.percent),
+            Some(80)
+        );
         assert!(s.feed(b"redraw\r\n").usage.is_none());
-        assert_eq!(s.feed(b"You've used 90% of your weekly limit\r\n").usage.and_then(|u| u.percent), Some(90));
+        assert_eq!(
+            s.feed(b"You've used 90% of your weekly limit\r\n")
+                .usage
+                .and_then(|u| u.percent),
+            Some(90)
+        );
     }
 }

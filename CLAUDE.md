@@ -51,7 +51,9 @@ key is in `tauri.conf.json` → `plugins.updater.pubkey`. Don't change the key: 
 
 ## Code conventions
 
-- **Frontend → backend:** every Tauri call goes through the typed wrappers in `src/api.ts`.
+- **Frontend → backend:** every Tauri call goes through the typed wrappers in `src/api.ts` (or a feature's `api.ts`).
+  `src/components`, `src/App.tsx` and `src/store` must not import `@tauri-apps/api/core` (lint-enforced).
+  Layers and the "one module per feature, files under ~400 lines" rule: `docs/architecture/overview.md`.
   Rust commands are registered in `generate_handler!` in `src-tauri/src/lib.rs`; `build.rs` turns
   that list into the `app-commands` permission automatically.
 - **State:** zustand stores (`src/store/`, `src/theming/store.ts`, feature folders like `src/tasks/`, `src/browser/`).

@@ -38,7 +38,9 @@ export function PinnedApps({ project }: { project: Project }) {
           onClick={() => openPin(project.id, pin)}
           onContextMenu={(e) => openMenu(e, pin, i)}
         >
-          <span className="ab-pin-icon">{pin.icon === "favicon" ? <PageIcon src={pin.favicon} size={18} /> : <Icon name={pin.icon} size={18} />}</span>
+          <span className="ab-pin-icon">
+            {pin.icon === "favicon" ? <PageIcon src={pin.favicon} size={18} /> : <Icon name={pin.icon} size={18} />}
+          </span>
         </button>
       ))}
       {menu.element}

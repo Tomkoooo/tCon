@@ -39,7 +39,10 @@ export function PhaseChip({ task }: { task: Task }) {
   const { phase, since } = taskPhase(task);
   const t = elapsed(since);
   return (
-    <span className={`tk-phase tk-phase-${phase}`} title={`Agent phase: ${PHASE_LABEL[phase]}${t ? `, started ${t} ago` : ""}`}>
+    <span
+      className={`tk-phase tk-phase-${phase}`}
+      title={`Agent phase: ${PHASE_LABEL[phase]}${t ? `, started ${t} ago` : ""}`}
+    >
       {PHASE_LABEL[phase]}
       {t && <span className="tk-phase-time"> · {t}</span>}
     </span>
@@ -51,7 +54,11 @@ function Row({ e, showProject }: { e: AgentEntry; showProject: boolean }) {
   return (
     <div className={`tka-row tka-${e.view.kind}`}>
       <AgentChip task={e.task} compact />
-      <button className="tka-main" onClick={() => e.projectId && openBoard(e.projectId, e.task.id)} title="Open the task">
+      <button
+        className="tka-main"
+        onClick={() => e.projectId && openBoard(e.projectId, e.task.id)}
+        title="Open the task"
+      >
         <span className="tka-line">
           <span className="tka-id">{e.task.id}</span>
           <span className="tka-title">{e.task.title}</span>
@@ -65,7 +72,12 @@ function Row({ e, showProject }: { e: AgentEntry; showProject: boolean }) {
         </span>
       </button>
       {live && e.task.paneId && (
-        <button className="sb-icon-btn" title="Open agent terminal" aria-label="Open agent terminal" onClick={() => openAgentTerminal(e.root, e.task.id)}>
+        <button
+          className="sb-icon-btn"
+          title="Open agent terminal"
+          aria-label="Open agent terminal"
+          onClick={() => openAgentTerminal(e.root, e.task.id)}
+        >
           <Icon name="terminal" size={14} />
         </button>
       )}
@@ -112,11 +124,20 @@ export function AgentStatusItem() {
   const roots = boardRoots();
   return (
     <div className="tka-anchor" ref={ref}>
-      <button className={`sb-item clickable${c.needsYou ? " attn" : ""}`} title="Task agents" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button
+        className={`sb-item clickable${c.needsYou ? " attn" : ""}`}
+        title="Task agents"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         <ClaudeMark size={11} />
         {parts.length ? parts.join(" · ") : online ? "agents idle" : "agents"}
         {paused && <span className="sb-sep">· stopped</span>}
-        {!online && <span className="sb-sep" title="No connection to Claude: agents wait and continue when it's back">· offline, paused</span>}
+        {!online && (
+          <span className="sb-sep" title="No connection to Claude: agents wait and continue when it's back">
+            · offline, paused
+          </span>
+        )}
       </button>
       {open && (
         <div className="tka-pop" role="dialog" aria-label="Task agents">
@@ -124,7 +145,10 @@ export function AgentStatusItem() {
             <span className="tka-head-title">Task agents</span>
             <span className="sb-spacer" />
             {paused ? (
-              <button className="btn small" onClick={() => roots.forEach((r) => void resumeQueue(r))}><Icon name="play" size={12} />Resume all</button>
+              <button className="btn small" onClick={() => roots.forEach((r) => void resumeQueue(r))}>
+                <Icon name="play" size={12} />
+                Resume all
+              </button>
             ) : (
               <button className="btn small ghost" onClick={() => roots.forEach((r) => void stopAfterCurrent(r))} title="Running agents finish their task; no new ones start, on every board">
                 <Icon name="pause" size={12} />Stop all after this one
@@ -141,12 +165,16 @@ export function AgentStatusItem() {
                   {st?.board.settings.paused && <span className="tka-paused">stopped</span>}
                   <span className="sb-spacer" />
                   {st?.board.settings.paused ? (
-                    <button className="tk-link" onClick={() => void resumeQueue(root)}>Resume</button>
+                    <button className="tk-link" onClick={() => void resumeQueue(root)}>
+                      Resume
+                    </button>
                   ) : (
                     <button className="tk-link" onClick={() => void stopAfterCurrent(root)}>Stop after this one</button>
                   )}
                 </div>
-                {list.map((e) => <Row key={e.task.id} e={e} showProject={false} />)}
+                {list.map((e) => (
+                  <Row key={e.task.id} e={e} showProject={false} />
+                ))}
               </div>
             );
           })}

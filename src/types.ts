@@ -67,7 +67,11 @@ export interface EditorTab {
    *  "dashboard" = the cross-project task dashboard (path is virtual) */
   kind?: "board" | "browser" | "help" | "commit" | "dashboard";
 }
-export interface EditorGroup { id: string; tabs: EditorTab[]; activeTabId: string | null }
+export interface EditorGroup {
+  id: string;
+  tabs: EditorTab[];
+  activeTabId: string | null;
+}
 
 export type PanelPosition = "bottom" | "top" | "left" | "right";
 
@@ -105,11 +109,24 @@ export interface Project {
   sidebarWidth: number;
 }
 
-export interface RecentPath { path: string; lastUsed: number; pinned: boolean }
+export interface RecentPath {
+  path: string;
+  lastUsed: number;
+  pinned: boolean;
+}
 
-export interface Profile { id: string; name: string; color: string; env: Record<string, string> }
+export interface Profile {
+  id: string;
+  name: string;
+  color: string;
+  env: Record<string, string>;
+}
 
-export interface GitFileStatus { path: string; index: string; worktree: string }
+export interface GitFileStatus {
+  path: string;
+  index: string;
+  worktree: string;
+}
 export interface GitStatus {
   isRepo: boolean;
   root?: string | null;
@@ -141,7 +158,10 @@ export type GitOp =
   | { op: "stashPop" };
 
 /** A Claude Code login = one CLAUDE_CONFIG_DIR (null = the default ~/.claude). */
-export interface Account { id: string; configDir: string | null }
+export interface Account {
+  id: string;
+  configDir: string | null;
+}
 
 /** Subset of `claude auth status --json`. */
 export interface AuthStatus {
@@ -170,17 +190,58 @@ export interface LinkIssue { item: string; problem: "missing" | "notLinked" | "w
 export interface AccountLinks { dir: string; issues: LinkIssue[] }
 export interface OrphanDir { dir: string; hasCredentials: boolean }
 export type CommitSync = "outgoing" | "incoming" | "local";
-export interface GitCommit { id: string; shortId: string; summary: string; author: string; time: number; parents: string[]; refs: string[]; sync?: CommitSync | null }
+export interface GitCommit {
+  id: string;
+  shortId: string;
+  summary: string;
+  author: string;
+  time: number;
+  parents: string[];
+  refs: string[];
+  sync?: CommitSync | null;
+}
 /** git_commit_details: lazily loaded for the graph's hover card. */
 export interface GitCommitDetails {
-  id: string; summary: string; body: string; author: string; authorEmail: string; time: number; parents: string[];
-  filesChanged: number; insertions: number; deletions: number; remoteUrl?: string | null;
+  id: string;
+  summary: string;
+  body: string;
+  author: string;
+  authorEmail: string;
+  time: number;
+  parents: string[];
+  filesChanged: number;
+  insertions: number;
+  deletions: number;
+  remoteUrl?: string | null;
 }
-export interface GitBranch { name: string; isRemote: boolean; isHead: boolean; upstream?: string | null; target: string }
-export interface GitWorktree { name: string; path: string; branch?: string | null; isMain: boolean }
+export interface GitBranch {
+  name: string;
+  isRemote: boolean;
+  isHead: boolean;
+  upstream?: string | null;
+  target: string;
+}
+export interface GitWorktree {
+  name: string;
+  path: string;
+  branch?: string | null;
+  isMain: boolean;
+}
 
-export interface FsEntry { name: string; path: string; isDir: boolean; isSymlink: boolean; size: number; modified: number }
-export interface FileContent { content: string; isBinary: boolean; tooLarge: boolean; size: number }
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  isSymlink: boolean;
+  size: number;
+  modified: number;
+}
+export interface FileContent {
+  content: string;
+  isBinary: boolean;
+  tooLarge: boolean;
+  size: number;
+}
 
 /** Emitted as "fs-changed" by fs_watch. */
 export interface FsChangedEvent { root: string; paths: string[]; git: boolean }

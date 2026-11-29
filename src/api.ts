@@ -45,7 +45,8 @@ export const api = {
 
   // Git
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
-  gitLog: (path: string, limit = 200, currentOnly = false) => invoke<GitCommit[]>("git_log", { path, limit, currentOnly }),
+  gitLog: (path: string, limit = 200, currentOnly = false) =>
+    invoke<GitCommit[]>("git_log", { path, limit, currentOnly }),
   gitCommitDetails: (root: string, id: string) => invoke<GitCommitDetails>("git_commit_details", { root, id }),
   gitCommitDiff: (root: string, id: string) => invoke<string>("git_commit_diff", { root, id }),
   gitBranches: (path: string) => invoke<GitBranch[]>("git_branches", { path }),
@@ -78,6 +79,10 @@ export const api = {
   configRead: (name: string) => invoke<string>("config_read", { name }),
   configWrite: (name: string, content: string) => invoke<void>("config_write", { name, content }),
 
+  // Security
+  securityAudit: (configDirs: (string | null)[]) => invoke<AccountAudit[]>("security_audit", { configDirs }),
+  securityFixPermissions: (configDirs: (string | null)[]) => invoke<number>("security_fix_permissions", { configDirs }),
+  securityKeychainAcl: () => invoke<KeychainAcl[]>("security_keychain_acl"),
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),

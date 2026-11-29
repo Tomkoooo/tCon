@@ -182,7 +182,10 @@ export const useTasks = create<TasksState>((set, get) => {
       const desc = [p.description, description.trim()].filter(Boolean).join("\n\n");
       const t = await get().create(root, p.title, desc, status);
       if (!t || (!p.priority && !p.labels.length)) return t;
-      return get().update(root, t.id, { ...(p.priority ? { priority: p.priority } : {}), ...(p.labels.length ? { labels: p.labels } : {}) });
+      return get().update(root, t.id, {
+        ...(p.priority ? { priority: p.priority } : {}),
+        ...(p.labels.length ? { labels: p.labels } : {}),
+      });
     },
 
     async update(root, id, patch) {
@@ -250,18 +253,20 @@ export const useTasks = create<TasksState>((set, get) => {
         const del = new Set(ops.filter((o) => o.delete).map((o) => o.id));
         const columns: Record<string, string[]> = {};
         for (const [k, v] of Object.entries(st.columns)) columns[k] = v.filter((x) => !del.has(x));
-        const tasks = st.tasks.filter((t) => !del.has(t.id)).map((t) => {
-          const op = ops.find((o) => o.id === t.id);
-          if (!op) return t;
-          const { log: _log, ...fields } = op.patch ?? {};
-          const next = { ...t, ...fields } as Task;
-          if (op.column && op.column !== t.status) {
-            for (const k of Object.keys(columns)) columns[k] = columns[k].filter((x) => x !== t.id);
-            columns[op.column] = [...(columns[op.column] ?? []), t.id];
-            next.status = op.column;
-          }
-          return next;
-        });
+        const tasks = st.tasks
+          .filter((t) => !del.has(t.id))
+          .map((t) => {
+            const op = ops.find((o) => o.id === t.id);
+            if (!op) return t;
+            const { log: _log, ...fields } = op.patch ?? {};
+            const next = { ...t, ...fields } as Task;
+            if (op.column && op.column !== t.status) {
+              for (const k of Object.keys(columns)) columns[k] = columns[k].filter((x) => x !== t.id);
+              columns[op.column] = [...(columns[op.column] ?? []), t.id];
+              next.status = op.column;
+            }
+            return next;
+          });
         setEntry(root, { state: { ...st, tasks, columns } });
       }
       try {
@@ -290,11 +295,13 @@ export const useTasks = create<TasksState>((set, get) => {
     async setQueue(root, queue, batch) {
       root = trim(root);
       const st = get().boards[root]?.state;
-      if (st) setEntry(root, { state: { ...st, board: { ...st.board, runQueue: queue, batch: batch ?? st.board.batch } } });
+      if (st)
+        setEntry(root, { state: { ...st, board: { ...st.board, runQueue: queue, batch: batch ?? st.board.batch } } });
       try {
         const board = await tasksApi.setQueue(root, queue, batch);
         const cur = get().boards[root]?.state;
-        if (cur) setEntry(root, { state: { ...cur, board: { ...cur.board, runQueue: board.runQueue, batch: board.batch } } });
+        if (cur)
+          setEntry(root, { state: { ...cur, board: { ...cur.board, runQueue: board.runQueue, batch: board.batch } } });
       } catch (e) {
         fail(e);
         void get().load(root);
@@ -342,10 +349,13 @@ export function taskById(root: string, id: string): Task | undefined {
 const timers = new Map<string, number>();
 function scheduleLoad(root: string, delay = 120) {
   window.clearTimeout(timers.get(root));
-  timers.set(root, window.setTimeout(() => {
-    timers.delete(root);
-    void useTasks.getState().load(root);
-  }, delay));
+  timers.set(
+    root,
+    window.setTimeout(() => {
+      timers.delete(root);
+      void useTasks.getState().load(root);
+    }, delay),
+  );
 }
 
 let installed = false;
@@ -357,7 +367,8 @@ export function installTaskWatchers(): () => void {
     const root = trim(payload.root);
     if (!useTasks.getState().boards[root]) return;
     const prefix = `${root}/.tcon/`;
-    if (!payload.paths.length || payload.paths.some((p) => p.startsWith(prefix) || p === `${root}/.tcon`)) scheduleLoad(root);
+    if (!payload.paths.length || payload.paths.some((p) => p.startsWith(prefix) || p === `${root}/.tcon`))
+      scheduleLoad(root);
   });
   const offRefresh = onRefresh(null, () => {
     for (const root of Object.keys(useTasks.getState().boards)) scheduleLoad(root, 0);

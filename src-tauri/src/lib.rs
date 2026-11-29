@@ -48,7 +48,12 @@ fn pty_write(state: State<'_, PtyManager>, pane_id: String, data: String) -> Res
 }
 
 #[tauri::command]
-fn pty_resize(state: State<'_, PtyManager>, pane_id: String, cols: u16, rows: u16) -> Result<(), String> {
+fn pty_resize(
+    state: State<'_, PtyManager>,
+    pane_id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     state.resize(&pane_id, cols, rows).map_err(e)
 }
 
@@ -102,7 +107,9 @@ fn setting_set(db: State<'_, Db>, key: String, value: String) -> Result<(), Stri
 }
 #[tauri::command]
 fn home_dir() -> String {
-    dirs::home_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into())
+    dirs::home_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "/".into())
 }
 
 /// Custom menu: like the default, but without "Close Window" (⌘W closes panes here).
@@ -114,7 +121,13 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         true,
         &[
             &P::about(app, None, None)?,
-            &tauri::menu::MenuItem::with_id(app, "tcon.checkForUpdates", "Check for Updates…", true, None::<&str>)?,
+            &tauri::menu::MenuItem::with_id(
+                app,
+                "tcon.checkForUpdates",
+                "Check for Updates…",
+                true,
+                None::<&str>,
+            )?,
             &P::separator(app)?,
             &P::hide(app, None)?,
             &P::hide_others(app, None)?,
@@ -138,9 +151,15 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
         ],
     )?;
     let view = Submenu::with_items(app, "View", true, &[&P::fullscreen(app, None)?])?;
-    let window = Submenu::with_items(app, "Window", true, &[&P::minimize(app, None)?, &P::maximize(app, None)?])?;
+    let window = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[&P::minimize(app, None)?, &P::maximize(app, None)?],
+    )?;
     // Custom items carry a frontend command id; on_menu_event forwards it as "menu-command".
-    let help_item = tauri::menu::MenuItem::with_id(app, "tcon.help", "tCon Help", true, None::<&str>)?;
+    let help_item =
+        tauri::menu::MenuItem::with_id(app, "tcon.help", "tCon Help", true, None::<&str>)?;
     let help = Submenu::with_items(app, "Help", true, &[&help_item])?;
     Menu::with_items(app, &[&app_menu, &edit, &view, &window, &help])
 }
@@ -190,10 +209,10 @@ pub fn run() {
         })
         // Closing the main window hides it while background mode is on.
         .on_window_event(|w, ev| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
-                if w.label() == background::MAIN_LABEL {
-                    background::on_main_close(w, api);
-                }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = ev
+                && w.label() == background::MAIN_LABEL
+            {
+                background::on_main_close(w, api);
             }
         })
         // browser::guard_invoke: pages in the integrated browser (`browser-*` webviews) never reach commands.
@@ -329,7 +348,11 @@ pub fn run() {
             }
             // Dock icon clicked while the main window is hidden.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = &event {
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows: false,
+                ..
+            } = &event
+            {
                 background::show_main(app);
             }
         });

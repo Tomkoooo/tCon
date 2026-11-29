@@ -38,6 +38,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
       - run: npm run build
       # package.json, Cargo.toml/Cargo.lock and tauri.conf.json must carry the same version
       - run: npm run version:check
@@ -70,7 +73,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
           toolchain: stable
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # NOTE: `cargo fmt --check` is intentionally not run yet: the code base is not
       # rustfmt-clean. Run `cargo fmt` once, then add the check here.

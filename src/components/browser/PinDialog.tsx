@@ -8,7 +8,12 @@ import { ColorPicker, Field, Segmented } from "../ui";
 import { Icon } from "../icons";
 import { PageIcon } from "./BrowserTab";
 
-const ICON_LABELS: Partial<Record<PinIcon, string>> = { favicon: "Site icon", database: "Database", server: "Server", chart: "Dashboard" };
+const ICON_LABELS: Partial<Record<PinIcon, string>> = {
+  favicon: "Site icon",
+  database: "Database",
+  server: "Server",
+  chart: "Dashboard",
+};
 
 export function PinDialog() {
   const draft = usePinDialog((s) => s.draft);
@@ -53,7 +58,11 @@ export function PinDialog() {
   };
 
   return (
-    <Modal title={isNew ? "Pin to Sidebar" : "Edit Pinned App"} subtitle="Shown in the activity bar, opens in the built-in browser" onClose={close}>
+    <Modal
+      title={isNew ? "Pin to Sidebar" : "Edit Pinned App"}
+      subtitle="Shown in the activity bar, opens in the built-in browser"
+      onClose={close}
+    >
       <div
         className="modal-body"
         onKeyDown={(e) => {
@@ -128,8 +137,12 @@ export function PinDialog() {
           </button>
         )}
         <span className="spacer" />
-        <button className="btn ghost" onClick={close}>Cancel</button>
-        <button className="btn primary" onClick={save}>{isNew ? "Pin" : "Save"}</button>
+        <button className="btn ghost" onClick={close}>
+          Cancel
+        </button>
+        <button className="btn primary" onClick={save}>
+          {isNew ? "Pin" : "Save"}
+        </button>
       </div>
     </Modal>
   );

@@ -159,7 +159,8 @@ function bump(arg, dry) {
     else writeFileSync(join(root, f), text);
   }
   console.log(`${current} -> ${version}`);
-  if (!dry) console.log(`Next: fill in the CHANGELOG section for ${version}, commit ("Release v${version}") and push to main.`);
+  if (!dry)
+    console.log(`Next: fill in the CHANGELOG section for ${version}, commit ("Release v${version}") and push to main.`);
 }
 
 const args = process.argv.slice(2);

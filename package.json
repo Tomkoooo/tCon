@@ -18,7 +18,13 @@
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "tauri": "tauri",
     "version:bump": "node scripts/bump-version.mjs",
-    "version:check": "node scripts/bump-version.mjs --check"
+    "version:check": "node scripts/bump-version.mjs --check",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check:web": "tsc --noEmit && npm run lint && npm run format:check && npm test && npm run version:check",
+    "check:rust": "cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+    "check": "npm run check:web && npm run check:rust && npm run build"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
@@ -55,6 +61,8 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",
     "material-icon-theme": "^5.40.0",
+    "oxlint": "^1.95.0",
+    "prettier": "^3.10.1",
     "typescript": "~7.0.2",
     "vite": "^8.0.16"
   }

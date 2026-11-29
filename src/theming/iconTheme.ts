@@ -19,7 +19,13 @@ export interface LoadedIconTheme {
 }
 
 export function builtinIconTheme(): LoadedIconTheme {
-  return { id: BUILTIN_ICON_THEME_ID, label: BUILTIN_ICON_THEME_LABEL, data: builtinMaterial as IconThemeData, baseDir: null, fonts: {} };
+  return {
+    id: BUILTIN_ICON_THEME_ID,
+    label: BUILTIN_ICON_THEME_LABEL,
+    data: builtinMaterial as IconThemeData,
+    baseDir: null,
+    fonts: {},
+  };
 }
 
 /** Resolve `rel` against `dir` (handles ./ and ../). */
@@ -62,21 +68,109 @@ export async function loadIconTheme(entry: ThemeEntry): Promise<LoadedIconTheme>
 // ---- language ids (icon themes like Seti map most files via VS Code language ids) ----
 
 const EXT_LANG: Record<string, string> = {
-  ts: "typescript", mts: "typescript", cts: "typescript", tsx: "typescriptreact", js: "javascript", cjs: "javascript", mjs: "javascript",
-  jsx: "javascriptreact", json: "json", jsonc: "jsonc", json5: "json5", md: "markdown", markdown: "markdown", mdx: "mdx",
-  css: "css", scss: "scss", sass: "sass", less: "less", html: "html", htm: "html", xml: "xml", svg: "xml", yml: "yaml", yaml: "yaml",
-  toml: "toml", ini: "ini", py: "python", pyi: "python", rs: "rust", go: "go", rb: "ruby", php: "php", java: "java", kt: "kotlin",
-  kts: "kotlin", swift: "swift", c: "c", h: "c", cpp: "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", cs: "csharp", fs: "fsharp",
-  sh: "shellscript", bash: "shellscript", zsh: "shellscript", fish: "fish", ps1: "powershell", bat: "bat", cmd: "bat",
-  sql: "sql", lua: "lua", dart: "dart", r: "r", pl: "perl", pm: "perl", scala: "scala", ex: "elixir", exs: "elixir",
-  erl: "erlang", hs: "haskell", clj: "clojure", coffee: "coffeescript", groovy: "groovy", gradle: "groovy", vue: "vue",
-  svelte: "svelte", hbs: "handlebars", handlebars: "handlebars", pug: "jade", jade: "jade", cshtml: "razor", txt: "plaintext",
-  log: "log", diff: "diff", patch: "diff", dockerfile: "dockerfile", tf: "terraform", graphql: "graphql", gql: "graphql",
-  proto: "proto3", zig: "zig", nim: "nim", jl: "julia", ml: "ocaml", vim: "viml", tex: "latex", m: "objective-c", mm: "objective-cpp",
+  ts: "typescript",
+  mts: "typescript",
+  cts: "typescript",
+  tsx: "typescriptreact",
+  js: "javascript",
+  cjs: "javascript",
+  mjs: "javascript",
+  jsx: "javascriptreact",
+  json: "json",
+  jsonc: "jsonc",
+  json5: "json5",
+  md: "markdown",
+  markdown: "markdown",
+  mdx: "mdx",
+  css: "css",
+  scss: "scss",
+  sass: "sass",
+  less: "less",
+  html: "html",
+  htm: "html",
+  xml: "xml",
+  svg: "xml",
+  yml: "yaml",
+  yaml: "yaml",
+  toml: "toml",
+  ini: "ini",
+  py: "python",
+  pyi: "python",
+  rs: "rust",
+  go: "go",
+  rb: "ruby",
+  php: "php",
+  java: "java",
+  kt: "kotlin",
+  kts: "kotlin",
+  swift: "swift",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  cs: "csharp",
+  fs: "fsharp",
+  sh: "shellscript",
+  bash: "shellscript",
+  zsh: "shellscript",
+  fish: "fish",
+  ps1: "powershell",
+  bat: "bat",
+  cmd: "bat",
+  sql: "sql",
+  lua: "lua",
+  dart: "dart",
+  r: "r",
+  pl: "perl",
+  pm: "perl",
+  scala: "scala",
+  ex: "elixir",
+  exs: "elixir",
+  erl: "erlang",
+  hs: "haskell",
+  clj: "clojure",
+  coffee: "coffeescript",
+  groovy: "groovy",
+  gradle: "groovy",
+  vue: "vue",
+  svelte: "svelte",
+  hbs: "handlebars",
+  handlebars: "handlebars",
+  pug: "jade",
+  jade: "jade",
+  cshtml: "razor",
+  txt: "plaintext",
+  log: "log",
+  diff: "diff",
+  patch: "diff",
+  dockerfile: "dockerfile",
+  tf: "terraform",
+  graphql: "graphql",
+  gql: "graphql",
+  proto: "proto3",
+  zig: "zig",
+  nim: "nim",
+  jl: "julia",
+  ml: "ocaml",
+  vim: "viml",
+  tex: "latex",
+  m: "objective-c",
+  mm: "objective-cpp",
 };
 const NAME_LANG: Record<string, string> = {
-  dockerfile: "dockerfile", makefile: "makefile", gnumakefile: "makefile", ".gitignore": "ignore", ".dockerignore": "ignore",
-  ".npmignore": "ignore", "cmakelists.txt": "cmake", gemfile: "ruby", rakefile: "ruby", ".bashrc": "shellscript", ".zshrc": "shellscript",
+  dockerfile: "dockerfile",
+  makefile: "makefile",
+  gnumakefile: "makefile",
+  ".gitignore": "ignore",
+  ".dockerignore": "ignore",
+  ".npmignore": "ignore",
+  "cmakelists.txt": "cmake",
+  gemfile: "ruby",
+  rakefile: "ruby",
+  ".bashrc": "shellscript",
+  ".zshrc": "shellscript",
 };
 
 function languageOf(lowerName: string): string | undefined {
@@ -95,18 +189,22 @@ function pick(maps: IconMaps[], key: keyof IconMaps, name: string): string | und
 }
 
 /** VS Code's lookup order: file name → longest extension → language id → default. */
-export function resolveIconId(theme: LoadedIconTheme, name: string, opts: { dir?: boolean; open?: boolean; light?: boolean; root?: boolean }): string | undefined {
+export function resolveIconId(
+  theme: LoadedIconTheme,
+  name: string,
+  opts: { dir?: boolean; open?: boolean; light?: boolean; root?: boolean },
+): string | undefined {
   const d = theme.data;
   const maps: IconMaps[] = opts.light && d.light ? [d.light, d] : [d];
   const lower = name.toLowerCase();
   if (opts.dir) {
     if (opts.root) {
-      const r = opts.open ? d.rootFolderExpanded ?? d.rootFolder : d.rootFolder;
+      const r = opts.open ? (d.rootFolderExpanded ?? d.rootFolder) : d.rootFolder;
       if (r) return r;
     }
     return opts.open
-      ? pick(maps, "folderNamesExpanded", lower) ?? d.folderExpanded ?? d.folder
-      : pick(maps, "folderNames", lower) ?? d.folder;
+      ? (pick(maps, "folderNamesExpanded", lower) ?? d.folderExpanded ?? d.folder)
+      : (pick(maps, "folderNames", lower) ?? d.folder);
   }
   const byName = pick(maps, "fileNames", lower) ?? pick(maps, "fileNames", name);
   if (byName) return byName;
@@ -125,7 +223,11 @@ export type ResolvedIcon =
   | { kind: "asset"; path: string }
   | { kind: "glyph"; char: string; color?: string; family: string; size?: string };
 
-export function resolveIcon(theme: LoadedIconTheme, name: string, opts: { dir?: boolean; open?: boolean; light?: boolean; root?: boolean }): ResolvedIcon | null {
+export function resolveIcon(
+  theme: LoadedIconTheme,
+  name: string,
+  opts: { dir?: boolean; open?: boolean; light?: boolean; root?: boolean },
+): ResolvedIcon | null {
   const id = resolveIconId(theme, name, opts);
   if (!id) return null;
   if (!theme.baseDir) return { kind: "url", url: `/file-icons/${id}.svg` };
@@ -136,7 +238,13 @@ export function resolveIcon(theme: LoadedIconTheme, name: string, opts: { dir?: 
     const fontId = def.fontId ?? theme.data.fonts?.[0]?.id;
     const font = fontId ? theme.fonts[fontId] : undefined;
     if (!font) return null;
-    return { kind: "glyph", char: glyph(def.fontCharacter), color: def.fontColor, family: font.family, size: def.fontSize ?? font.size };
+    return {
+      kind: "glyph",
+      char: glyph(def.fontCharacter),
+      color: def.fontColor,
+      family: font.family,
+      size: def.fontSize ?? font.size,
+    };
   }
   return null;
 }

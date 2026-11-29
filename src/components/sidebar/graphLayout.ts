@@ -31,11 +31,16 @@ export interface GraphRow {
 
 /** Lane colours: theme tokens (VS Code's scmGraph.* colours) with fallbacks. Blue, yellow, pink, green, purple, teal. */
 export const GRAPH_COLORS = [
-  "var(--graph-1, #59a4f9)", "var(--graph-2, #ffb000)", "var(--graph-3, #dc267f)",
-  "var(--graph-4, #3fb950)", "var(--graph-5, #b66dff)", "var(--graph-6, #40b0a6)",
+  "var(--graph-1, #59a4f9)",
+  "var(--graph-2, #ffb000)",
+  "var(--graph-3, #dc267f)",
+  "var(--graph-4, #3fb950)",
+  "var(--graph-5, #b66dff)",
+  "var(--graph-6, #40b0a6)",
 ];
 
-export const graphColor = (c: number) => GRAPH_COLORS[((c % GRAPH_COLORS.length) + GRAPH_COLORS.length) % GRAPH_COLORS.length];
+export const graphColor = (c: number) =>
+  GRAPH_COLORS[((c % GRAPH_COLORS.length) + GRAPH_COLORS.length) % GRAPH_COLORS.length];
 
 export interface GraphGeometry {
   /** width of one lane, px */
@@ -55,8 +60,10 @@ export const laneX = (lane: number, g: GraphGeometry) => g.pad + lane * g.laneW 
  * and joins the straight lines of the neighbouring rows without a kink.
  */
 export function segmentPath(s: GraphSegment, g: GraphGeometry): string {
-  const x1 = laneX(s.x1, g), x2 = laneX(s.x2, g);
-  const y1 = s.y1 * g.rowH, y2 = s.y2 * g.rowH;
+  const x1 = laneX(s.x1, g),
+    x2 = laneX(s.x2, g);
+  const y1 = s.y1 * g.rowH,
+    y2 = s.y2 * g.rowH;
   if (s.x1 === s.x2) return `M${x1} ${y1}V${y2}`;
   const ym = (y1 + y2) / 2;
   return `M${x1} ${y1}C${x1} ${ym} ${x2} ${ym} ${x2} ${y2}`;
@@ -138,7 +145,10 @@ export function computeGraph(commits: GitCommit[]): GraphRow[] {
 
     let width = Math.max(lane + 1, lanes.length);
     for (let j = before.length - 1; j >= 0; j--) {
-      if (before[j] !== null) { width = Math.max(width, j + 1); break; }
+      if (before[j] !== null) {
+        width = Math.max(width, j + 1);
+        break;
+      }
     }
 
     rows.push({ commit, lane, color, segments, width, isMerge: parents.length > 1 });

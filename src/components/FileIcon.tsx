@@ -3,7 +3,17 @@ import { useTheming } from "../theming/store";
 import { resolveIcon, useAsset, type ResolvedIcon } from "../theming/iconTheme";
 
 /** File/folder icon from the active VS Code icon theme (workbench.iconTheme). */
-export function FileIcon({ name, dir, open, size = 16 }: { name: string; dir?: boolean; open?: boolean; size?: number }) {
+export function FileIcon({
+  name,
+  dir,
+  open,
+  size = 16,
+}: {
+  name: string;
+  dir?: boolean;
+  open?: boolean;
+  size?: number;
+}) {
   const light = !useIsDark();
   const theme = useTheming((s) => s.iconTheme);
   if (!theme) return <span className="file-icon" style={{ width: size, height: size }} />;
@@ -20,7 +30,13 @@ function Icon({ icon, size }: { icon: ResolvedIcon | null; size: number }) {
     return (
       <span
         className="file-icon file-icon-glyph"
-        style={{ ...box, fontFamily: icon.family, color: icon.color, fontSize: Math.round(size * pct), lineHeight: `${size}px` }}
+        style={{
+          ...box,
+          fontFamily: icon.family,
+          color: icon.color,
+          fontSize: Math.round(size * pct),
+          lineHeight: `${size}px`,
+        }}
       >
         {icon.char}
       </span>

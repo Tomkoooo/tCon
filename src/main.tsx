@@ -9,7 +9,8 @@ applyCachedVars(); // no flash of the default colors while the bundle loads
 // watchers. Both branches are dynamic imports so neither pulls in the other's code.
 const isQuick =
   new URLSearchParams(window.location.search).get("view") === "quick" ||
-  (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__?.metadata?.currentWindow?.label === "quick";
+  (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } }).__TAURI_INTERNALS__
+    ?.metadata?.currentWindow?.label === "quick";
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 

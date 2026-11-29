@@ -6,8 +6,12 @@ use tcon_core::tasks::{
 
 pub use tcon_core::tasks::{mark_closing, read_board, read_tasks, tcon_dir};
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -21,7 +25,12 @@ pub async fn tasks_init(root: String) -> Result<BoardState, String> {
 }
 
 #[tauri::command]
-pub async fn task_create(root: String, title: String, description: String, status: String) -> Result<Task, String> {
+pub async fn task_create(
+    root: String,
+    title: String,
+    description: String,
+    status: String,
+) -> Result<Task, String> {
     blocking(move || create(&root, &title, &description, &status)).await
 }
 
@@ -31,7 +40,12 @@ pub async fn task_update(root: String, id: String, patch: TaskPatch) -> Result<T
 }
 
 #[tauri::command]
-pub async fn task_move(root: String, id: String, column: String, index: usize) -> Result<BoardState, String> {
+pub async fn task_move(
+    root: String,
+    id: String,
+    column: String,
+    index: usize,
+) -> Result<BoardState, String> {
     blocking(move || move_task(&root, &id, &column, index)).await
 }
 
@@ -51,7 +65,11 @@ pub async fn task_bulk(root: String, ops: Vec<BulkOp>) -> Result<BulkResult, Str
 }
 
 #[tauri::command]
-pub async fn tasks_set_queue(root: String, queue: Vec<String>, batch: Option<Vec<String>>) -> Result<Board, String> {
+pub async fn tasks_set_queue(
+    root: String,
+    queue: Vec<String>,
+    batch: Option<Vec<String>>,
+) -> Result<Board, String> {
     blocking(move || set_queue(&root, queue, batch)).await
 }
 

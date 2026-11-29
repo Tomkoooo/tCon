@@ -12,16 +12,32 @@ use serde::Serialize;
 
 #[derive(Serialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct FsEntry { pub name: String, pub path: String, pub is_dir: bool, pub is_symlink: bool, pub size: u64, pub modified: i64 }
+pub struct FsEntry {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub is_symlink: bool,
+    pub size: u64,
+    pub modified: i64,
+}
 
 #[derive(Serialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
-pub struct FileContent { pub content: String, pub is_binary: bool, pub too_large: bool, pub size: u64 }
+pub struct FileContent {
+    pub content: String,
+    pub is_binary: bool,
+    pub too_large: bool,
+    pub size: u64,
+}
 
 /// Payload of the "fs-changed" event.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct FsChanged { pub root: String, pub paths: Vec<String>, pub git: bool }
+pub struct FsChanged {
+    pub root: String,
+    pub paths: Vec<String>,
+    pub git: bool,
+}
 
 struct WatchEntry {
     _watcher: RecommendedWatcher,
@@ -39,9 +55,13 @@ const BINARY_SNIFF: usize = 8 * 1024;
 const DEBOUNCE: Duration = Duration::from_millis(250);
 const MAX_EVENT_PATHS: usize = 500;
 
-fn e2s(e: impl std::fmt::Display) -> String { e.to_string() }
+fn e2s(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(e2s)?
 }
 
@@ -60,13 +80,23 @@ pub(crate) fn list_dir_sync(path: &str, show_hidden: bool) -> Result<Vec<FsEntry
     for ent in fs::read_dir(path).map_err(e2s)? {
         let Ok(ent) = ent else { continue };
         let name = ent.file_name().to_string_lossy().into_owned();
-        if name == ".git" || name == ".DS_Store" { continue; }
-        if !show_hidden && name.starts_with('.') { continue; }
+        if name == ".git" || name == ".DS_Store" {
+            continue;
+        }
+        if !show_hidden && name.starts_with('.') {
+            continue;
+        }
         let p = ent.path();
-        let Ok(lmeta) = fs::symlink_metadata(&p) else { continue };
+        let Ok(lmeta) = fs::symlink_metadata(&p) else {
+            continue;
+        };
         let is_symlink = lmeta.file_type().is_symlink();
         // For symlinks, report the target's kind/size when resolvable.
-        let meta = if is_symlink { fs::metadata(&p).unwrap_or(lmeta) } else { lmeta };
+        let meta = if is_symlink {
+            fs::metadata(&p).unwrap_or(lmeta)
+        } else {
+            lmeta
+        };
         out.push(FsEntry {
             name,
             path: p.to_string_lossy().into_owned(),
@@ -93,18 +123,38 @@ fn sort_entries(v: &mut [FsEntry]) {
 
 pub(crate) fn read_text_sync(path: &str) -> Result<FileContent, String> {
     let meta = fs::metadata(path).map_err(e2s)?;
-    if meta.is_dir() { return Err(format!("{path} is a directory")); }
+    if meta.is_dir() {
+        return Err(format!("{path} is a directory"));
+    }
     let size = meta.len();
     if size > MAX_READ_BYTES {
-        return Ok(FileContent { content: String::new(), is_binary: false, too_large: true, size });
+        return Ok(FileContent {
+            content: String::new(),
+            is_binary: false,
+            too_large: true,
+            size,
+        });
     }
     let mut buf = Vec::with_capacity(size as usize);
-    fs::File::open(path).map_err(e2s)?.read_to_end(&mut buf).map_err(e2s)?;
+    fs::File::open(path)
+        .map_err(e2s)?
+        .read_to_end(&mut buf)
+        .map_err(e2s)?;
     let sniff = &buf[..buf.len().min(BINARY_SNIFF)];
     if sniff.contains(&0) {
-        return Ok(FileContent { content: String::new(), is_binary: true, too_large: false, size });
+        return Ok(FileContent {
+            content: String::new(),
+            is_binary: true,
+            too_large: false,
+            size,
+        });
     }
-    Ok(FileContent { content: String::from_utf8_lossy(&buf).into_owned(), is_binary: false, too_large: false, size })
+    Ok(FileContent {
+        content: String::from_utf8_lossy(&buf).into_owned(),
+        is_binary: false,
+        too_large: false,
+        size,
+    })
 }
 
 pub(crate) use tcon_core::fsutil::write_text_sync;
@@ -122,10 +172,15 @@ pub(crate) fn create_project_dir_sync(path: &str, git_init: bool) -> Result<(), 
 /// Classify a changed absolute path relative to `root`.
 /// Returns (include_in_paths, is_git_change).
 fn classify(root: &Path, p: &Path) -> (bool, bool) {
-    let Ok(rel) = p.strip_prefix(root) else { return (true, false) };
+    let Ok(rel) = p.strip_prefix(root) else {
+        return (true, false);
+    };
     let comps: Vec<&std::ffi::OsStr> = rel
         .components()
-        .filter_map(|c| match c { Component::Normal(s) => Some(s), _ => None })
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s),
+            _ => None,
+        })
         .collect();
     if comps.first().map(|c| *c == ".git").unwrap_or(false) {
         let git = match comps.get(1).and_then(|s| s.to_str()) {
@@ -139,7 +194,9 @@ fn classify(root: &Path, p: &Path) -> (bool, bool) {
         };
         return (false, git);
     }
-    let excluded = comps.iter().any(|c| *c == "node_modules" || *c == "target" || *c == ".git");
+    let excluded = comps
+        .iter()
+        .any(|c| *c == "node_modules" || *c == "target" || *c == ".git");
     (!excluded, false)
 }
 
@@ -152,7 +209,10 @@ fn debounce_loop(
     emit: impl Fn(FsChanged),
 ) {
     loop {
-        let first = match rx.recv() { Ok(ev) => ev, Err(_) => return };
+        let first = match rx.recv() {
+            Ok(ev) => ev,
+            Err(_) => return,
+        };
         let mut paths: Vec<String> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut git = false;
@@ -160,8 +220,13 @@ fn debounce_loop(
         // listeners then get an empty `paths` list, which means "rescan everything".
         let mut rescan = false;
         let mut handle = |ev: notify::Result<notify::Event>| {
-            let Ok(ev) = ev else { rescan = true; return };
-            if ev.need_rescan() { rescan = true; }
+            let Ok(ev) = ev else {
+                rescan = true;
+                return;
+            };
+            if ev.need_rescan() {
+                rescan = true;
+            }
             for p in ev.paths {
                 // Map canonical prefix (e.g. /private/var) back to the root the caller used.
                 let p = match p.strip_prefix(&canon_root) {
@@ -171,9 +236,14 @@ fn debounce_loop(
                 let (include, g) = classify(&orig_root, &p);
                 git |= g;
                 if include {
-                    if paths.len() >= MAX_EVENT_PATHS { rescan = true; continue; }
+                    if paths.len() >= MAX_EVENT_PATHS {
+                        rescan = true;
+                        continue;
+                    }
                     let s = p.to_string_lossy().into_owned();
-                    if seen.insert(s.clone()) { paths.push(s); }
+                    if seen.insert(s.clone()) {
+                        paths.push(s);
+                    }
                 }
             }
         };
@@ -182,30 +252,53 @@ fn debounce_loop(
         let mut closed = false;
         loop {
             let now = Instant::now();
-            if now >= deadline { break; }
+            if now >= deadline {
+                break;
+            }
             match rx.recv_timeout(deadline - now) {
                 Ok(ev) => handle(ev),
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
-                Err(mpsc::RecvTimeoutError::Disconnected) => { closed = true; break; }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    closed = true;
+                    break;
+                }
             }
         }
         if rescan {
-            emit(FsChanged { root: root_key.clone(), paths: Vec::new(), git: true });
+            emit(FsChanged {
+                root: root_key.clone(),
+                paths: Vec::new(),
+                git: true,
+            });
         } else if !paths.is_empty() || git {
-            emit(FsChanged { root: root_key.clone(), paths, git });
+            emit(FsChanged {
+                root: root_key.clone(),
+                paths,
+                git,
+            });
         }
-        if closed { return; }
+        if closed {
+            return;
+        }
     }
 }
 
 fn normalize_root(root: &str) -> String {
     let t = root.trim_end_matches('/');
-    if t.is_empty() { "/".into() } else { t.to_string() }
+    if t.is_empty() {
+        "/".into()
+    } else {
+        t.to_string()
+    }
 }
 
 impl Watchers {
     /// Start (or ref-count) a watch on `root`; `emit` receives debounced change batches.
-    pub fn watch_with(&self, root: &str, emit: impl Fn(FsChanged) + Send + 'static) -> Result<(), String> {
+    pub fn watch_with(
+        &self,
+        root: &str,
+        emit: impl Fn(FsChanged) + Send + 'static,
+    ) -> Result<(), String> {
         let key = normalize_root(root);
         let mut map = self.inner.lock();
         if let Some(e) = map.get_mut(&key) {
@@ -216,13 +309,21 @@ impl Watchers {
         let canon = fs::canonicalize(&orig).map_err(e2s)?;
         let (tx, rx) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(tx).map_err(e2s)?;
-        watcher.watch(&canon, RecursiveMode::Recursive).map_err(e2s)?;
+        watcher
+            .watch(&canon, RecursiveMode::Recursive)
+            .map_err(e2s)?;
         let key2 = key.clone();
         std::thread::Builder::new()
             .name(format!("fs-watch:{key}"))
             .spawn(move || debounce_loop(rx, key2, canon, orig, emit))
             .map_err(e2s)?;
-        map.insert(key, WatchEntry { _watcher: watcher, refs: 1 });
+        map.insert(
+            key,
+            WatchEntry {
+                _watcher: watcher,
+                refs: 1,
+            },
+        );
         Ok(())
     }
 
@@ -262,7 +363,11 @@ pub async fn fs_create_project_dir(path: String, git_init: bool) -> Result<(), S
     blocking(move || create_project_dir_sync(&path, git_init)).await
 }
 #[tauri::command]
-pub fn fs_watch(app: tauri::AppHandle, state: tauri::State<'_, Watchers>, root: String) -> Result<(), String> {
+pub fn fs_watch(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Watchers>,
+    root: String,
+) -> Result<(), String> {
     crate::security::check_fs_access(&root)?;
     let sink = crate::events::TauriSink::new(app);
     state.watch_with(&root, move |payload| crate::events::emit(&*sink, "fs-changed", &payload))
@@ -281,7 +386,10 @@ mod tests {
         let d = std::env::temp_dir().join(format!(
             "tcon-fs-test-{tag}-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
         ));
         fs::create_dir_all(&d).unwrap();
         d
@@ -301,7 +409,11 @@ mod tests {
         std::os::unix::fs::symlink(d.join("zdir"), d.join("link")).unwrap();
 
         let p = d.to_str().unwrap();
-        let names: Vec<String> = list_dir_sync(p, false).unwrap().into_iter().map(|e| e.name).collect();
+        let names: Vec<String> = list_dir_sync(p, false)
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
         assert_eq!(names, vec!["Adir", "link", "zdir", "A.txt", "b.txt"]);
         let all = list_dir_sync(p, true).unwrap();
         let names: Vec<&str> = all.iter().map(|e| e.name.as_str()).collect();
@@ -343,12 +455,24 @@ mod tests {
     fn classify_paths() {
         let r = Path::new("/p");
         assert_eq!(classify(r, Path::new("/p/src/a.rs")), (true, false));
-        assert_eq!(classify(r, Path::new("/p/node_modules/x/y.js")), (false, false));
-        assert_eq!(classify(r, Path::new("/p/src-tauri/target/debug/x")), (false, false));
+        assert_eq!(
+            classify(r, Path::new("/p/node_modules/x/y.js")),
+            (false, false)
+        );
+        assert_eq!(
+            classify(r, Path::new("/p/src-tauri/target/debug/x")),
+            (false, false)
+        );
         assert_eq!(classify(r, Path::new("/p/.git/HEAD")), (false, true));
         assert_eq!(classify(r, Path::new("/p/.git/index")), (false, true));
-        assert_eq!(classify(r, Path::new("/p/.git/refs/heads/main")), (false, true));
-        assert_eq!(classify(r, Path::new("/p/.git/objects/ab/cdef")), (false, false));
+        assert_eq!(
+            classify(r, Path::new("/p/.git/refs/heads/main")),
+            (false, true)
+        );
+        assert_eq!(
+            classify(r, Path::new("/p/.git/objects/ab/cdef")),
+            (false, false)
+        );
         assert_eq!(classify(r, Path::new("/p/.git/index.lock")), (false, false));
     }
 
@@ -358,9 +482,22 @@ mod tests {
         let w = Watchers::default();
         let (tx, rx) = mpsc::channel::<FsChanged>();
         let tx2 = tx.clone();
-        w.watch_with(d.to_str().unwrap(), move |e| { let _ = tx.send(e); }).unwrap();
-        w.watch_with(d.to_str().unwrap(), move |e| { let _ = tx2.send(e); }).unwrap();
-        assert_eq!(w.inner.lock().get(&normalize_root(d.to_str().unwrap())).unwrap().refs, 2);
+        w.watch_with(d.to_str().unwrap(), move |e| {
+            let _ = tx.send(e);
+        })
+        .unwrap();
+        w.watch_with(d.to_str().unwrap(), move |e| {
+            let _ = tx2.send(e);
+        })
+        .unwrap();
+        assert_eq!(
+            w.inner
+                .lock()
+                .get(&normalize_root(d.to_str().unwrap()))
+                .unwrap()
+                .refs,
+            2
+        );
         std::thread::sleep(Duration::from_millis(200));
         fs::write(d.join("x.txt"), "1").unwrap();
         fs::create_dir(d.join("node_modules")).unwrap();
@@ -371,9 +508,14 @@ mod tests {
         let (mut saw_x, mut rescan) = (false, false);
         while !saw_x && !rescan {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
-            let ev = rx.recv_timeout(left).expect("no fs-changed event with x.txt");
+            let ev = rx
+                .recv_timeout(left)
+                .expect("no fs-changed event with x.txt");
             assert_eq!(ev.root, normalize_root(d.to_str().unwrap()));
-            assert!(!ev.paths.iter().any(|p| p.contains("node_modules/")), "{ev:?}");
+            assert!(
+                !ev.paths.iter().any(|p| p.contains("node_modules/")),
+                "{ev:?}"
+            );
             saw_x = ev.paths.iter().any(|p| p.ends_with("x.txt"));
             rescan = ev.paths.is_empty();
         }

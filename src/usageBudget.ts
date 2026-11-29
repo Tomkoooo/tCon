@@ -46,7 +46,10 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
 
 /** Board value (-1 = use the global one) → effective reserve. */
 export function effectiveReserve(board: { session: number; weekly: number }, global: UsageReserve): UsageReserve {
-  return { session: board.session < 0 ? global.session : board.session, weekly: board.weekly < 0 ? global.weekly : board.weekly };
+  return {
+    session: board.session < 0 ? global.session : board.session,
+    weekly: board.weekly < 0 ? global.weekly : board.weekly,
+  };
 }
 
 /** Board choice ("global" | "on" | "off") → whether to continue after the reset. */

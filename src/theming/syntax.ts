@@ -21,31 +21,80 @@ export const SYN_CLASSES: SynClass[] = [
   { name: "comment", tags: [t.comment, t.lineComment, t.blockComment, t.docComment], scopes: ["comment"] },
   { name: "keyword", tags: [t.keyword], scopes: ["keyword", "storage"] },
   { name: "control", tags: [t.controlKeyword], scopes: ["keyword.control", "keyword"] },
-  { name: "decl", tags: [t.definitionKeyword, t.modifier], scopes: ["storage.type", "storage.modifier", "storage", "keyword"] },
+  {
+    name: "decl",
+    tags: [t.definitionKeyword, t.modifier],
+    scopes: ["storage.type", "storage.modifier", "storage", "keyword"],
+  },
   { name: "module", tags: [t.moduleKeyword], scopes: ["keyword.control.import", "keyword.control", "keyword"] },
-  { name: "operator", tags: [t.operator, t.operatorKeyword, t.compareOperator, t.logicOperator, t.arithmeticOperator], scopes: ["keyword.operator"] },
+  {
+    name: "operator",
+    tags: [t.operator, t.operatorKeyword, t.compareOperator, t.logicOperator, t.arithmeticOperator],
+    scopes: ["keyword.operator"],
+  },
   { name: "string", tags: [t.string, t.special(t.string), t.character, t.docString], scopes: ["string"] },
   { name: "regexp", tags: [t.regexp], scopes: ["string.regexp", "string"] },
   { name: "escape", tags: [t.escape], scopes: ["constant.character.escape", "constant.character", "string"] },
   { name: "number", tags: [t.number, t.integer, t.float], scopes: ["constant.numeric", "constant"] },
   { name: "bool", tags: [t.bool, t.null, t.atom], scopes: ["constant.language", "constant"] },
-  { name: "constant", tags: [t.constant(t.variableName)], scopes: ["variable.other.constant", "constant.other", "variable"] },
-  { name: "function", tags: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))], scopes: ["entity.name.function", "support.function"] },
+  {
+    name: "constant",
+    tags: [t.constant(t.variableName)],
+    scopes: ["variable.other.constant", "constant.other", "variable"],
+  },
+  {
+    name: "function",
+    tags: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))],
+    scopes: ["entity.name.function", "support.function"],
+  },
   { name: "macro", tags: [t.macroName], scopes: ["entity.name.function.macro", "entity.name.function"] },
   { name: "type", tags: [t.typeName], scopes: ["entity.name.type", "support.type", "storage.type"] },
-  { name: "class", tags: [t.className, t.definition(t.className)], scopes: ["entity.name.type.class", "entity.name.class", "entity.name.type"] },
-  { name: "namespace", tags: [t.namespace], scopes: ["entity.name.namespace", "entity.name.type.module", "entity.name.type"] },
-  { name: "property", tags: [t.propertyName, t.definition(t.propertyName)], scopes: ["variable.other.property", "variable.other.object.property", "meta.object-literal.key", "support.type.property-name"] },
+  {
+    name: "class",
+    tags: [t.className, t.definition(t.className)],
+    scopes: ["entity.name.type.class", "entity.name.class", "entity.name.type"],
+  },
+  {
+    name: "namespace",
+    tags: [t.namespace],
+    scopes: ["entity.name.namespace", "entity.name.type.module", "entity.name.type"],
+  },
+  {
+    name: "property",
+    tags: [t.propertyName, t.definition(t.propertyName)],
+    scopes: [
+      "variable.other.property",
+      "variable.other.object.property",
+      "meta.object-literal.key",
+      "support.type.property-name",
+    ],
+  },
   { name: "variable", tags: [t.variableName], scopes: ["variable.other.readwrite", "variable"] },
-  { name: "definition", tags: [t.definition(t.variableName)], scopes: ["variable.other.readwrite", "meta.definition.variable", "variable"] },
+  {
+    name: "definition",
+    tags: [t.definition(t.variableName)],
+    scopes: ["variable.other.readwrite", "meta.definition.variable", "variable"],
+  },
   { name: "self", tags: [t.self], scopes: ["variable.language"] },
   { name: "label", tags: [t.labelName], scopes: ["entity.name.label"] },
   { name: "tag", tags: [t.tagName], scopes: ["entity.name.tag"] },
   { name: "attribute", tags: [t.attributeName], scopes: ["entity.other.attribute-name"] },
   { name: "attribute-value", tags: [t.attributeValue], scopes: ["string.quoted", "string"] },
-  { name: "punctuation", tags: [t.punctuation, t.separator, t.bracket, t.angleBracket, t.squareBracket, t.paren, t.brace], scopes: ["punctuation"] },
-  { name: "meta", tags: [t.meta, t.annotation, t.processingInstruction], scopes: ["meta.decorator", "entity.name.function.decorator", "meta.preprocessor"] },
-  { name: "heading", tags: [t.heading, t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], scopes: ["markup.heading", "entity.name.section"] },
+  {
+    name: "punctuation",
+    tags: [t.punctuation, t.separator, t.bracket, t.angleBracket, t.squareBracket, t.paren, t.brace],
+    scopes: ["punctuation"],
+  },
+  {
+    name: "meta",
+    tags: [t.meta, t.annotation, t.processingInstruction],
+    scopes: ["meta.decorator", "entity.name.function.decorator", "meta.preprocessor"],
+  },
+  {
+    name: "heading",
+    tags: [t.heading, t.heading1, t.heading2, t.heading3, t.heading4, t.heading5, t.heading6],
+    scopes: ["markup.heading", "entity.name.section"],
+  },
   { name: "link", tags: [t.link, t.url], scopes: ["markup.underline.link", "string.other.link"] },
   { name: "emphasis", tags: [t.emphasis], scopes: ["markup.italic"] },
   { name: "strong", tags: [t.strong], scopes: ["markup.bold"] },
@@ -72,7 +121,12 @@ export const themedHighlightStyle = HighlightStyle.define(
   })),
 );
 
-interface Selector { parts: number; index: number; fg?: string; fontStyle?: string }
+interface Selector {
+  parts: number;
+  index: number;
+  fg?: string;
+  fontStyle?: string;
+}
 
 /** Flatten rules to plain (non-descendant, non-exclusion) selectors. */
 function selectors(rules: TokenRule[]): Map<string, Selector[]> {
@@ -122,8 +176,16 @@ export function computeSyntax(rules: TokenRule[]): Record<string, string> {
     const fs = (fontStyle ?? "").split(/\s+/);
     out[synVar(c.name, "c")] = fg ?? "inherit";
     out[synVar(c.name, "fs")] = fs.includes("italic") ? "italic" : "normal";
-    out[synVar(c.name, "fw")] = fs.includes("bold") || (fontStyle === undefined && (c.name === "heading" || c.name === "strong")) ? "bold" : "normal";
-    out[synVar(c.name, "td")] = fs.includes("underline") || (fontStyle === undefined && c.name === "link") ? "underline" : fs.includes("strikethrough") || (fontStyle === undefined && c.name === "strike") ? "line-through" : "none";
+    out[synVar(c.name, "fw")] =
+      fs.includes("bold") || (fontStyle === undefined && (c.name === "heading" || c.name === "strong"))
+        ? "bold"
+        : "normal";
+    out[synVar(c.name, "td")] =
+      fs.includes("underline") || (fontStyle === undefined && c.name === "link")
+        ? "underline"
+        : fs.includes("strikethrough") || (fontStyle === undefined && c.name === "strike")
+          ? "line-through"
+          : "none";
   }
   // Default editor foreground from a scope-less rule (old-style themes).
   const global = rules.find((r) => r && r.scope == null && r.settings?.foreground);

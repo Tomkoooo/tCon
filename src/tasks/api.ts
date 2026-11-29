@@ -54,9 +54,11 @@ export const tasksApi = {
   create: (root: string, title: string, description: string, status: string) =>
     invoke<Task>("task_create", { root, title, description, status }),
   update: (root: string, id: string, patch: TaskPatch) => invoke<Task>("task_update", { root, id, patch }),
-  move: (root: string, id: string, column: string, index: number) => invoke<BoardState>("task_move", { root, id, column, index }),
+  move: (root: string, id: string, column: string, index: number) =>
+    invoke<BoardState>("task_move", { root, id, column, index }),
   remove: (root: string, id: string) => invoke<void>("task_delete", { root, id }),
-  bulk: (root: string, ops: BulkOp[]) => invoke<{ state: BoardState; failed: [string, string][] }>("task_bulk", { root, ops }),
+  bulk: (root: string, ops: BulkOp[]) =>
+    invoke<{ state: BoardState; failed: [string, string][] }>("task_bulk", { root, ops }),
   saveSettings: (root: string, settings: BoardSettings) => invoke<Board>("tasks_save_settings", { root, settings }),
   setQueue: (root: string, queue: string[], batch?: string[]) => invoke<Board>("tasks_set_queue", { root, queue, batch: batch ?? null }),
   worktreeAdd: (root: string, taskId: string, deps: string[] = []) =>

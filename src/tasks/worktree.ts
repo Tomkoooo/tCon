@@ -9,7 +9,11 @@ const note = (text: string, error = false) => useTasks.getState().setNotice(text
 
 export async function mergeTaskBranch(root: string, task: Task) {
   try {
-    await tasksApi.worktreeMerge(root, task.branch, planMeta(task).depends.map((d) => `tcon/${d}`));
+    await tasksApi.worktreeMerge(
+      root,
+      task.branch,
+      planMeta(task).depends.map((d) => `tcon/${d}`),
+    );
     await useTasks.getState().update(root, task.id, { log: `Merged ${task.branch} into the main checkout` });
     note(`Merged ${task.branch}. Remove the worktree when you're done with it.`);
   } catch (e) {

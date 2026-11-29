@@ -5,7 +5,12 @@ import { checkBudget, effectiveReserve, effectiveResume, resumeDelay } from "../
 import type { AccountUsageByWindow } from "../src/accountRotation.ts";
 
 const NOW = 1_800_000_000_000;
-const u = (percent: number | null, resetIn: number | null = 3_600_000) => ({ percent, resetAt: resetIn === null ? null : NOW + resetIn, at: NOW, message: "" });
+const u = (percent: number | null, resetIn: number | null = 3_600_000) => ({
+  percent,
+  resetAt: resetIn === null ? null : NOW + resetIn,
+  at: NOW,
+  message: "",
+});
 
 test("no reserve or no usage data never blocks", () => {
   assert.equal(checkBudget({ session: 0, weekly: 0 }, { session: u(99) }, NOW).blocked, false);
@@ -33,7 +38,10 @@ test("with two windows over budget it waits for the later reset", () => {
 });
 
 test("board values override the global ones", () => {
-  assert.deepEqual(effectiveReserve({ session: -1, weekly: 5 }, { session: 20, weekly: 30 }), { session: 20, weekly: 5 });
+  assert.deepEqual(effectiveReserve({ session: -1, weekly: 5 }, { session: 20, weekly: 30 }), {
+    session: 20,
+    weekly: 5,
+  });
   assert.equal(effectiveResume("global", true), true);
   assert.equal(effectiveResume("off", true), false);
   assert.equal(effectiveResume("on", false), true);

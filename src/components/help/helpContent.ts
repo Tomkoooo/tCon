@@ -115,8 +115,14 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Show weekly usage", how: "Settings → Claude → Show weekly usage (usage.showWeekly). Off, the weekly usage only appears while no 5-hour window is running.", action: { label: "Claude settings", settings: "claude" } },
       { title: "Switch accounts on usage limit", how: "Account chip → Auto-Switch on Usage Limit, or Settings → Accounts, for all sessions; or a board's Run queue → Switch accounts on usage limit for its agents only. tCon moves to the next account that isn't limited and resumes the session there. When every account is limited it stops, and switches to the account whose limit resets first at that time.", action: { label: "Accounts", settings: "accounts" } },
       { title: "Per-project account", how: "Pin a project to one account in Project Settings." },
-      { title: "What is shared", how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate." },
-      { title: "Where logins live", how: "Each account has its own CLAUDE_CONFIG_DIR under ~/.claude-accounts/. The default account uses ~/.claude." },
+      {
+        title: "What is shared",
+        how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate.",
+      },
+      {
+        title: "Where logins live",
+        how: "Each account has its own CLAUDE_CONFIG_DIR under ~/.claude-accounts/. The default account uses ~/.claude.",
+      },
     ],
   },
   {
@@ -131,8 +137,16 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Split the editor", how: "Move the active tab to a new group on the right, or drag a tab onto the right edge. Up to 4 groups.", commands: ["workbench.action.splitEditor"] },
       { title: "Switch tabs", how: "Cycle through editor and terminal tabs.", commands: ["workbench.action.nextTab", "workbench.action.previousTab"] },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },
-      { title: "Outside changes", how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.", commands: ["tcon.refresh"] },
-      { title: "Fonts", how: "Editor font family, size and line height are in Settings → Appearance.", action: { label: "Appearance", settings: "appearance" } },
+      {
+        title: "Outside changes",
+        how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.",
+        commands: ["tcon.refresh"],
+      },
+      {
+        title: "Fonts",
+        how: "Editor font family, size and line height are in Settings → Appearance.",
+        action: { label: "Appearance", settings: "appearance" },
+      },
     ],
   },
   {
@@ -140,14 +154,37 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Git",
     guide: "guide/git.md",
     items: [
-      { title: "Source Control", how: "Open the git view from the activity bar.", commands: ["workbench.view.scm"], action: { label: "Show Source Control", command: "workbench.view.scm" } },
-      { title: "Stage and commit", how: "Hover a file for stage, unstage, discard and open. Type a message and press ⌘↵; ⇧⌘↵ commits and pushes. The arrow next to Commit has Amend." },
+      {
+        title: "Source Control",
+        how: "Open the git view from the activity bar.",
+        commands: ["workbench.view.scm"],
+        action: { label: "Show Source Control", command: "workbench.view.scm" },
+      },
+      {
+        title: "Stage and commit",
+        how: "Hover a file for stage, unstage, discard and open. Type a message and press ⌘↵; ⇧⌘↵ commits and pushes. The arrow next to Commit has Amend.",
+      },
       { title: "View a diff", how: "Click a changed file, or the diff icon on Changes for the whole working tree." },
-      { title: "Branches", how: "Click the branch name for the switcher, new branch, stash and pop stash. Double-click a branch in Branches to check it out." },
-      { title: "Sync", how: "Fetch, pull and push from the header or the Graph toolbar. A branch without upstream shows Publish." },
-      { title: "Commit graph", how: "The current commit is a hollow circle and merges are rings. Auto shows the current branch and its upstream; switch to All branches in the Graph header." },
-      { title: "Commit details", how: "Hover a commit for author, full message, stats and actions; right-click for the same actions as a menu. Double-click opens its changes." },
-      { title: "Sync colours", how: "A thin left bar marks commits to push (orange), to pull (blue, dashed dot) and only on unpushed branches (purple)." },
+      {
+        title: "Branches",
+        how: "Click the branch name for the switcher, new branch, stash and pop stash. Double-click a branch in Branches to check it out.",
+      },
+      {
+        title: "Sync",
+        how: "Fetch, pull and push from the header or the Graph toolbar. A branch without upstream shows Publish.",
+      },
+      {
+        title: "Commit graph",
+        how: "The current commit is a hollow circle and merges are rings. Auto shows the current branch and its upstream; switch to All branches in the Graph header.",
+      },
+      {
+        title: "Commit details",
+        how: "Hover a commit for author, full message, stats and actions; right-click for the same actions as a menu. Double-click opens its changes.",
+      },
+      {
+        title: "Sync colours",
+        how: "A thin left bar marks commits to push (orange), to pull (blue, dashed dot) and only on unpushed branches (purple).",
+      },
       { title: "Open on GitHub", how: "Shown in the commit card when the remote is on GitHub, GitLab or Bitbucket." },
     ],
   },
@@ -182,14 +219,46 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Browser",
     guide: "guide/browser.md",
     items: [
-      { title: "Open a URL", how: "Type a URL, localhost:3000 or just a port number.", commands: ["browser.openUrl"], action: { label: "Open URL", command: "browser.openUrl" } },
-      { title: "Open the dev server", how: "Opens the project's dev server URL, or the latest local URL a terminal printed.", commands: ["browser.openDevServer"], action: { label: "Open dev server", command: "browser.openDevServer" } },
-      { title: "Built-in pages", how: "Open as editor tabs with back, forward, address bar and Web Inspector. Cookies and logins persist." },
-      { title: "tCon Chrome", how: "Real Chrome on its own persistent profile, with DevTools and extensions. Choose the engine in Settings → Browser.", action: { label: "Browser settings", settings: "browser" } },
-      { title: "Pinned web apps", how: "Pin a page (a self-hosted MongoDB Compass web, Adminer, pgweb, Grafana…) to the activity bar with its own icon and color: More menu → Pin to Sidebar… in a browser tab. Click it to open or focus it; right-click to edit, reorder or unpin. Logins are kept by the built-in browser.", commands: ["browser.pinPage"], action: { label: "Pin a page", command: "browser.pinPage" } },
-      { title: "Import sessions", how: "Settings → Browser → Import sessions copies logins from Chrome, Brave, Edge or Chromium." },
-      { title: "Clear browsing data", how: "Settings → Browser → Clear browsing data deletes cookies, storage and cache of the built-in browser." },
-      { title: "Use with Claude", how: "The Browser view's Use with Claude helper gives the chrome-devtools-mcp setup for the tCon Chrome profile.", commands: ["browser.showView"] },
+      {
+        title: "Open a URL",
+        how: "Type a URL, localhost:3000 or just a port number.",
+        commands: ["browser.openUrl"],
+        action: { label: "Open URL", command: "browser.openUrl" },
+      },
+      {
+        title: "Open the dev server",
+        how: "Opens the project's dev server URL, or the latest local URL a terminal printed.",
+        commands: ["browser.openDevServer"],
+        action: { label: "Open dev server", command: "browser.openDevServer" },
+      },
+      {
+        title: "Built-in pages",
+        how: "Open as editor tabs with back, forward, address bar and Web Inspector. Cookies and logins persist.",
+      },
+      {
+        title: "tCon Chrome",
+        how: "Real Chrome on its own persistent profile, with DevTools and extensions. Choose the engine in Settings → Browser.",
+        action: { label: "Browser settings", settings: "browser" },
+      },
+      {
+        title: "Pinned web apps",
+        how: "Pin a page (a self-hosted MongoDB Compass web, Adminer, pgweb, Grafana…) to the activity bar with its own icon and color: More menu → Pin to Sidebar… in a browser tab. Click it to open or focus it; right-click to edit, reorder or unpin. Logins are kept by the built-in browser.",
+        commands: ["browser.pinPage"],
+        action: { label: "Pin a page", command: "browser.pinPage" },
+      },
+      {
+        title: "Import sessions",
+        how: "Settings → Browser → Import sessions copies logins from Chrome, Brave, Edge or Chromium.",
+      },
+      {
+        title: "Clear browsing data",
+        how: "Settings → Browser → Clear browsing data deletes cookies, storage and cache of the built-in browser.",
+      },
+      {
+        title: "Use with Claude",
+        how: "The Browser view's Use with Claude helper gives the chrome-devtools-mcp setup for the tCon Chrome profile.",
+        commands: ["browser.showView"],
+      },
     ],
   },
   {
@@ -213,10 +282,24 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Security",
     guide: "architecture/security.md",
     items: [
-      { title: "Credential check", how: "Settings → Security audits each account: Keychain or plaintext login, file permissions and shared credential files. Fix permissions in one click.", action: { label: "Security", settings: "security" } },
-      { title: "Keychain access", how: "Shows which programs can read each Claude login from the Keychain without asking. No secret is decrypted." },
-      { title: "What can call tCon", how: "Only tCon's own UI can call its internal commands. Browser pages can't, and file commands refuse credential and ~/.ssh paths." },
-      { title: "Threat model", how: "SECURITY.md in the repository describes what tCon protects against and what it doesn't.", action: { label: "Open SECURITY.md", url: "https://github.com/Tomkoooo/tCon/blob/main/SECURITY.md" } },
+      {
+        title: "Credential check",
+        how: "Settings → Security audits each account: Keychain or plaintext login, file permissions and shared credential files. Fix permissions in one click.",
+        action: { label: "Security", settings: "security" },
+      },
+      {
+        title: "Keychain access",
+        how: "Shows which programs can read each Claude login from the Keychain without asking. No secret is decrypted.",
+      },
+      {
+        title: "What can call tCon",
+        how: "Only tCon's own UI can call its internal commands. Browser pages can't, and file commands refuse credential and ~/.ssh paths.",
+      },
+      {
+        title: "Threat model",
+        how: "SECURITY.md in the repository describes what tCon protects against and what it doesn't.",
+        action: { label: "Open SECURITY.md", url: "https://github.com/Tomkoooo/tCon/blob/main/SECURITY.md" },
+      },
     ],
   },
   {
@@ -224,10 +307,26 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Updates & versions",
     guide: "guide/settings-and-themes.md",
     items: [
-      { title: "Auto-updates", how: "tCon checks GitHub releases shortly after launch and every 6 hours, and shows a notice when a new version is out. Downloads are signature-checked before they install.", action: { label: "Update settings", settings: "updates" } },
-      { title: "Check for updates", how: "Look for a new version now. Also in the tCon menu and Settings → Updates.", commands: ["tcon.checkForUpdates"], action: { label: "Check for updates", command: "tcon.checkForUpdates" } },
-      { title: "Versions", how: "Before 1.0 every release is an alpha (0.1.0-alpha.1, …) and is delivered as a normal update." },
-      { title: "Release notes", how: "Each version is a GitHub release with its changes.", action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" } },
+      {
+        title: "Auto-updates",
+        how: "tCon checks GitHub releases shortly after launch and every 6 hours, and shows a notice when a new version is out. Downloads are signature-checked before they install.",
+        action: { label: "Update settings", settings: "updates" },
+      },
+      {
+        title: "Check for updates",
+        how: "Look for a new version now. Also in the tCon menu and Settings → Updates.",
+        commands: ["tcon.checkForUpdates"],
+        action: { label: "Check for updates", command: "tcon.checkForUpdates" },
+      },
+      {
+        title: "Versions",
+        how: "Before 1.0 every release is an alpha (0.1.0-alpha.1, …) and is delivered as a normal update.",
+      },
+      {
+        title: "Release notes",
+        how: "Each version is a GitHub release with its changes.",
+        action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" },
+      },
     ],
   },
   { id: SHORTCUTS_SECTION_ID, title: "Keyboard shortcuts", guide: "guide/shortcuts.md", items: [] },

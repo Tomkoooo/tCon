@@ -119,8 +119,18 @@ fn extension_roots() -> Vec<(PathBuf, &'static str)> {
         ("VSCodium.app", "VSCodium"),
         ("Windsurf.app", "Windsurf"),
     ] {
-        v.push((PathBuf::from("/Applications").join(app).join("Contents/Resources/app/extensions"), label));
-        v.push((h.join("Applications").join(app).join("Contents/Resources/app/extensions"), label));
+        v.push((
+            PathBuf::from("/Applications")
+                .join(app)
+                .join("Contents/Resources/app/extensions"),
+            label,
+        ));
+        v.push((
+            h.join("Applications")
+                .join(app)
+                .join("Contents/Resources/app/extensions"),
+            label,
+        ));
     }
     for (dir, label) in [
         (".vscode/extensions", "VS Code"),
@@ -136,10 +146,15 @@ fn extension_roots() -> Vec<(PathBuf, &'static str)> {
 
 /// May the frontend read this file? Only theme/extension locations.
 fn allowed(path: &Path) -> bool {
-    let Ok(canon) = path.canonicalize() else { return false };
+    let Ok(canon) = path.canonicalize() else {
+        return false;
+    };
     let mut roots: Vec<PathBuf> = extension_roots().into_iter().map(|(p, _)| p).collect();
     roots.push(tcon_dir());
-    roots.iter().filter_map(|r| r.canonicalize().ok()).any(|r| canon.starts_with(r))
+    roots
+        .iter()
+        .filter_map(|r| r.canonicalize().ok())
+        .any(|r| canon.starts_with(r))
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -162,42 +177,71 @@ pub struct ThemeCatalog {
 }
 
 fn localize(s: &str, nls: &Option<Value>) -> String {
-    if s.len() > 2 && s.starts_with('%') && s.ends_with('%') {
-        if let Some(v) = nls.as_ref().and_then(|n| n.get(&s[1..s.len() - 1])) {
-            if let Some(t) = v.as_str() {
-                return t.to_string();
-            }
-            if let Some(t) = v.get("message").and_then(|m| m.as_str()) {
-                return t.to_string();
-            }
+    if s.len() > 2
+        && s.starts_with('%')
+        && s.ends_with('%')
+        && let Some(v) = nls.as_ref().and_then(|n| n.get(&s[1..s.len() - 1]))
+    {
+        if let Some(t) = v.as_str() {
+            return t.to_string();
+        }
+        if let Some(t) = v.get("message").and_then(|m| m.as_str()) {
+            return t.to_string();
         }
     }
     s.to_string()
 }
 
 fn scan_extension(dir: &Path, origin: &str, cat: &mut ThemeCatalog) {
-    let Ok(pkg) = read_jsonc(&dir.join("package.json")) else { return };
-    let Some(contrib) = pkg.get("contributes") else { return };
+    let Ok(pkg) = read_jsonc(&dir.join("package.json")) else {
+        return;
+    };
+    let Some(contrib) = pkg.get("contributes") else {
+        return;
+    };
     let nls = read_jsonc(&dir.join("package.nls.json")).ok();
-    let ext_name = pkg.get("displayName").and_then(|v| v.as_str()).map(|s| localize(s, &nls))
-        .or_else(|| pkg.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()))
+    let ext_name = pkg
+        .get("displayName")
+        .and_then(|v| v.as_str())
+        .map(|s| localize(s, &nls))
+        .or_else(|| {
+            pkg.get("name")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+        })
         .unwrap_or_default();
     let source = format!("{origin} · {ext_name}");
     let entries = |key: &str| -> Vec<ThemeEntry> {
-        contrib.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default().iter().filter_map(|t| {
-            let rel = t.get("path")?.as_str()?;
-            let label = localize(t.get("label").and_then(|v| v.as_str()).unwrap_or(""), &nls);
-            let id = t.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| label.clone());
-            let path = dir.join(rel);
-            if !path.is_file() { return None; }
-            Some(ThemeEntry {
-                label: if label.is_empty() { id.clone() } else { label },
-                id,
-                ui_theme: t.get("uiTheme").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                path: path.to_string_lossy().into_owned(),
-                source: source.clone(),
+        contrib
+            .get(key)
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|t| {
+                let rel = t.get("path")?.as_str()?;
+                let label = localize(t.get("label").and_then(|v| v.as_str()).unwrap_or(""), &nls);
+                let id = t
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| label.clone());
+                let path = dir.join(rel);
+                if !path.is_file() {
+                    return None;
+                }
+                Some(ThemeEntry {
+                    label: if label.is_empty() { id.clone() } else { label },
+                    id,
+                    ui_theme: t
+                        .get("uiTheme")
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string()),
+                    path: path.to_string_lossy().into_owned(),
+                    source: source.clone(),
+                })
             })
-        }).collect()
+            .collect()
     };
     cat.color_themes.extend(entries("themes"));
     cat.icon_themes.extend(entries("iconThemes"));
@@ -206,8 +250,14 @@ fn scan_extension(dir: &Path, origin: &str, cat: &mut ThemeCatalog) {
 pub fn scan_sync() -> ThemeCatalog {
     let mut cat = ThemeCatalog::default();
     for (root, origin) in extension_roots() {
-        let Ok(rd) = std::fs::read_dir(&root) else { continue };
-        let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let Ok(rd) = std::fs::read_dir(&root) else {
+            continue;
+        };
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
         dirs.sort(); // several versions of one extension: the later (higher) version wins below
         for d in dirs {
             scan_extension(&d, origin, &mut cat);
@@ -215,10 +265,21 @@ pub fn scan_sync() -> ThemeCatalog {
     }
     // Loose color themes: ~/.tcon/themes/*.json
     if let Ok(rd) = std::fs::read_dir(tcon_dir().join("themes")) {
-        for p in rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")) {
+        for p in rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        {
             let Ok(v) = read_jsonc(&p) else { continue };
-            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            let label = v.get("name").and_then(|x| x.as_str()).map(|s| s.to_string()).unwrap_or(stem);
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let label = v
+                .get("name")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+                .unwrap_or(stem);
             let ui = match v.get("type").and_then(|x| x.as_str()) {
                 Some("light") => "vs",
                 Some("hc") | Some("hcDark") | Some("hc-black") => "hc-black",
@@ -226,8 +287,11 @@ pub fn scan_sync() -> ThemeCatalog {
                 _ => "vs-dark",
             };
             cat.color_themes.push(ThemeEntry {
-                id: label.clone(), label, ui_theme: Some(ui.into()),
-                path: p.to_string_lossy().into_owned(), source: "~/.tcon/themes".into(),
+                id: label.clone(),
+                label,
+                ui_theme: Some(ui.into()),
+                path: p.to_string_lossy().into_owned(),
+                source: "~/.tcon/themes".into(),
             });
         }
     }
@@ -236,7 +300,12 @@ pub fn scan_sync() -> ThemeCatalog {
         let mut seen: HashMap<String, usize> = HashMap::new();
         let mut out: Vec<ThemeEntry> = Vec::new();
         for t in v.drain(..) {
-            if let Some(&i) = seen.get(&t.id) { out[i] = t; } else { seen.insert(t.id.clone(), out.len()); out.push(t); }
+            if let Some(&i) = seen.get(&t.id) {
+                out[i] = t;
+            } else {
+                seen.insert(t.id.clone(), out.len());
+                out.push(t);
+            }
         }
         *v = out;
     }
@@ -247,43 +316,80 @@ pub fn scan_sync() -> ThemeCatalog {
 
 #[tauri::command]
 pub async fn themes_scan() -> Result<ThemeCatalog, String> {
-    tauri::async_runtime::spawn_blocking(scan_sync).await.map_err(e2s)
+    tauri::async_runtime::spawn_blocking(scan_sync)
+        .await
+        .map_err(e2s)
 }
 
 // ---------------- loading ----------------
 
 /// Load a color theme, resolving `include` chains (VS Code semantics: the including theme wins).
 pub fn load_color_theme(path: &Path, depth: u8) -> Result<Value, String> {
-    if depth > 8 { return Err("theme include chain too deep".into()); }
+    if depth > 8 {
+        return Err("theme include chain too deep".into());
+    }
     let mut v = read_jsonc(path)?;
     let dir = path.parent().unwrap_or(Path::new("/"));
     // tokenColors may point at a separate file (JSON or .tmTheme); JSON is supported.
-    if let Some(rel) = v.get("tokenColors").and_then(|t| t.as_str()).map(|s| s.to_string()) {
+    if let Some(rel) = v
+        .get("tokenColors")
+        .and_then(|t| t.as_str())
+        .map(|s| s.to_string())
+    {
         let p = dir.join(&rel);
         let tc = if p.extension().is_some_and(|x| x == "json") {
-            read_jsonc(&p).ok().and_then(|x| x.get("tokenColors").cloned().or(Some(x)))
-        } else { None };
+            read_jsonc(&p)
+                .ok()
+                .and_then(|x| x.get("tokenColors").cloned().or(Some(x)))
+        } else {
+            None
+        };
         v["tokenColors"] = tc.filter(|t| t.is_array()).unwrap_or(Value::Array(vec![]));
     }
-    let Some(inc) = v.get("include").and_then(|i| i.as_str()).map(|s| s.to_string()) else { return Ok(v) };
+    let Some(inc) = v
+        .get("include")
+        .and_then(|i| i.as_str())
+        .map(|s| s.to_string())
+    else {
+        return Ok(v);
+    };
     let base = load_color_theme(&dir.join(inc), depth + 1)?;
     let mut merged = base.clone();
     // colors / semanticTokenColors: child overrides
     for key in ["colors", "semanticTokenColors"] {
-        let mut m: Map<String, Value> = base.get(key).and_then(|x| x.as_object()).cloned().unwrap_or_default();
+        let mut m: Map<String, Value> = base
+            .get(key)
+            .and_then(|x| x.as_object())
+            .cloned()
+            .unwrap_or_default();
         if let Some(own) = v.get(key).and_then(|x| x.as_object()) {
-            for (k, val) in own { m.insert(k.clone(), val.clone()); }
+            for (k, val) in own {
+                m.insert(k.clone(), val.clone());
+            }
         }
         merged[key] = Value::Object(m);
     }
     // tokenColors: base rules first, child rules later (later rules win on equal specificity)
-    let mut tc: Vec<Value> = base.get("tokenColors").and_then(|x| x.as_array()).cloned().unwrap_or_default();
-    tc.extend(v.get("tokenColors").and_then(|x| x.as_array()).cloned().unwrap_or_default());
+    let mut tc: Vec<Value> = base
+        .get("tokenColors")
+        .and_then(|x| x.as_array())
+        .cloned()
+        .unwrap_or_default();
+    tc.extend(
+        v.get("tokenColors")
+            .and_then(|x| x.as_array())
+            .cloned()
+            .unwrap_or_default(),
+    );
     merged["tokenColors"] = Value::Array(tc);
     for key in ["name", "type", "semanticHighlighting"] {
-        if let Some(x) = v.get(key) { merged[key] = x.clone(); }
+        if let Some(x) = v.get(key) {
+            merged[key] = x.clone();
+        }
     }
-    if let Some(m) = merged.as_object_mut() { m.remove("include"); }
+    if let Some(m) = merged.as_object_mut() {
+        m.remove("include");
+    }
     Ok(merged)
 }
 
@@ -291,18 +397,26 @@ pub fn load_color_theme(path: &Path, depth: u8) -> Result<Value, String> {
 pub async fn theme_load(path: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = PathBuf::from(&path);
-        if !allowed(&p) { return Err(format!("not a theme location: {path}")); }
+        if !allowed(&p) {
+            return Err(format!("not a theme location: {path}"));
+        }
         load_color_theme(&p, 0)
-    }).await.map_err(e2s)?
+    })
+    .await
+    .map_err(e2s)?
 }
 
 #[tauri::command]
 pub async fn icon_theme_load(path: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = PathBuf::from(&path);
-        if !allowed(&p) { return Err(format!("not a theme location: {path}")); }
+        if !allowed(&p) {
+            return Err(format!("not a theme location: {path}"));
+        }
         read_jsonc(&p)
-    }).await.map_err(e2s)?
+    })
+    .await
+    .map_err(e2s)?
 }
 
 /// An icon/font file of a theme as a data: URL.
@@ -310,10 +424,19 @@ pub async fn icon_theme_load(path: String) -> Result<Value, String> {
 pub async fn theme_asset(path: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = PathBuf::from(&path);
-        if !allowed(&p) { return Err(format!("not a theme location: {path}")); }
+        if !allowed(&p) {
+            return Err(format!("not a theme location: {path}"));
+        }
         let bytes = std::fs::read(&p).map_err(e2s)?;
-        if bytes.len() > 4 * 1024 * 1024 { return Err("asset too large".into()); }
-        let mime = match p.extension().and_then(|x| x.to_str()).map(|s| s.to_ascii_lowercase()).as_deref() {
+        if bytes.len() > 4 * 1024 * 1024 {
+            return Err("asset too large".into());
+        }
+        let mime = match p
+            .extension()
+            .and_then(|x| x.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
             Some("svg") => "image/svg+xml",
             Some("png") => "image/png",
             Some("jpg") | Some("jpeg") => "image/jpeg",
@@ -324,8 +447,13 @@ pub async fn theme_asset(path: String) -> Result<String, String> {
             Some("otf") => "font/otf",
             _ => "application/octet-stream",
         };
-        Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
-    }).await.map_err(e2s)?
+        Ok(format!(
+            "data:{mime};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
+    })
+    .await
+    .map_err(e2s)?
 }
 
 // ---------------- ~/.tcon config files ----------------
@@ -376,7 +504,9 @@ const DEFAULT_KEYBINDINGS: &str = r##"// tCon keybindings — same format as VS 
 const DEFAULT_CUSTOM_CSS: &str = "/* tCon custom CSS — loaded when \"tcon.customCss\": true in settings.json.\n   Every color is a CSS variable on :root, e.g.\n   :root { --claude: #ff7a59; }\n   .activitybar { width: 40px; }\n   Class names may change between versions. */\n";
 
 fn config_path(name: &str) -> Result<PathBuf, String> {
-    if !CONFIG_FILES.contains(&name) { return Err(format!("unknown config file {name}")); }
+    if !CONFIG_FILES.contains(&name) {
+        return Err(format!("unknown config file {name}"));
+    }
     Ok(tcon_dir().join(name))
 }
 
@@ -386,9 +516,15 @@ pub fn config_init() -> Result<String, String> {
     let d = tcon_dir();
     std::fs::create_dir_all(d.join("themes")).map_err(e2s)?;
     std::fs::create_dir_all(d.join("extensions")).map_err(e2s)?;
-    for (name, content) in [("settings.json", DEFAULT_SETTINGS), ("keybindings.json", DEFAULT_KEYBINDINGS), ("custom.css", DEFAULT_CUSTOM_CSS)] {
+    for (name, content) in [
+        ("settings.json", DEFAULT_SETTINGS),
+        ("keybindings.json", DEFAULT_KEYBINDINGS),
+        ("custom.css", DEFAULT_CUSTOM_CSS),
+    ] {
         let p = d.join(name);
-        if !p.exists() { std::fs::write(&p, content).map_err(e2s)?; }
+        if !p.exists() {
+            std::fs::write(&p, content).map_err(e2s)?;
+        }
     }
     Ok(d.to_string_lossy().into_owned())
 }
@@ -434,8 +570,12 @@ mod tests {
         let d = std::env::temp_dir().join(format!("tcon-theme-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("base.json"), r##"{ "colors": { "a": "#111", "b": "#222" }, "tokenColors": [{ "scope": "comment", "settings": { "foreground": "#999" } }] }"##).unwrap();
-        std::fs::write(d.join("child.json"), r##"{ "name": "Child", "include": "./base.json", "colors": { "b": "#333", }, // c
-            "tokenColors": [{ "scope": "string", "settings": { "foreground": "#0f0" } }] }"##).unwrap();
+        std::fs::write(
+            d.join("child.json"),
+            r##"{ "name": "Child", "include": "./base.json", "colors": { "b": "#333", }, // c
+            "tokenColors": [{ "scope": "string", "settings": { "foreground": "#0f0" } }] }"##,
+        )
+        .unwrap();
         let v = load_color_theme(&d.join("child.json"), 0).unwrap();
         assert_eq!(v["name"], "Child");
         assert_eq!(v["colors"]["a"], "#111");

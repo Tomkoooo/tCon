@@ -2,7 +2,7 @@
 
 use crate::osc::{OscEvent, OscFilter, PROBE_REPLY};
 use parking_lot::Mutex;
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -113,11 +113,25 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     let home = dirs::home_dir().ok_or_else(|| std::io::Error::other("no home directory"))?;
     let dir = home.join(".tcon").join("run");
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
-    let safe: String = pane_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+    let safe: String = pane_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(64)
+        .collect();
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let path = dir.join(format!("start-{safe}-{nonce:x}.sh"));
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?;
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)?;
     // The script removes itself first; the shell keeps reading it from the open file.
     writeln!(f, "rm -f -- {}", sh_quote(&path.to_string_lossy()))?;
     writeln!(f, "{cmd}")?;
@@ -127,21 +141,31 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
 impl PtyManager {
     pub fn spawn(&self, sink: Sink, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
         let pty = native_pty_system();
-        let pair = pty.openpty(PtySize { rows: opts.rows.max(2), cols: opts.cols.max(2), pixel_width: 0, pixel_height: 0 })?;
+        let pair = pty.openpty(PtySize {
+            rows: opts.rows.max(2),
+            cols: opts.cols.max(2),
+            pixel_width: 0,
+            pixel_height: 0,
+        })?;
 
         let mut cmd = CommandBuilder::new(default_shell());
         cmd.arg("-l");
         let cwd = if std::path::Path::new(&opts.cwd).is_dir() {
             opts.cwd.clone()
         } else {
-            dirs::home_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into())
+            dirs::home_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "/".into())
         };
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "tCon");
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        cmd.env("LANG", std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()));
+        cmd.env(
+            "LANG",
+            std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()),
+        );
         cmd.env_remove("CLAUDECODE"); // don't let nested sessions think they're inside Claude
         // Lets the SessionStart hook tCon passes to Claude record which pane a session runs in.
         cmd.env("TCON_PANE_ID", &opts.pane_id);
@@ -150,17 +174,26 @@ impl PtyManager {
             cmd.env_remove(k);
         }
         // tCon never injects secrets: the project env editor rejects them, and so does this.
-        for (k, v) in opts.env.iter().filter(|(k, _)| !crate::security::is_secret_env_name(k)) {
+        for (k, v) in opts
+            .env
+            .iter()
+            .filter(|(k, _)| !crate::security::is_secret_env_name(k))
+        {
             cmd.env(k, v);
         }
 
         let child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader()?;
-        let writer: Arc<Mutex<Box<dyn Write + Send>>> = Arc::new(Mutex::new(pair.master.take_writer()?));
+        let writer: Arc<Mutex<Box<dyn Write + Send>>> =
+            Arc::new(Mutex::new(pair.master.take_writer()?));
         let child = Arc::new(Mutex::new(child));
 
-        if let Some(c) = opts.startup_command.as_ref().filter(|c| !c.trim().is_empty()) {
+        if let Some(c) = opts
+            .startup_command
+            .as_ref()
+            .filter(|c| !c.trim().is_empty())
+        {
             let line = typed_startup_line(c.trim(), &opts.pane_id);
             let mut w = writer.lock();
             let _ = w.write_all(format!("{line}\r").as_bytes());
@@ -229,7 +262,14 @@ impl PtyManager {
             }
         })?;
 
-        let old = self.sessions.lock().insert(opts.pane_id, Session { writer, master: pair.master, child });
+        let old = self.sessions.lock().insert(
+            opts.pane_id,
+            Session {
+                writer,
+                master: pair.master,
+                child,
+            },
+        );
         if let Some(old) = old {
             let _ = old.child.lock().kill(); // respawn of a still-running pane
         }
@@ -248,7 +288,12 @@ impl PtyManager {
 
     pub fn resize(&self, pane_id: &str, cols: u16, rows: u16) -> anyhow::Result<()> {
         if let Some(s) = self.sessions.lock().get(pane_id) {
-            s.master.resize(PtySize { rows: rows.max(2), cols: cols.max(2), pixel_width: 0, pixel_height: 0 })?;
+            s.master.resize(PtySize {
+                rows: rows.max(2),
+                cols: cols.max(2),
+                pixel_width: 0,
+                pixel_height: 0,
+            })?;
         }
         Ok(())
     }
@@ -270,9 +315,17 @@ impl PtyManager {
         let sessions = self.sessions.lock();
         let s = sessions.get(pane_id)?;
         let pid = s.master.process_group_leader()?;
-        let out = std::process::Command::new("ps").args(["-o", "comm=", "-p", &pid.to_string()]).output().ok()?;
+        let out = std::process::Command::new("ps")
+            .args(["-o", "comm=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
         let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let name = name.rsplit('/').next().unwrap_or(&name).trim_start_matches('-').to_string();
+        let name = name
+            .rsplit('/')
+            .next()
+            .unwrap_or(&name)
+            .trim_start_matches('-')
+            .to_string();
         if name.is_empty() { None } else { Some(name) }
     }
 }
@@ -283,7 +336,10 @@ mod startup_tests {
 
     #[test]
     fn short_commands_are_typed_as_is() {
-        assert_eq!(typed_startup_line("claude --continue", "p1"), "claude --continue");
+        assert_eq!(
+            typed_startup_line("claude --continue", "p1"),
+            "claude --continue"
+        );
     }
 
     #[test]

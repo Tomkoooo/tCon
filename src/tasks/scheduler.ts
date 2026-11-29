@@ -30,7 +30,10 @@ export function planMeta(task: Pick<Task, "sections" | "id"> & { depends?: strin
   const conflictsWith = new Set<string>();
   const depends = new Set<string>(task.depends ?? []);
   for (const raw of plan.split("\n")) {
-    const line = raw.replace(/^\s*[-*]\s*/, "").replace(/\*\*/g, "").trim();
+    const line = raw
+      .replace(/^\s*[-*]\s*/, "")
+      .replace(/\*\*/g, "")
+      .trim();
     const m = /^(files|parallel[- ]safe|depends(?: on)?|phase|conflicts?[- ]with)\s*:\s*(.*)$/i.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
@@ -103,7 +106,10 @@ export function conflicts(a: SchedTask, b: SchedTask): boolean {
 
 /** Stable sort by plan phase (tasks without a `Phase:` count as phase 1), so phase 1 starts before phase 2. */
 function byPhase(list: SchedTask[]): SchedTask[] {
-  return list.map((t, i) => ({ t, i })).sort((a, b) => (a.t.meta.phase ?? 1) - (b.t.meta.phase ?? 1) || a.i - b.i).map((x) => x.t);
+  return list
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (a.t.meta.phase ?? 1) - (b.t.meta.phase ?? 1) || a.i - b.i)
+    .map((x) => x.t);
 }
 
 function overlaps(a: string[], b: Set<string>): boolean {
@@ -124,7 +130,8 @@ export function schedule(input: SchedInput): SchedResult {
     eligible.push(t);
   }
   eligible.splice(0, eligible.length, ...byPhase(eligible));
-  const reason = (msg: string, from = 0) => eligible.slice(from).forEach((t) => !waiting.has(t.id) && waiting.set(t.id, msg));
+  const reason = (msg: string, from = 0) =>
+    eligible.slice(from).forEach((t) => !waiting.has(t.id) && waiting.set(t.id, msg));
 
   if (input.paused && !input.oneShot) {
     reason("Queue stopped");
@@ -186,7 +193,10 @@ export function schedule(input: SchedInput): SchedResult {
         reason("Waits: the task before it runs alone", i + 1);
         return { start, waiting };
       }
-      waiting.set(t.id, t.meta.files === null ? "Runs alone (no Files line in its plan)" : "Runs alone (not parallel-safe)");
+      waiting.set(
+        t.id,
+        t.meta.files === null ? "Runs alone (no Files line in its plan)" : "Runs alone (not parallel-safe)",
+      );
       // Don't let later tasks overtake a task that needs the whole tree.
       reason("Waits for a task that runs alone", i + 1);
       return { start, waiting };
@@ -240,7 +250,12 @@ const PRIO_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 
 export const prioRank = (p: string) => PRIO_RANK[p] ?? 4;
 
 /** Insert ids into a queue: at the end, the front, or by priority (after equal priority). */
-export function insertIntoQueue(queue: string[], ids: string[], position: string, priorityOf: (id: string) => string): string[] {
+export function insertIntoQueue(
+  queue: string[],
+  ids: string[],
+  position: string,
+  priorityOf: (id: string) => string,
+): string[] {
   const rest = queue.filter((id) => !ids.includes(id));
   if (position === "front") return [...ids, ...rest];
   if (position !== "priority") return [...rest, ...ids];

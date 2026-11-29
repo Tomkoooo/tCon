@@ -77,12 +77,24 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
     const title = `Review: integrate ${tasks.map((t) => t.id).join(", ")}`;
     const card = await useTasks.getState().create(root, title, lines.join("\n"), "in-progress");
     if (!card) return false;
-    await useTasks.getState().update(root, card.id, { labels: [REVIEW_LABEL], worktree: info.path, branch: info.branch, priority: "high" });
-    for (const t of tasks) await useTasks.getState().update(root, t.id, { log: `Picked up by review agent ${card.id} (integration ${info.branch})` });
+    await useTasks
+      .getState()
+      .update(root, card.id, { labels: [REVIEW_LABEL], worktree: info.path, branch: info.branch, priority: "high" });
+    for (const t of tasks)
+      await useTasks
+        .getState()
+        .update(root, t.id, { log: `Picked up by review agent ${card.id} (integration ${info.branch})` });
     const fresh = taskById(root, card.id) ?? card;
     const prompt = buildReviewPrompt(fresh, root, parseReviewInfo(fresh), tasks, info.conflicts, s);
-    const ok = await launchCustomAgent(root, fresh, info.path, prompt, `Review agent started for ${tasks.map((t) => t.id).join(", ")}`);
-    if (!ok) await useTasks.getState().update(root, card.id, { agent: "failed", log: "Couldn't start the review agent" });
+    const ok = await launchCustomAgent(
+      root,
+      fresh,
+      info.path,
+      prompt,
+      `Review agent started for ${tasks.map((t) => t.id).join(", ")}`,
+    );
+    if (!ok)
+      await useTasks.getState().update(root, card.id, { agent: "failed", log: "Couldn't start the review agent" });
     else note(`Review agent ${card.id} started for ${tasks.length} task${tasks.length === 1 ? "" : "s"}.`);
     return ok;
   } finally {
@@ -173,7 +185,8 @@ async function wakeWaiting(root: string, state: BoardState) {
     // A card waiting for its pull request is handled by landing.ts.
     if (!isReviewCard(card) || card.agent !== "waiting" || livePane(card) || prOf(card)) continue;
     const deps = card.depends.map((d) => state.tasks.find((t) => t.id === d));
-    if (!deps.length || deps.some((d) => !d || !["review", "done"].includes(d.status) || d.agent === "running")) continue;
+    if (!deps.length || deps.some((d) => !d || !["review", "done"].includes(d.status) || d.agent === "running"))
+      continue;
     const key = `${root}::${card.id}`;
     if (resuming.has(key)) continue;
     resuming.add(key);
@@ -209,8 +222,18 @@ export function installReviewRuntime(): () => void {
     const s = next.board.settings;
     const before = new Map((prev?.tasks ?? []).map((t) => [t.id, t.status]));
     if (prev && s.reviewAutoFix) {
-      const fixes = next.tasks.filter((t) => t.labels.includes(FIX_LABEL) && t.status === "todo" && before.get(t.id) !== "todo" && (t.agent === "idle" || !t.agent));
-      if (fixes.length) void enqueue(root, fixes.map((t) => t.id));
+      const fixes = next.tasks.filter(
+        (t) =>
+          t.labels.includes(FIX_LABEL) &&
+          t.status === "todo" &&
+          before.get(t.id) !== "todo" &&
+          (t.agent === "idle" || !t.agent),
+      );
+      if (fixes.length)
+        void enqueue(
+          root,
+          fixes.map((t) => t.id),
+        );
     }
     void wakeWaiting(root, next);
     if (s.reviewMode === "auto") {
