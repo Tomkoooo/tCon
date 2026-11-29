@@ -34,5 +34,7 @@ export const tasksApi = {
     invoke<Integration>("task_integrate_prepare", { root, branches, stamp }),
   integrateLand: (root: string, branch: string, target: string, title: string) =>
     invoke<string>("task_integrate_land", { root, branch, target, title }),
+  integratePrState: (root: string, branch: string) =>
+    invoke<string>("task_integrate_pr_state", { root, branch }),
   refreshSkill: (configDirs: string[]) => invoke<string[]>("tasks_refresh_skill", { configDirs }),
 };

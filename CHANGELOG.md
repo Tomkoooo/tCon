@@ -19,6 +19,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Fixed
 - Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
+- The review agent no longer reviews the same tasks again and again when it lands work as a pull request. The review card now stays in Review (labelled `pr-open`) until the pull request is merged, which moves its tasks to Done, or closed. While it is open, auto review doesn't start another integration, and auto review never takes a task that a review already verified or that was reviewed twice without landing. The Integrate button can still review such a task again.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

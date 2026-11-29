@@ -172,6 +172,17 @@ pub fn open_pr(root: &str, branch: &str, title: &str) -> Result<String, String> 
     Ok(text.split_whitespace().find(|w| w.starts_with("https://")).unwrap_or("").to_string())
 }
 
+/// State of the pull request whose head is `branch` (`OPEN`, `MERGED` or `CLOSED`), via `gh`.
+pub fn pr_state(root: &str, branch: &str) -> Result<String, String> {
+    let branch = valid_branch(branch)?;
+    let top = top_level(root)?;
+    let args: Vec<String> = ["pr", "view", branch, "--json", "state", "-q", ".state"].iter().map(|s| s.to_string()).collect();
+    let out = run("gh", &args, Some(&top), &Default::default())?;
+    if !out.ok {
+        return Err(format!("{}{}", out.stdout, out.stderr).trim().to_string());
+    }
+    Ok(out.stdout.trim().to_string())
+}
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -268,6 +279,11 @@ pub async fn task_integrate_prepare(root: String, branches: Vec<String>, stamp: 
 #[tauri::command]
 pub async fn task_integrate_land(root: String, branch: String, target: String, title: String) -> Result<String, String> {
     blocking(move || integrate_land(&root, &branch, &target, &title)).await
+}
+
+#[tauri::command]
+pub async fn task_integrate_pr_state(root: String, branch: String) -> Result<String, String> {
+    blocking(move || pr_state(&root, &branch)).await
 }
 
 #[cfg(test)]

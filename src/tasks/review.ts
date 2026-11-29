@@ -12,46 +12,19 @@ import { onBoardLoaded, taskById, useTasks } from "./store";
 import { removeTaskWorktree } from "./worktree";
 import { notifyTask } from "../notify";
 import type { BoardSettings, BoardState, Task } from "./types";
+import {
+  FIX_LABEL, MAX_AUTO_REVIEWS, PR_OPEN_LABEL, REVIEW_LABEL, VERIFIED_LABEL, isPrOpen, isReviewCard, isVerified, openReviewCard, parseReviewInfo, prState,
+  reviewCandidates, reviewCapped, type ReviewInfo,
+} from "./reviewSelect";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const note = (text: string, error = false) => useTasks.getState().setNotice(text, error);
 
-export const REVIEW_LABEL = "review-agent";
-export const VERIFIED_LABEL = "verified";
-export const FIX_LABEL = "review-fix";
-
-export const isReviewCard = (t: Task) => t.labels.includes(REVIEW_LABEL);
-export const isVerified = (t: Task) => isReviewCard(t) && t.labels.includes(VERIFIED_LABEL);
-
-/** Facts tCon writes into a review card's description (one `Key: value` per line). */
-export interface ReviewInfo {
-  tasks: string[];
-  branch: string;
-  base: string;
-  worktree: string;
-}
-
-export function parseReviewInfo(task: Task): ReviewInfo {
-  const get = (k: string) => new RegExp(`^${k}:[ \\t]*(.*)$`, "im").exec(task.description)?.[1].trim() ?? "";
-  return {
-    tasks: get("Tasks").match(/\bT-\d+\b/g) ?? [],
-    branch: get("Integration branch") || task.branch,
-    base: get("Base"),
-    worktree: get("Worktree") || task.worktree,
-  };
-}
-
-/** A Review card the review agent can pick up: its own branch (isolation: worktree), agent
- *  finished, and not already part of an open review card. */
-export function reviewCandidates(state: BoardState): Task[] {
-  const claimed = new Set<string>();
-  for (const t of state.tasks) if (isReviewCard(t) && t.status !== "done") parseReviewInfo(t).tasks.forEach((id) => claimed.add(id));
-  return state.tasks.filter(
-    (t) => t.status === "review" && t.agent === "done" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t) && !claimed.has(t.id),
-  );
-}
-
-export const openReviewCard = (state: BoardState) => state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+export {
+  FIX_LABEL, MAX_AUTO_REVIEWS, PR_OPEN_LABEL, REVIEW_LABEL, VERIFIED_LABEL,
+  isPrOpen, isReviewCard, isVerified, openReviewCard, parseReviewInfo, reviewCandidates, reviewCapped,
+} from "./reviewSelect";
+export type { ReviewInfo } from "./reviewSelect";
 
 const stampNow = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
@@ -128,7 +101,7 @@ export async function landReview(root: string, id: string): Promise<boolean> {
   try {
     const state = useTasks.getState().boards[root]?.state;
     const card = state && taskById(root, id);
-    if (!state || !card || !isVerified(card)) return false;
+    if (!state || !card || !isVerified(card) || isPrOpen(card)) return false;
     const info = parseReviewInfo(card);
     const target = state.board.settings.reviewTarget;
     let msg: string;
@@ -142,20 +115,71 @@ export async function landReview(root: string, id: string): Promise<boolean> {
     }
     const sources = info.tasks.map((tid) => taskById(root, tid)).filter((t): t is Task => !!t);
     if (target === "push-main") {
-      for (const t of sources) {
-        await useTasks.getState().update(root, t.id, { status: "done", log: `Integrated and pushed by review agent ${id}` });
-        if (t.worktree) await removeTaskWorktree(root, taskById(root, t.id) ?? t);
-      }
-      await tasksApi.worktreeRemove(root, info.worktree, info.branch, false).catch(() => undefined);
+      await finishTasks(root, info, `Integrated and pushed by review agent ${id}`);
       await useTasks.getState().update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
     } else {
-      for (const t of sources) await useTasks.getState().update(root, t.id, { log: `Pull request from review agent ${id}: ${msg || "opened"}` });
-      await useTasks.getState().update(root, id, { status: "done", agent: "done", log: `Pull request opened — ${msg || "see GitHub"}` });
+      // The card stays in Review (label pr-open) until the pull request is merged or closed: its
+      // tasks stay claimed, so auto mode doesn't integrate them again (T-78). pollPullRequests closes it.
+      for (const t of sources) await useTasks.getState().update(root, t.id, { log: `Pull request from review agent ${id}: ${msg || "opened"} — moves to Done when it's merged` });
+      await useTasks.getState().update(root, id, {
+        status: "review",
+        agent: "done",
+        labels: [...card.labels.filter((l) => l !== PR_OPEN_LABEL), PR_OPEN_LABEL],
+        log: `Pull request opened — ${msg || "see GitHub"}; waiting for it to be merged`,
+      });
     }
     note(`${id}: ${msg || "landed"}`);
     return true;
   } finally {
     landing.delete(key);
+  }
+}
+
+/** Close the integrated tasks of a landed card: Done, worktrees removed. */
+async function finishTasks(root: string, info: ReviewInfo, log: string) {
+  for (const tid of info.tasks) {
+    const t = taskById(root, tid);
+    if (!t) continue;
+    await useTasks.getState().update(root, t.id, { status: "done", log });
+    if (t.worktree) await removeTaskWorktree(root, taskById(root, t.id) ?? t);
+  }
+  if (info.worktree) await tasksApi.worktreeRemove(root, info.worktree, info.branch, false).catch(() => undefined);
+}
+
+const polling = new Set<string>();
+
+/** Check the pull requests of review cards that wait for them (label pr-open): merged → the
+ *  tasks and the card move to Done; closed without merging → the card closes as failed and its
+ *  tasks stay in Review (auto mode won't integrate them again; the Integrate button can). */
+export async function pollPullRequests(root: string): Promise<void> {
+  root = trim(root);
+  const state = useTasks.getState().boards[root]?.state;
+  if (!state || !projectForRoot(root)) return;
+  for (const card of state.tasks.filter(isPrOpen)) {
+    const key = `${root}::${card.id}`;
+    if (polling.has(key)) continue;
+    polling.add(key);
+    try {
+      const info = parseReviewInfo(card);
+      let st;
+      try {
+        st = prState(await tasksApi.integratePrState(root, info.branch));
+      } catch {
+        continue; // gh missing / offline / no PR yet: try again next round
+      }
+      const drop = card.labels.filter((l) => l !== PR_OPEN_LABEL);
+      if (st === "merged") {
+        await finishTasks(root, info, `Pull request of review agent ${card.id} merged`);
+        await useTasks.getState().update(root, card.id, { status: "done", agent: "done", labels: drop, worktree: "", log: "Pull request merged" });
+        note(`${card.id}: pull request merged — ${info.tasks.join(", ")} moved to Done.`);
+      } else if (st === "closed") {
+        for (const tid of info.tasks) if (taskById(root, tid)) await useTasks.getState().update(root, tid, { log: `Pull request of review agent ${card.id} was closed without merging` });
+        await useTasks.getState().update(root, card.id, { status: "done", agent: "failed", labels: drop, log: "Pull request closed without merging" });
+        note(`${card.id}: pull request closed without merging. ${info.tasks.join(", ")} stay in Review.`, true);
+      }
+    } finally {
+      polling.delete(key);
+    }
   }
 }
 
@@ -180,6 +204,17 @@ async function wakeWaiting(root: string, state: BoardState) {
 }
 
 let autoTimer = 0;
+const PR_POLL_MS = 120_000;
+const warned = new Set<string>();
+
+/** Tell the user once per task when the loop guard keeps auto mode from integrating it again. */
+function warnCapped(root: string, state: BoardState) {
+  const fresh = reviewCapped(state).filter((t) => !warned.has(`${root}::${t.id}`));
+  if (!fresh.length) return;
+  fresh.forEach((t) => warned.add(`${root}::${t.id}`));
+  const ids = fresh.map((t) => t.id).join(", ");
+  note(`${ids}: already reviewed ${MAX_AUTO_REVIEWS}× without landing — auto review skips ${fresh.length === 1 ? "it" : "them"}. Use Integrate to try again.`, true);
+}
 let installed = false;
 
 /** Hooks into the board: starts fixes, wakes waiting review agents, lands verified work and
@@ -197,23 +232,34 @@ export function installReviewRuntime(): () => void {
     }
     void wakeWaiting(root, next);
     if (s.reviewMode === "auto") {
-      for (const t of next.tasks) if (isVerified(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+      for (const t of next.tasks) if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
       if (prev && !openReviewCard(next) && !s.paused) {
-        const cands = reviewCandidates(next);
+        warnCapped(root, next);
+        const cands = reviewCandidates(next, { auto: true });
         if (cands.length) {
           window.clearTimeout(autoTimer);
           // A short pause so tasks finishing together share one integration.
           autoTimer = window.setTimeout(() => {
             const st = useTasks.getState().boards[root]?.state;
-            if (st && st.board.settings.reviewMode === "auto" && !openReviewCard(st)) void startReview(root, reviewCandidates(st).map((t) => t.id));
+            if (!st || st.board.settings.reviewMode !== "auto" || openReviewCard(st)) return;
+            const ids = reviewCandidates(st, { auto: true }).map((t) => t.id);
+            if (ids.length) void startReview(root, ids);
           }, 20000);
         }
       }
     }
   });
+  // Pull requests opened by landing (reviewTarget "branch") are checked every few minutes.
+  const poll = () => {
+    for (const [root, b] of Object.entries(useTasks.getState().boards)) if (b?.state?.tasks.some(isPrOpen)) void pollPullRequests(root);
+  };
+  const pollTimer = window.setInterval(poll, PR_POLL_MS);
+  const first = window.setTimeout(poll, 5000);
   return () => {
     installed = false;
     off();
     window.clearTimeout(autoTimer);
+    window.clearInterval(pollTimer);
+    window.clearTimeout(first);
   };
 }
