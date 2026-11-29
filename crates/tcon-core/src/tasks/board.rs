@@ -6,7 +6,7 @@ use super::*;
 
 // ---------------- board ----------------
 
-pub(crate) fn read_board(root: &str) -> Board {
+pub fn read_board(root: &str) -> Board {
     fs::read_to_string(board_path(root))
         .ok()
         .and_then(|s| serde_json::from_str::<Board>(&s).ok())

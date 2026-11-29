@@ -22,6 +22,18 @@ export function openBoard(projectId?: string, taskId?: string | null) {
   ws.openEditor(p.id, boardPath(p.rootPath), { kind: "board" });
 }
 
+/** Virtual path of the dashboard editor tab (one per project tab strip, but account-wide data). */
+export const DASHBOARD_PATH = "tcon://dashboard";
+
+/** Open (or reveal) the cross-project dashboard in the active project's editor area. */
+export function openDashboard() {
+  const ws = useWorkspace.getState();
+  const id = ws.activeProjectId;
+  if (!id) return;
+  ws.setModal(null);
+  ws.openEditor(id, DASHBOARD_PATH, { kind: "dashboard" });
+}
+
 export function showTasksView(projectId?: string) {
   const ws = useWorkspace.getState();
   const p = projectId ? ws.projects[projectId] : activeProject();

@@ -4,7 +4,7 @@ use tcon_core::tasks::{
     BoardState, BulkOp, BulkResult, Task, TaskPatch,
 };
 
-pub use tcon_core::tasks::mark_closing;
+pub use tcon_core::tasks::{mark_closing, read_board, read_tasks, tcon_dir};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?

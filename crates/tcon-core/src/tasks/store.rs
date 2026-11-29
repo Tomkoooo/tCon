@@ -14,7 +14,7 @@ pub(crate) fn id_num(id: &str) -> u32 {
     id.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-pub(crate) fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
+pub fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
     let mut tasks = Vec::new();
     let mut errors = Vec::new();
     let Ok(rd) = fs::read_dir(tasks_dir(root)) else { return (tasks, errors) };

@@ -35,7 +35,7 @@ pub(crate) static ROOTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 // ---------------- paths / time ----------------
 
-pub(crate) fn tcon_dir(root: &str) -> PathBuf {
+pub fn tcon_dir(root: &str) -> PathBuf {
     Path::new(root).join(".tcon")
 }
 pub(crate) fn tasks_dir(root: &str) -> PathBuf {
