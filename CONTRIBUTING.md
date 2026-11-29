@@ -28,8 +28,8 @@ Run these before opening a pull request (CI runs them too):
 ```sh
 npx tsc --noEmit
 npm run build
-cd src-tauri && cargo test
-cd src-tauri && cargo clippy --all-targets
+cargo test --workspace
+cargo clippy --workspace --all-targets
 ```
 
 ## Pull request workflow

@@ -7,7 +7,7 @@
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 use serde::Serialize;
 
-use crate::browser::devurl::strip_ansi;
+use crate::ansi::strip_ansi;
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]

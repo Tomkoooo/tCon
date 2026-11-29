@@ -8,8 +8,11 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Phone web app (experimental).** A mobile-first web app (PWA) for `tcon-host`: browse your projects, work the board one column at a time (swipe or tap), read cards with their plan, log and verification, create and edit cards, start, stop and resume agents with a live view of their last terminal lines, and see everything that needs you (blocked agents, cards in Review) in one place. Install it to the home screen; cards move live as agents work. Build it with `npm run build:pwa` and serve it with `tcon-host serve --web dist-pwa`. Sign-in is the host token for now, stored only on that device.
+- **Headless host (experimental).** `tcon-host serve` runs without the desktop app (for example in a container) and lets other devices work your boards over HTTP: list projects, create, edit and move cards, and start, stop and resume Claude agents, which run in tmux sessions and keep going when nobody is connected. Changes are pushed live as Server-Sent Events. Access needs the token from `tcon-host token`; keep the server on localhost or Tailscale. See `docs/host-api.md`.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 - A container image for running tCon's agent tools (Claude, git, Rust, Node) on a server, reachable over Tailscale from a phone. See `deploy/devbox/README.md`.
+- The devbox image now runs `tcon-host` and the phone web app behind `tailscale serve` (app on `/`, terminal on `/term`), restarts the host if it dies, and lets the app's "Open terminal" attach to an agent's tmux session. The host and web app can be updated from the box without rebuilding the image.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.

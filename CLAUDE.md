@@ -1,11 +1,16 @@
 # tCon: rules for AI agents
 
 tCon is a Tauri 2 desktop app: React + TypeScript + Vite in `src/`, Rust in `src-tauri/`.
+The Rust code is a Cargo workspace (root `Cargo.toml`, one `Cargo.lock`): `src-tauri` is the app, and
+`crates/tcon-core` holds the Tauri-free core (task board, sessions, worktrees, terminal-output parsing).
+`crates/tcon-host` is the headless server (HTTP board API, SSE events, tmux agent runner; `docs/host-api.md`).
+Put logic a headless host could use in `tcon-core` (it must never depend on `tauri`); keep `src-tauri` to
+thin `#[tauri::command]` wrappers and desktop-only code.
 `AGENTS.md` is a symlink to this file. Human contributors: see CONTRIBUTING.md.
 
 ## Before you commit
 
-- Run `npx tsc --noEmit` and `cd src-tauri && cargo test` (CI also runs `npm run build` and `cargo clippy --all-targets`).
+- Run `npx tsc --noEmit` and `cargo test --workspace` (CI also runs `npm run build` and `cargo clippy --workspace --all-targets`).
 - Add a line under `## [Unreleased]` in `CHANGELOG.md` for every user-facing change
   (Added / Changed / Fixed / Removed / Security). Write it for users, not for reviewers. Skip pure refactors.
 - Commit only your own files, with an explicit pathspec (`git add path/…`, never `-A` or `-a`).
@@ -21,13 +26,13 @@ tCon is a Tauri 2 desktop app: React + TypeScript + Vite in `src/`, Rust in `src
 ## Versions
 
 SemVer, kept identical in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
-`src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`. Never edit them by hand; use the script.
+`crates/tcon-core/Cargo.toml`, `crates/tcon-host/Cargo.toml`, `Cargo.lock` and `src-tauri/tauri.conf.json`. Never edit them by hand; use the script.
 
 - Below 1.0 every release is an alpha: `0.MINOR.PATCH-alpha.N`, then `-beta.N`, `-rc.N`, then the plain version.
 - Bump `alpha` (`-alpha.N+1`) for the next build of the same feature set, `patch` for fixes,
   `minor` for new features or breaking changes (pre-1.0). `major` only for 1.0 and later breaking changes.
 - `npm run version:bump -- <x.y.z[-alpha.N]|major|minor|patch|alpha|beta|rc|release>` updates all
-  five files and moves the Unreleased notes into a new CHANGELOG section. `npm run version:check` verifies they agree.
+  seven files and moves the Unreleased notes into a new CHANGELOG section. `npm run version:check` verifies they agree.
 
 ## Releasing
 
