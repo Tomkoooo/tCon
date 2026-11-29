@@ -1,5 +1,6 @@
 // Typed wrappers around Tauri commands. All backend access goes through here.
-import { Channel, invoke } from "./transport";
+import { Channel } from "@tauri-apps/api/core";
+import { invoke } from "./transport";
 import type {
   AccountLinks, AuthStatus, FileContent, FsEntry, FsOpItem, FsOpResult, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, OrphanDir, Profile, RecentPath, SkillReport,
 } from "./types";

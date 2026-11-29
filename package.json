@@ -12,6 +12,8 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "dev:pwa": "vite --mode pwa",
+    "build:pwa": "vite build --mode pwa && node scripts/check-pwa.mjs",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "tauri": "tauri",
     "version:bump": "node scripts/bump-version.mjs",

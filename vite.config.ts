@@ -5,8 +5,18 @@ import { fileIcons } from "./vite-plugin-file-icons";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
+// The phone web app (`vite build --mode pwa`, `vite --mode pwa`): its own root (pwa/), output in
+// dist-pwa/, no Tauri plugins. In dev, /api is proxied to a local tcon-host (start it with
+// `--allow-origin http://localhost:5173`). scripts/check-pwa.mjs checks the output.
+const pwaConfig = () => ({
+  root: "pwa",
+  plugins: [react()],
+  build: { outDir: "../dist-pwa", emptyOutDir: true },
+  server: { port: 5173, proxy: { "/api": process.env.TCON_HOST_URL ?? "http://127.0.0.1:8787" } },
+});
+
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => mode === "pwa" ? pwaConfig() : ({
   plugins: [react(), fileIcons()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

@@ -132,3 +132,7 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 
 With `--web <dir>`, other paths serve files from that folder, and paths without a matching
 file get `index.html` (single-page app fallback). Static files need no token.
+
+### Phone web app
+
+`npm run build:pwa` builds the phone app (`pwa/`, `src/pwa/`) into `dist-pwa/`; `tcon-host serve --web dist-pwa` serves it. `npm run dev:pwa` runs it with Vite and proxies `/api` to `http://127.0.0.1:8787` (`TCON_HOST_URL` overrides; start the host with `--allow-origin http://localhost:5173`). The service worker caches the app shell only, never `/api/*` or `/term/*`.
