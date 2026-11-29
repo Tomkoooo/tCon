@@ -149,7 +149,9 @@ async fn asset_route(State(st): State<Arc<AppState>>, headers: HeaderMap, uri: U
     if let Err(r) = guard(&st, &headers) {
         return r;
     }
-    let path = uri.path();
+    // A folder URL serves its index page (the phone app lives at `/pwa/`).
+    let folder = uri.path().ends_with('/').then(|| format!("{}index.html", uri.path()));
+    let path = folder.as_deref().unwrap_or(uri.path());
     // Exact asset, or the app shell for client-side routes. Never anything outside the bundle.
     let hit = (st.assets)(path).or_else(|| if path.rsplit('/').next().is_some_and(|f| f.contains('.')) { None } else { (st.assets)("/index.html") });
     match hit {
@@ -321,7 +323,11 @@ mod tests {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     fn no_assets() -> Assets {
-        Arc::new(|p: &str| (p == "/index.html").then(|| (b"<html>app</html>".to_vec(), "text/html".to_string(), None)))
+        Arc::new(|p: &str| match p {
+            "/index.html" => Some((b"<html>app</html>".to_vec(), "text/html".to_string(), None)),
+            "/pwa/index.html" => Some((b"<html>phone</html>".to_vec(), "text/html".to_string(), None)),
+            _ => None,
+        })
     }
 
     async fn http_get(addr: SocketAddr, host: &str, path: &str) -> String {
@@ -377,6 +383,8 @@ mod tests {
         // The web app is served from the same origin, with the same Host rules.
         let ok = http_get(run.addr, &run.addr.to_string(), "/some/route").await;
         assert!(ok.starts_with("HTTP/1.1 200") && ok.contains("<html>app</html>"), "{ok}");
+        let phone = http_get(run.addr, &run.addr.to_string(), "/pwa/").await;
+        assert!(phone.starts_with("HTTP/1.1 200") && phone.contains("<html>phone</html>"), "the phone app is served at /pwa/: {phone}");
         assert!(http_get(run.addr, "evil.example", "/").await.starts_with("HTTP/1.1 403"));
         assert!(http_get(run.addr, &run.addr.to_string(), "/missing.js").await.starts_with("HTTP/1.1 404"));
 

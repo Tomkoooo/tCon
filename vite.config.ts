@@ -6,8 +6,16 @@ import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
-  plugins: [react(), fileIcons()],
+// `vite build --mode pwa` builds the phone app (pwa/index.html + src/pwa) into dist/pwa/, which the
+// desktop build embeds so the host serves it at /pwa/. It must not contain any Tauri code.
+const pwaBuild = (mode: string) =>
+  mode === "pwa"
+    ? { root: "pwa", base: "/pwa/", publicDir: "public", build: { outDir: "../dist/pwa", emptyOutDir: true, target: "es2022" } }
+    : {};
+
+export default defineConfig(({ mode }) => ({
+  ...pwaBuild(mode),
+  plugins: [react(), ...(mode === "pwa" ? [] : [fileIcons()])],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
