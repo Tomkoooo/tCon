@@ -2,6 +2,7 @@
 // plan, progress log and verification, and run the agent actions.
 import { useEffect, useRef, useState } from "react";
 import { useTasks } from "../../tasks/store";
+import { startActionLabel } from "../../tasks/agentStatus";
 import { canQueue, enqueue, hasAgentChat, livePane, openAgentChat, queueActive, planTasks, projectForRoot, startAgent, stopAgent } from "../../tasks/agent";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
@@ -262,7 +263,7 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
             ) : (
               <button className="btn small" disabled={!project} title={project ? undefined : "Open this folder as a project first"} onClick={() => void startAgent(root, task.id)}>
                 <ClaudeMark size={12} />
-                {task.agent === "interrupted" || task.agent === "limited" ? "Resume agent" : task.agent === "done" || task.agent === "failed" ? "Run Claude again" : "Start Claude"}
+                {startActionLabel(task.agent)}
               </button>
             )}
             {!running && canQueue(task) && queueActive(state) && (

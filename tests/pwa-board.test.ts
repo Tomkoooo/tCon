@@ -38,6 +38,8 @@ test("counts and needs-you", () => {
 test("agent labels and which actions apply", () => {
   assert.equal(agentLabel("blocked").label, "Needs you");
   assert.equal(agentLabel("idle").label, "");
+  assert.equal(agentLabel("limited").label, "Usage limit");
+  assert.ok(agentLabel("failed").title.length > 0);
   assert.ok(agentLabel("running").busy);
   assert.ok(canStop(mk("T-1", { agent: "running" })));
   assert.ok(!canStop(mk("T-1")));

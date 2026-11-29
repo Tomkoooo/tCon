@@ -14,9 +14,14 @@ Each release's section becomes its GitHub release notes.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
+- Same look and wording on the desktop and the phone app: shared design tokens, one set of agent status labels (a blocked agent is now "Needs you" everywhere) and hover texts on the phone's status badges.
+- Renamed: "Start Claude" on a task is now "Start agent" ("Run Claude again" → "Run agent again", "Start Claude on T-1?" → "Start the agent on T-1?"), "Stop after current" → "Stop after this one", and the phone's "Start" / "Stop" / "Resume" are "Start agent" / "Stop agent" / "Resume agent". See `docs/guide/glossary.md`.
+- The phone app uses the same type and spacing scale as the desktop, and animations are switched off everywhere when the system asks for reduced motion.
 
 ### Fixed
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
+- Color swatches and the custom color picker have labels for screen readers; the status bar's agent stop button is labelled "Stop agent".
+- Modal backdrops, commit avatars and editor badges use theme colors instead of fixed black and white.
 
 ## [0.3.0-alpha.2] - 2026-11-28
 

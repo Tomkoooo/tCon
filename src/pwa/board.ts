@@ -1,5 +1,6 @@
 // Pure helpers of the mobile board: grouping, sorting, counts and agent labels.
 // No React, no Tauri: unit-tested in tests/pwa-board.test.ts.
+import { agentWords, type AgentTone } from "../tasks/agentStatus.ts";
 import type { BoardState, Task } from "../tasks/types";
 
 export const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
@@ -58,24 +59,12 @@ export function columnCounts(state: BoardState): Record<string, number> {
   return out;
 }
 
-export type Tone = "none" | "work" | "warn" | "bad" | "ok";
-export interface AgentLabel { label: string; tone: Tone; busy: boolean }
+export type Tone = AgentTone;
+export interface AgentLabel { label: string; tone: Tone; busy: boolean; title: string }
 
-/** Badge for a card's `agent:` field (the host has no terminal status, only the file). */
-export function agentLabel(agent: string): AgentLabel {
-  switch (agent) {
-    case "running": return { label: "Working", tone: "work", busy: true };
-    case "planning": return { label: "Planning", tone: "work", busy: true };
-    case "queued": return { label: "Queued", tone: "none", busy: false };
-    case "blocked": return { label: "Needs you", tone: "warn", busy: false };
-    case "interrupted": return { label: "Interrupted", tone: "warn", busy: false };
-    case "limited": return { label: "Usage limit", tone: "warn", busy: false };
-    case "waiting": return { label: "Waiting for fixes", tone: "none", busy: false };
-    case "failed": return { label: "Failed", tone: "bad", busy: false };
-    case "done": return { label: "Agent done", tone: "ok", busy: false };
-    default: return { label: "", tone: "none", busy: false };
-  }
-}
+/** Badge for a card's `agent:` field (the host has no terminal status, only the file). Same words as
+ *  the desktop board: src/tasks/agentStatus.ts. */
+export const agentLabel = (agent: string): AgentLabel => agentWords(agent);
 
 /** An agent process may be alive: Stop makes sense. */
 export const canStop = (t: Task) => ["running", "planning", "blocked", "queued"].includes(t.agent);

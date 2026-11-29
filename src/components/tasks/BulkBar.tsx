@@ -35,10 +35,10 @@ export function BulkBar({ root, state, ids, onClear, compact }: { root: string; 
           <button className="btn small" disabled={!open.length} title="Plan the selected tasks and move them to Todo, without changing code" onClick={run(() => planTasks(root, open))}>
             <Icon name="notes" size={12} />{compact ? "Plan" : "Plan with Claude"}
           </button>
-          <button className="btn small" disabled={!open.length} title="Start Claude on each (queued when the agent limit is reached)" onClick={run(async () => {
+          <button className="btn small" disabled={!open.length} title="Start an agent on each (queued when the agent limit is reached)" onClick={run(async () => {
             for (const id of open) await startAgent(root, id);
           })}>
-            <ClaudeMark size={11} />{compact ? "Start" : "Start Claude"}
+            <ClaudeMark size={11} />{compact ? "Start" : "Start agents"}
           </button>
           <button className="btn small" disabled={!open.length} title="Add to the run queue" onClick={run(() => enqueue(root, open))}>
             <Icon name="queue" size={12} />{compact ? "Queue" : "Add to queue"}

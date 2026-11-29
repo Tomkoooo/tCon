@@ -1,0 +1,53 @@
+/* Design tokens shared by the desktop app and the phone web app (src/pwa).
+   Everything visual reads these variables; never hard-code a color, size or radius.
+   The values are first-paint defaults: the active color theme (settings.json →
+   workbench.colorTheme, see src/theming/) sets every color token inline on <html>.
+   The phone app only adds touch sizes and safe-area insets (src/pwa/pwa.css). */
+:root {
+  --bg: #1b1d22;
+  --bg-2: #22252b;
+  --bg-3: #2c3038;
+  --fg: #d7dae0;
+  --fg-dim: #9399a4;
+  --border: #33373f;
+  --accent: #6aa7ff;
+  --danger: #ef5f5f;
+  --warn: #e5b450;
+  --ok: #5fc48a;
+  --working: #6aa7ff;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono: "SF Mono", Menlo, Monaco, "JetBrains Mono", monospace;
+  --term-bg: #16181c;
+  --term-fg: #d7dae0;
+  --tabbar-h: 36px;
+  --accent-fg: #ffffff;
+  --claude: #d97757;
+  --shadow: rgba(0,0,0,.45);
+  color-scheme: dark;
+
+  /* Scale. Radii: 3 (chips, kbd) / 4 (controls) / 6 (cards, menus, modals).
+     Spacing on a 4px grid. Type: 11 / 12 / 13 / 14. */
+  --radius-s: 3px;
+  --radius: 4px;
+  --radius-l: 6px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --fs-xs: 11px;
+  --fs-s: 12px;
+  --fs-m: 13px;
+  --fs-l: 14px;
+  --fs-xl: 17px; /* screen titles */
+  --fs-xxl: 20px; /* detail titles */
+  --shadow-menu: 0 4px 16px color-mix(in srgb, var(--shadow) 70%, transparent);
+  --shadow-modal: 0 8px 32px var(--shadow);
+  --scrim: color-mix(in srgb, var(--shadow) 75%, transparent); /* modal / sheet backdrop */
+}
+
+/* Respect the OS "reduce motion" setting everywhere: no animation or smooth scrolling. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}

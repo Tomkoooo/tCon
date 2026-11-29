@@ -29,7 +29,7 @@ function loadCollapsed(): Record<string, boolean> {
 export function boardMenuItems(root: string, state: BoardState | null, opts: { inBoard?: boolean } = {}): MenuItem[] {
   const st = useTasks.getState();
   const s = state?.board.settings ?? DEFAULT_SETTINGS;
-  const pickup: [AutoPickup, string][] = [["off", "Do Nothing"], ["ask", "Ask to Start Claude"], ["auto", "Queue for Claude Automatically"]];
+  const pickup: [AutoPickup, string][] = [["off", "Do Nothing"], ["ask", "Ask to Start the Agent"], ["auto", "Queue the Agent Automatically"]];
   return [
     ...(opts.inBoard ? [] : [
       { header: "When a task enters Todo" },
@@ -400,8 +400,8 @@ function TaskRow(props: {
         {!active && task.status !== "done" && (
           <button
             className="sb-icon-btn tk-claude-btn"
-            title="Start Claude on this task"
-            aria-label="Start Claude on this task"
+            title="Start agent"
+            aria-label="Start agent"
             onClick={(e) => {
               e.stopPropagation();
               void startAgent(root, task.id);
