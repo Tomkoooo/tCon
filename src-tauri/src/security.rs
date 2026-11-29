@@ -557,6 +557,7 @@ pub struct KeychainAcl {
 }
 
 /// Parse `security dump-keychain -a` output, keeping only Claude Code's items.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
     let mut out = Vec::new();
     for item in dump.split("keychain: \"").skip(1) {
