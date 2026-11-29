@@ -167,3 +167,7 @@ export interface FileContent { content: string; isBinary: boolean; tooLarge: boo
 
 /** Emitted as "fs-changed" by fs_watch. */
 export interface FsChangedEvent { root: string; paths: string[]; git: boolean }
+
+/** One moved/copied item (`from` → `to`) reported by the file operations. */
+export interface FsOpItem { from: string; to: string }
+export interface FsOpResult { done: FsOpItem[]; errors: string[] }

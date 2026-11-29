@@ -7,6 +7,7 @@ mod clipboard;
 mod db;
 mod events;
 mod fs;
+mod fs_ops;
 mod git;
 mod net;
 mod overview;
@@ -256,6 +257,11 @@ pub fn run() {
             fs::fs_create_project_dir,
             fs::fs_watch,
             fs::fs_unwatch,
+            fs_ops::fs_move,
+            fs_ops::fs_copy,
+            fs_ops::fs_import,
+            fs_ops::fs_undo_move,
+            fs_ops::fs_drag_out,
             net::net_check,
             tasks::tasks_load,
             tasks::tasks_init,
