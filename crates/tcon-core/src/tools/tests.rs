@@ -303,6 +303,25 @@ fn cli_runs_help_and_tools() {
     assert!(String::from_utf8(err).unwrap().contains("unknown command"));
 }
 
+#[test]
+fn doctor_reports_checks_and_fixes() {
+    let none = temp_project();
+    let checks = doctor::run_checks(&none);
+    let names: Vec<_> = checks.iter().map(|c| c.name).collect();
+    assert_eq!(names, ["project", "skill", "cli", "mcp", "app"]);
+    // A folder without .tcon/ or .git is a failure with a fix.
+    assert!(checks[0].level == doctor::Level::Fail && !checks[0].fix.is_empty());
+    assert_eq!(doctor::exit_code(&checks), 1);
+    let j = doctor::to_json(&checks);
+    assert_eq!(j["status"], "fail");
+    assert_eq!(j["checks"].as_array().unwrap().len(), 5);
+    assert!(doctor::to_text(&checks).contains("fix:"));
+    assert_eq!(
+        doctor::skill_version("---\nname: x\nmetadata:\n  version: \"1.2.3\"\n---\n").as_deref(),
+        Some("1.2.3")
+    );
+}
+
 #[cfg(unix)]
 mod socket {
     use std::sync::Arc;

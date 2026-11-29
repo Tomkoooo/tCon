@@ -9,6 +9,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **`tcon` command-line tool and MCP server**: Claude sessions can manage tasks, the queue and agents. `tcon tasks list`, `tcon queue add T-12`, `tcon plan T-1 T-2`, `tcon agent status` and the MCP tools work from any terminal or Claude session. Install the command and add the MCP server to every Claude account in Settings → Claude integration. Task commands also work while tCon is closed; queue, plan and agent commands need the app. Every call is logged to `~/.tcon/agent-actions.log`.
+- **`tcon doctor`**: checks that the project, the tcon-tasks skill, the `tcon` command, the MCP registration and the app are reachable for Claude, and prints the fix for anything that isn't.
 
 ## [0.4.0-alpha.1] - 2026-11-29
 

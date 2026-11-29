@@ -16,6 +16,7 @@ tcon tasks list --status todo          tcon queue add T-12 T-13 --position front
 tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 ```
 
+- `tcon doctor` checks the project, the skill version, `tcon` on PATH, the MCP registration and the app socket, prints the fix for each problem and exits 1 if something is broken (`--json` for agents). The skill tells agents to run it when a call fails.
 - Install in Settings → Claude integration: **Install** links `~/.local/bin/tcon` to the app
   (no sudo, never overwrites a real file). **Add MCP server to Claude** runs
   `claude mcp add --scope user tcon -- ~/.local/bin/tcon mcp` for the default account and for
@@ -101,3 +102,43 @@ Every board, queue and agent action in the interface, and where it stands.
 | Reload Tasks | not needed: file tools always read the files |
 
 Nothing in the list is marked "to be removed".
+
+## Command coverage
+
+`crates/tcon-core/tests/agent_interface.rs` reads every `#[tauri::command]` in `src-tauri/src`
+whose name starts with `tasks_`, `task_`, `agent_`, `plan_`, `plans_`, `queue_`, `worktree_` or
+`skill_`, and fails unless it has a row here: the registry tool that does the same, or `UI only:`
+with the reason. It also fails on a row whose command no longer exists, and on a registry tool
+that is missing from this file or from the skill (`src-tauri/resources/tcon-tasks/`).
+
+| Command | Registry tool, or why not |
+| --- | --- |
+| `tasks_load` | `tasks_list` |
+| `tasks_init` | UI only: files appear when the first task is created (`tasks_create` creates the board) |
+| `task_create` | `tasks_create` |
+| `task_update` | `tasks_update` |
+| `task_move` | `tasks_move` |
+| `task_delete` | `tasks_delete` |
+| `task_bulk` | `tasks_update` |
+| `tasks_save_settings` | `board_settings_set` |
+| `tasks_set_queue` | `queue_add` |
+| `tasks_overview` | UI only: the dashboard across projects; agents read `tasks_list` per project |
+| `plans_load` | `plan_get` |
+| `plan_save` | `plan_approve` |
+| `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
+| `skill_status` | `skill_status` |
+| `skill_sync` | `skill_update` |
+| `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
+| `task_worktree_list` | `worktrees_list` |
+| `task_worktree_clean` | `worktrees_clean` |
+| `task_worktree_add` | UI only: `agent_start` creates the worktree when the agent starts |
+| `task_worktree_remove` | UI only: used when discarding an agent session; `agent_stop` does it |
+| `task_worktree_remove_leftover` | UI only: removing an old-version leftover folder asks for a confirmation in the window |
+| `task_sync_base` | UI only: part of the window's land flow, which needs a confirmation |
+| `task_pr_state` | UI only: it feeds the PR badge on a card; the PR URL is in the task's `pr` key |
+| `task_ci_warning` | UI only: a hint shown in the Branches & Worktrees view |
+| `task_worktree_merge` | UI only: git merge that needs a confirmation in the window |
+| `task_worktree_pr` | UI only: opens a pull request after a confirmation in the window |
+| `task_integrate_prepare` | UI only: land flow, needs a confirmation in the window |
+| `task_integrate_land` | UI only: land flow, needs a confirmation in the window |
+| `task_integrate_pr_state` | UI only: land flow status shown in the window |
