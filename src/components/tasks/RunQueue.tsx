@@ -1,7 +1,7 @@
 // Run queue panel (board header): auto-pickup, run mode and agent limits, the queue itself
 // (drag to reorder, add or remove tasks) with why each task waits, a preview of the start
 // groups, and Stop / Resume.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CLOSE_AGENT_TERMINALS_SETTING,
   USAGE_RESERVE_5H_SETTING,
@@ -11,7 +11,9 @@ import {
   useUsageHolds,
   canQueue,
   enqueue,
+  queueOrder,
   queuePreview,
+  type QueuePreviewView,
   reorderQueue,
   resumeQueue,
   startNextOnly,
@@ -103,7 +105,22 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
       </option>
     )),
   ];
-  const preview = useMemo(() => queuePreview(state), [state]);
+  // The engine decides the order and why tasks wait; until its answer arrives the board's own order shows.
+  const [preview, setPreview] = useState<QueuePreviewView>(() => ({
+    order: queueOrder(state),
+    waiting: new Map(),
+    groups: [],
+    phases: new Map(),
+  }));
+  useEffect(() => {
+    let live = true;
+    queuePreview(root, state)
+      .then((p) => live && setPreview(p))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [root, state]);
   const byId = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state]);
   const { running, queued, paused } = queueCounts(state);
   const [drop, setDrop] = useState<number | null>(null);

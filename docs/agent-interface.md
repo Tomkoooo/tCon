@@ -131,6 +131,11 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
 | `task_worktree_list` | `worktrees_list` |
 | `task_worktree_clean` | `worktrees_clean` |
+| `agent_schedule` | UI only: the desktop asks the engine what may start; agents and the host get this from `queue_pump` |
+| `agent_queue_preview` | UI only: Run queue panel preview (agents read `queue_list`) |
+| `agent_schedule_streams` | UI only: the desktop asks the engine which plan streams may start (the host's `queue_pump` does it itself) |
+| `agent_plan_meta` | UI only: parses the `Files:`/`Depends:` lines of a plan for the desktop; agents read the task file |
+| `agent_insert_queue` | UI only: queue ordering for the desktop; agents use `queue_add` |
 | `task_worktree_add` | UI only: `agent_start` creates the worktree when the agent starts |
 | `task_worktree_remove` | UI only: used when discarding an agent session; `agent_stop` does it |
 | `task_worktree_remove_leftover` | UI only: removing an old-version leftover folder asks for a confirmation in the window |

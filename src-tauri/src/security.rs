@@ -42,10 +42,6 @@ pub fn keychain_service(config_dir: Option<&str>) -> String {
     }
 }
 
-// ---------------------------------------------------------------- environment
-
-pub use tcon_core::env::{inherited_vars_to_strip, is_secret_env_name};
-
 // ---------------------------------------------------------------- fs guards
 
 /// Resolve `p` like the OS would (symlinks included) even when the leaf doesn't exist yet:

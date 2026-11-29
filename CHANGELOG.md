@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+- The run queue now asks the same engine that runs on `tcon-host` which tasks and plan streams start, and why the others wait. Behavior in the app is unchanged. Terminals moved to the shared core with a scrollback buffer per session, a step towards agents that keep running with no window open.
+
 ## [0.4.0-alpha.2] - 2026-11-29
 
 ### Added

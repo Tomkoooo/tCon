@@ -3,6 +3,42 @@ import { invoke } from "../transport";
 import type { ProjectOverview } from "./overview";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
+/** The triage lines of a task's `## Plan` (engine: `agent::schedule::plan_meta`). */
+export interface PlanMeta {
+  /** Files the plan expects to change; null = the plan doesn't say (the task runs alone). */
+  files: string[] | null;
+  parallelSafe: boolean | null;
+  /** Task ids from `Depends:` lines and the `depends:` frontmatter. */
+  depends: string[];
+  phase: number | null;
+  conflictsWith: string[];
+}
+
+export interface ScheduleResult {
+  start: string[];
+  /** New value of the board's `batch` (batch mode), when it changes. */
+  batch: string[] | null;
+  /** Why queued tasks aren't starting (id -> text). */
+  waiting: Record<string, string>;
+  queue: string[];
+}
+
+export interface QueuePreview {
+  order: string[];
+  waiting: Record<string, string>;
+  /** What starts now, then next, ... */
+  groups: string[][];
+  phases: Record<string, { phase: number; after: string[] }>;
+}
+
+export interface StreamSchedIn {
+  /** `<plan>-<stream>` */
+  key: string;
+  phase: number;
+  tasks: string[];
+  files: string[];
+}
+
 export interface Integration {
   path: string;
   branch: string;
@@ -90,4 +126,32 @@ export const tasksApi = {
   integratePrState: (root: string, branch: string) => invoke<string>("task_integrate_pr_state", { root, branch }),
   /** Read-only overview of every given project root (the dashboard). */
   overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
+  // ---- agent engine decisions (src-tauri/src/agent_engine.rs, crates/tcon-core/src/agent) ----
+  /** What may start now. `running` = ids whose agent has a live terminal in this app. */
+  schedule: (root: string, running: string[], oneShot: boolean) =>
+    invoke<ScheduleResult>("agent_schedule", { root, running, oneShot }),
+  queuePreview: (root: string, running: string[]) => invoke<QueuePreview>("agent_queue_preview", { root, running }),
+  scheduleStreams: (
+    root: string,
+    streams: StreamSchedIn[],
+    running: string[],
+    maxAgents: number,
+    paused: boolean,
+    oneShot: boolean,
+  ) =>
+    invoke<{ start: string[]; waiting: Record<string, string> }>("agent_schedule_streams", {
+      root,
+      streams,
+      running,
+      maxAgents,
+      paused,
+      oneShot,
+    }),
+  /** Plan triage lines of the given tasks, in the same order. */
+  planMeta: (tasks: Pick<Task, "id" | "depends" | "sections">[]) =>
+    invoke<PlanMeta[]>("agent_plan_meta", {
+      tasks: tasks.map((t) => ({ id: t.id, depends: t.depends ?? [], sections: t.sections ?? "" })),
+    }),
+  insertQueue: (queue: string[], ids: string[], position: string, priorities: Record<string, string>) =>
+    invoke<string[]>("agent_insert_queue", { queue, ids, position, priorities }),
 };
