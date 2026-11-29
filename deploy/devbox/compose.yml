@@ -1,0 +1,24 @@
+# Portainer stack: tCon devbox. No published ports: the only way in is Tailscale (tailscale serve).
+services:
+  devbox:
+    image: ${DEVBOX_IMAGE:?set DEVBOX_IMAGE, e.g. registry.example.com/tcon-devbox:0.1}
+    restart: unless-stopped
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}          # first start only, then unset it
+      TTYD_CREDENTIAL: ${TTYD_CREDENTIAL:?set TTYD_CREDENTIAL=user:long-random-password}
+      TS_HOSTNAME: ${TS_HOSTNAME:-tcon}
+      CARGO_BUILD_JOBS: "2"
+    volumes:
+      - tcon-home:/home/tcon
+      - tcon-work:/work
+      - tcon-ts:/var/lib/tailscale
+    cpus: "3"
+    mem_limit: 6g
+    pids_limit: 4096
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  tcon-home:
+  tcon-work:
+  tcon-ts:
