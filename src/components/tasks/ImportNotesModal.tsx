@@ -1,5 +1,6 @@
 // "Tasks: Import Notes…": paste meeting notes / memos; a Claude session splits them into Inbox
 // tasks, for the active project or distributed over the open projects' boards.
+import { AND, shq } from "../../shellSyntax";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { projectModel } from "../../claudeModel";
@@ -9,7 +10,6 @@ import { useTasks } from "../../tasks/store";
 import { Modal } from "../Modal";
 import { Segmented, Toggle } from "../ui";
 
-const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
@@ -69,7 +69,7 @@ export function ImportNotesModal({ onClose }: { onClose(): void }) {
       ]
         .filter(Boolean)
         .join(" ");
-      const cmd = `cd ${shq(host.rootPath)} && claude ${flags} ${shq(prompt)}`.replace(/\s+/g, " ");
+      const cmd = `cd ${shq(host.rootPath)} ${AND}claude ${flags} ${shq(prompt)}`.replace(/\s+/g, " ");
       const paneId = useWorkspace
         .getState()
         .addTerminal(host.id, { claude: true, command: cmd, title: "Import notes → tasks", ephemeral: true });

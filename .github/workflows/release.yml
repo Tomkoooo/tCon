@@ -1,6 +1,6 @@
 name: Release
 
-# Builds installers for macOS (Apple Silicon + Intel) and Linux, signs the updater bundles and
+# Builds installers for macOS (Apple Silicon + Intel), Linux and Windows (NSIS), signs the updater bundles and
 # publishes them as a GitHub release tagged v<version>, with that version's CHANGELOG.md section
 # as the release notes.
 #
@@ -129,12 +129,12 @@ jobs:
           - name: Linux
             platform: ubuntu-22.04
             args: --bundles deb,appimage,rpm
-          # Windows is disabled until the PTY shell (/bin/zsh -l) and PATH resolution in
-          # src-tauri/src/{pty,cli}.rs are ported. MSI also rejects prerelease versions
-          # (0.1.0-alpha.1), so use NSIS only. Re-enable with:
-          # - name: Windows
-          #   platform: windows-latest
-          #   args: --bundles nsis
+          # NSIS only: MSI rejects prerelease versions (0.1.0-alpha.1). Unsigned for now
+          # (SmartScreen shows "More info > Run anyway"); the updater bundle is the signed
+          # *-setup.exe itself.
+          - name: Windows
+            platform: windows-latest
+            args: --bundles nsis
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -189,6 +189,7 @@ jobs:
           done
 
       - name: Require the updater signing key
+        shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
@@ -198,7 +199,7 @@ jobs:
           fi
 
       # createUpdaterArtifacts (tauri.conf.json) + the signing key make the bundler emit the
-      # updater bundles (macOS .app.tar.gz, Linux AppImage/deb/rpm) with .sig files, which
+      # updater bundles (macOS .app.tar.gz, Linux AppImage/deb/rpm, Windows -setup.exe) with .sig files, which
       # tauri-action uploads. latest.json is written once by the publish job instead
       # (uploadUpdaterJson: false), so parallel jobs can't overwrite each other's platforms.
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
@@ -263,6 +264,8 @@ jobs:
           add linux-x86_64-appimage .AppImage
           add linux-x86_64-deb .deb || true
           add linux-x86_64-rpm .rpm || true
+          add windows-x86_64 -setup.exe
+          add windows-x86_64-nsis -setup.exe
 
           jq -n --arg v "$VERSION" --rawfile notes "$RUNNER_TEMP/notes.md" --argjson p "$platforms" \
             '{version: $v, notes: $notes, pub_date: (now | todate), platforms: $p}' > "$RUNNER_TEMP/latest.json"

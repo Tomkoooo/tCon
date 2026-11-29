@@ -295,12 +295,14 @@ fn prepare_account_dir_in(home: &Path, dir: &Path) -> Result<(), String> {
         if src.exists() && std::fs::symlink_metadata(&dst).is_err() {
             #[cfg(unix)]
             std::os::unix::fs::symlink(&src, &dst).map_err(e2s)?;
+            // Windows: a directory junction (no admin rights needed); plain files can't be
+            // linked without developer mode, so they are copied (edits don't propagate).
             #[cfg(windows)]
             {
                 if src.is_dir() {
-                    std::os::windows::fs::symlink_dir(&src, &dst)
+                    tcon_core::platform::link_dir(&src, &dst)
                 } else {
-                    std::os::windows::fs::symlink_file(&src, &dst)
+                    std::fs::copy(&src, &dst).map(|_| ())
                 }
                 .map_err(e2s)?;
             }

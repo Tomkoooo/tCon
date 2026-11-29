@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use tauri::ipc::{Channel, InvokeResponseBody};
+use tcon_core::platform::{self, ShellKind};
 
 struct Session {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -80,10 +81,6 @@ pub struct SpawnOptions {
     pub startup_command: Option<String>,
 }
 
-fn default_shell() -> String {
-    std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into())
-}
-
 /// Longest startup command typed into the shell as is. The command is written before the shell
 /// has set up its line editor, while the tty is still in canonical mode, and macOS keeps only
 /// MAX_CANON (1024) bytes of a pending line: a longer one (an agent's `claude '<prompt>'`) is
@@ -91,51 +88,18 @@ fn default_shell() -> String {
 const MAX_TYPED_COMMAND: usize = 512;
 
 /// The line to type for a startup command: the command itself when it's short, otherwise
-/// `source <script>` for a private one-shot script (0600, deletes itself) that holds it.
-fn typed_startup_line(cmd: &str, pane_id: &str) -> String {
+/// a line that runs a private one-shot script (0600, deletes itself) holding it.
+fn typed_startup_line(kind: ShellKind, cmd: &str, pane_id: &str) -> String {
     if cmd.len() <= MAX_TYPED_COMMAND {
         return cmd.to_string();
     }
-    match write_startup_script(cmd, pane_id) {
-        Ok(path) => format!("source {}", sh_quote(&path.to_string_lossy())),
-        Err(e) => {
-            eprintln!("tCon: couldn't write startup script: {e}");
-            cmd.to_string()
-        }
-    }
-}
-
-fn sh_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "'\\''"))
-}
-
-fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::PathBuf> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-    let home = dirs::home_dir().ok_or_else(|| std::io::Error::other("no home directory"))?;
-    let dir = home.join(".tcon").join("run");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)?;
-    let safe: String = pane_id
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-        .take(64)
-        .collect();
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let path = dir.join(format!("start-{safe}-{nonce:x}.sh"));
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)?;
-    // The script removes itself first; the shell keeps reading it from the open file.
-    writeln!(f, "rm -f -- {}", sh_quote(&path.to_string_lossy()))?;
-    writeln!(f, "{cmd}")?;
-    Ok(path)
+    let written = dirs::home_dir()
+        .ok_or_else(|| std::io::Error::other("no home directory"))
+        .and_then(|home| platform::write_startup_script(kind, cmd, pane_id, &home));
+    written.unwrap_or_else(|e| {
+        eprintln!("tCon: couldn't write startup script: {e}");
+        cmd.to_string()
+    })
 }
 
 impl PtyManager {
@@ -148,14 +112,21 @@ impl PtyManager {
             pixel_height: 0,
         })?;
 
-        let mut cmd = CommandBuilder::new(default_shell());
-        cmd.arg("-l");
+        let shell = platform::default_shell(dirs::home_dir().as_deref());
+        let mut cmd = CommandBuilder::new(&shell.program);
+        cmd.args(&shell.args);
         let cwd = if std::path::Path::new(&opts.cwd).is_dir() {
             opts.cwd.clone()
         } else {
             dirs::home_dir()
                 .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "/".into())
+                .unwrap_or_else(|| {
+                    if cfg!(windows) {
+                        "C:\\".into()
+                    } else {
+                        "/".into()
+                    }
+                })
         };
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
@@ -166,6 +137,13 @@ impl PtyManager {
             "LANG",
             std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()),
         );
+        // The settings file `claude --settings` loads (src/claudeSessions.ts): a SessionStart
+        // hook that runs this binary as `tcon --hook session-start`.
+        if let (Some(home), Ok(exe)) = (dirs::home_dir(), std::env::current_exe())
+            && let Ok(p) = platform::write_session_settings(&home, &exe)
+        {
+            cmd.env("TCON_SESSION_SETTINGS", p);
+        }
         cmd.env_remove("CLAUDECODE"); // don't let nested sessions think they're inside Claude
         // Lets the SessionStart hook tCon passes to Claude record which pane a session runs in.
         cmd.env("TCON_PANE_ID", &opts.pane_id);
@@ -194,7 +172,7 @@ impl PtyManager {
             .as_ref()
             .filter(|c| !c.trim().is_empty())
         {
-            let line = typed_startup_line(c.trim(), &opts.pane_id);
+            let line = typed_startup_line(shell.kind, c.trim(), &opts.pane_id);
             let mut w = writer.lock();
             let _ = w.write_all(format!("{line}\r").as_bytes());
         }
@@ -362,19 +340,13 @@ impl PtyManager {
     pub fn foreground_process(&self, pane_id: &str) -> Option<String> {
         let sessions = self.sessions.lock();
         let s = sessions.get(pane_id)?;
-        let pid = s.master.process_group_leader()?;
-        let out = std::process::Command::new("ps")
-            .args(["-o", "comm=", "-p", &pid.to_string()])
-            .output()
-            .ok()?;
-        let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let name = name
-            .rsplit('/')
-            .next()
-            .unwrap_or(&name)
-            .trim_start_matches('-')
-            .to_string();
-        if name.is_empty() { None } else { Some(name) }
+        // Unix: the terminal's foreground process group; Windows has none, use the shell itself.
+        let pid = s
+            .master
+            .process_group_leader()
+            .and_then(|p| u32::try_from(p).ok())
+            .or_else(|| s.child.lock().process_id())?;
+        platform::process_name(pid)
     }
 }
 
@@ -385,7 +357,7 @@ mod startup_tests {
     #[test]
     fn short_commands_are_typed_as_is() {
         assert_eq!(
-            typed_startup_line("claude --continue", "p1"),
+            typed_startup_line(ShellKind::Posix, "claude --continue", "p1"),
             "claude --continue"
         );
     }
@@ -393,7 +365,7 @@ mod startup_tests {
     #[test]
     fn long_commands_go_through_a_self_deleting_script() {
         let cmd = format!("cd '/tmp' && claude '{}'", "x".repeat(2000));
-        let line = typed_startup_line(&cmd, "pane-test");
+        let line = typed_startup_line(ShellKind::Posix, &cmd, "pane-test");
         assert!(line.starts_with("source '") && line.len() < 200, "{line}");
         let path = line.trim_start_matches("source '").trim_end_matches('\'');
         let body = std::fs::read_to_string(path).unwrap();
