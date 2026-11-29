@@ -12,6 +12,7 @@ import { hostApi } from "./hostApi";
 import { Markdown } from "./Markdown";
 import { hrefs } from "./route";
 import { usePwa } from "./store";
+import { startActionLabel } from "../tasks/agentStatus";
 import { AgentBadge, Empty, IconButton, PriorityDot, Sheet, Skeleton } from "./ui";
 
 const toast = (e: unknown) => useHostUi.getState().toast(errText(e));
@@ -236,10 +237,10 @@ export function Card({ root, id }: { root: string; id: string }) {
         {task.labels.length ? <span className="labels">{task.labels.map((l) => <span key={l} className="label">{l}</span>)}</span> : null}
 
         <div className="actions">
-          {canStart(task) ? <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => hostApi.start(root, id, "work"))}><Icon name="play" size={16} /> Start</button> : null}
+          {canStart(task) ? <button type="button" className="btn primary" disabled={busy} onClick={() => void act(() => hostApi.start(root, id, "work"))}><Icon name="play" size={16} /> {canResume(task) ? "Start new agent" : startActionLabel(task.agent)}</button> : null}
           {canStart(task) && task.status !== "in-progress" ? <button type="button" className="btn" disabled={busy} onClick={() => void act(() => hostApi.start(root, id, "plan"))}>Plan</button> : null}
-          {canResume(task) ? <button type="button" className="btn" disabled={busy} onClick={() => void act(() => hostApi.resume(root, id))}>Resume</button> : null}
-          {active ? <button type="button" className="btn danger" disabled={busy} onClick={() => void act(() => hostApi.stop(root, id))}><Icon name="stop" size={16} /> Stop</button> : null}
+          {canResume(task) ? <button type="button" className="btn" disabled={busy} onClick={() => void act(() => hostApi.resume(root, id))}>Resume agent</button> : null}
+          {active ? <button type="button" className="btn danger" disabled={busy} onClick={() => void act(() => hostApi.stop(root, id))}><Icon name="stop" size={16} /> Stop agent</button> : null}
           <button type="button" className="btn" onClick={() => setMoving(true)}>Move to…</button>
           <button type="button" className="btn" onClick={() => setEdit(true)}>Edit</button>
         </div>

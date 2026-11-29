@@ -28,7 +28,7 @@ export interface AgentPrompt {
 
 interface TasksState {
   boards: Record<string, BoardEntry>;
-  /** "Start Claude on this new Todo task?" prompts */
+  /** "Start the agent on this new Todo task?" prompts */
   prompts: AgentPrompt[];
   /** task to show in a root's board drawer */
   openTask: Record<string, string | null>;

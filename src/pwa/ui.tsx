@@ -19,7 +19,7 @@ export function Empty({ children }: { children: ReactNode }) {
 export function AgentBadge({ task }: { task: Task }) {
   const a = agentLabel(task.agent);
   if (!a.label) return null;
-  return <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`}>{a.label}</span>;
+  return <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>{a.label}</span>;
 }
 
 export function PriorityDot({ priority }: { priority: string }) {

@@ -3,6 +3,7 @@
 // updates status/agent/log per the tCon task protocol (.tcon/PROTOCOL.md = the tcon-tasks skill),
 // and the app mirrors the pane's live OSC status (working / needs you / done) onto the card.
 import { projectModel } from "../claudeModel";
+import { agentWords } from "./agentStatus";
 import { api } from "../api";
 import { findPane, useWorkspace } from "../store/workspace";
 import { paneIds } from "../store/layout";
@@ -59,22 +60,23 @@ export interface AgentView { kind: AgentViewKind; label: string; title: string }
 export function agentView(task: Task, pane: PaneStatus | undefined, alive: boolean): AgentView {
   const a = task.agent;
   if (alive && pane?.state === "blocked") return { kind: "blocked", label: "Needs you", title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}` };
-  if (a === "blocked") return { kind: "blocked", label: "Blocked", title: "The agent is blocked and asked a question (see the progress log)" };
-  if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return { kind: "failed", label: "Failed", title: "The agent failed — see the progress log" };
-  if (a === "queued") return { kind: "queued", label: "Queued", title: "Waiting for a free agent slot" };
-  if (a === "interrupted") return { kind: "interrupted", label: "Interrupted", title: "The agent's session ended unexpectedly (app closed, restart, crash); it can resume where it left off" };
-  if (a === "limited") return { kind: "limited", label: "Usage limit", title: "Paused by a Claude usage limit; resumes after the reset or when the account switches (by hand or with auto-switch)" };
+  const w = (kind: AgentViewKind, agent = a, title?: string): AgentView => ({ kind, label: agentWords(agent).label, title: title ?? agentWords(agent).title });
+  if (a === "blocked") return w("blocked");
+  if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return w("failed", "failed");
+  if (a === "queued") return w("queued");
+  if (a === "interrupted") return w("interrupted");
+  if (a === "limited") return w("limited");
   if (a === "planning") {
     if (task.paneId && !alive) return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
-    return { kind: "planning", label: "Planning", title: "Claude is planning this task (no code changes)" };
+    return w("planning");
   }
-  if (a === "waiting") return { kind: "queued", label: "Waiting for fixes", title: "The review agent created fix tasks and continues when they reach Review" };
-  if (a === "done") return { kind: "done", label: "Agent done", title: "Claude finished this task" };
+  if (a === "waiting") return w("queued", "waiting");
+  if (a === "done") return w("done");
   if (a === "running") {
-    if (!task.paneId) return { kind: "working", label: "Working", title: "A Claude session outside tCon is working on this" };
+    if (!task.paneId) return w("working", "running", "A Claude session outside tCon is working on this");
     if (!alive) return { kind: "detached", label: "Session ended", title: "The agent's terminal is gone" };
     if (pane?.state === "idle" || pane?.state === "done") return { kind: "waiting", label: "Waiting", title: "Claude finished its turn — open the terminal to continue" };
-    return { kind: "working", label: "Working", title: pane?.title || "Claude is working on this task" };
+    return w("working", "running", pane?.title || undefined);
   }
   return { kind: "none", label: "", title: "" };
 }

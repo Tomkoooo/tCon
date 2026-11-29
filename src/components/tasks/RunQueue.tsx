@@ -45,7 +45,7 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   }
   return (
     <button className="btn small ghost" onClick={() => void stopAfterCurrent(root)} title="Let running agents finish their task, start no new ones">
-      <Icon name="pause" size={12} />Stop after current
+      <Icon name="pause" size={12} />Stop after this one
     </button>
   );
 }
@@ -327,7 +327,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
             {paused ? (
               <button className="btn small primary" onClick={() => void resumeQueue(root)}><Icon name="play" size={12} />Start queue</button>
             ) : (
-              <button className="btn small" onClick={() => void stopAfterCurrent(root)}><Icon name="pause" size={12} />Stop after current</button>
+              <button className="btn small" onClick={() => void stopAfterCurrent(root)}><Icon name="pause" size={12} />Stop after this one</button>
             )}
           </>
         )}

@@ -1,5 +1,5 @@
 // App-level task runtime: watches .tcon/ for every open project, runs the agent queue /
-// auto-pickup logic, and shows the non-blocking "Start Claude on this task?" prompts.
+// auto-pickup logic, and shows the non-blocking "Start the agent on this task?" prompts.
 import { useEffect, useState } from "react";
 import { isPaneVisible, useWorkspace } from "../../store/workspace";
 import { useTheming } from "../../theming/store";
@@ -104,7 +104,7 @@ export function TasksHost() {
           <div key={p.key} className="tk-toast">
             <ClaudeMark size={14} />
             <div className="tk-toast-body">
-              <div className="tk-toast-title">{p.kind === "resume" ? `Resume the interrupted agent on ${p.taskId}?` : `Start Claude on ${p.taskId}?`}</div>
+              <div className="tk-toast-title">{p.kind === "resume" ? `Resume the interrupted agent on ${p.taskId}?` : `Start the agent on ${p.taskId}?`}</div>
               <div className="tk-toast-sub" title={p.title}>
                 {p.title}
                 {multi && project ? <span className="tk-toast-proj"> · {project.name}</span> : null}

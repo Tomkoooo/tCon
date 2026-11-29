@@ -158,7 +158,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     items: [
       { title: "Quick-add a task", how: "Type a line and press Enter. Good for capturing issues during a meeting.", commands: ["tasks.quickAdd"], action: { label: "Add task", command: "tasks.quickAdd" } },
       { title: "Task board", how: "Inbox → Todo → In Progress → Review → Done, with drag and drop.", commands: ["tasks.openBoard", "tasks.showView"], action: { label: "Open board", command: "tasks.openBoard" } },
-      { title: "Let Claude work on a task", how: "Open a task and press Start Claude on this task. The agent plans, implements, verifies, commits and moves the card." },
+      { title: "Let Claude work on a task", how: "Open a task and press Start agent. The agent plans, implements, verifies, commits and moves the card." },
       { title: "Agent state", how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits." },
       { title: "Quick-add tokens", how: "Type #label and !high (or !urgent, !medium, !low) in a task title to set labels and priority." },
       { title: "Plan with Claude", how: "A planning agent reads the task and the code, writes a plan with the files it will touch and its dependencies, and moves the card to Todo without changing code.", commands: ["tasks.planInbox"] },

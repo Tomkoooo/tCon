@@ -29,6 +29,9 @@ Each release's section becomes its GitHub release notes.
 - tCon's own CI runs once per change: on pushes to `main` and on pull requests (drafts once they're ready for review). Before, every pushed branch with a pull request ran it twice. Changes that only touch docs or the task board don't run CI.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 - The Classic, Light and Graphite app icon variants, the menu bar (tray) icon and the window favicon now use the new logo too.
+- Same look and wording on the desktop and the phone app: shared design tokens, one set of agent status labels (a blocked agent is now "Needs you" everywhere) and hover texts on the phone's status badges.
+- Renamed: "Start Claude" on a task is now "Start agent" ("Run Claude again" → "Run agent again", "Start Claude on T-1?" → "Start the agent on T-1?"), "Stop after current" → "Stop after this one", and the phone's "Start" / "Stop" / "Resume" are "Start agent" / "Stop agent" / "Resume agent". See `docs/guide/glossary.md`.
+- The phone app uses the same type and spacing scale as the desktop, and animations are switched off everywhere when the system asks for reduced motion.
 
 ### Fixed
 - Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
@@ -42,6 +45,8 @@ Each release's section becomes its GitHub release notes.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 - **Task worktrees and branches are removed after their pull request is merged.** tCon now watches the pull request a task or review agent opened (every 2 minutes and on start). When it merges, the cards move to Done, the main checkout's branch is fast-forwarded (if it has no uncommitted changes), and the worktrees and the local and remote `tcon/*` branches are deleted. A pull request closed without merging blocks its cards. Turn this off with **Clean up merged task branches** (Settings → Claude); it also cleans up merged worktrees left over from before when a board loads.
 - **Remove worktree** no longer says a branch "isn't merged" when it was merged on GitHub but your local branch is behind: tCon fetches first and also recognizes squash merges.
+- Color swatches and the custom color picker have labels for screen readers; the status bar's agent stop button is labelled "Stop agent".
+- Modal backdrops, commit avatars and editor badges use theme colors instead of fixed black and white.
 
 ## [0.3.0-alpha.2] - 2026-11-28
 

@@ -294,7 +294,7 @@
 .sb-card-who { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .sb-avatar {
   flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  color: #fff; font-size: var(--fs-s); font-weight: 600; text-shadow: 0 0 2px rgba(0,0,0,.35);
+  color: var(--accent-fg); font-size: var(--fs-s); font-weight: 600; text-shadow: 0 0 2px var(--shadow);
 }
 .sb-card-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-card-when { margin-top: calc(-1 * var(--sp-1)); padding-left: 30px; font-size: var(--fs-s); }

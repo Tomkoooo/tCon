@@ -107,10 +107,10 @@ export function ColorPicker({ value, onChange, palette }: { value?: string; onCh
   return (
     <div className="swatches" role="radiogroup" aria-label="Color">
       {palette.map((c) => (
-        <button key={c} type="button" role="radio" aria-checked={c === value} className={`swatch${c === value ? " selected" : ""}`} style={{ background: c }} title={c} onClick={() => onChange(c)} />
+        <button key={c} type="button" role="radio" aria-checked={c === value} className={`swatch${c === value ? " selected" : ""}`} style={{ background: c }} title={c} aria-label={`Color ${c}`} onClick={() => onChange(c)} />
       ))}
       <label className="swatch-custom" title="Custom color">
-        <input type="color" value={value ?? "#6aa7ff"} onChange={(e) => onChange(e.target.value)} />
+        <input type="color" aria-label="Custom color" value={value ?? "#6aa7ff"} onChange={(e) => onChange(e.target.value)} />
         <span style={{ background: value && !palette.includes(value) ? value : undefined }}><Icon name="plus" size={12} /></span>
       </label>
     </div>
