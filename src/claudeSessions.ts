@@ -36,4 +36,6 @@ export const sessionsApi = {
   forget: (paneIds: string[]) => invoke<void>("claude_forget_panes", { paneIds }),
   copy: (fromConfig: string | null, toConfig: string | null, cwd: string, sessionId: string) =>
     invoke<boolean>("claude_copy_session", { fromConfig, toConfig, cwd, sessionId }),
+  /** Does that config dir hold a non-empty transcript for the session? (null = default dir) */
+  exists: (config: string | null, cwd: string, sessionId: string) => invoke<boolean>("claude_session_exists", { config, cwd, sessionId }),
 };

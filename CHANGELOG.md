@@ -18,6 +18,7 @@ Each release's section becomes its GitHub release notes.
 - The Classic, Light and Graphite app icon variants, the menu bar (tray) icon and the window favicon now use the new logo too.
 
 ### Fixed
+- Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28
