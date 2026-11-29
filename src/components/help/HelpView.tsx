@@ -7,7 +7,7 @@ import { useTheming } from "../../theming/store";
 import { useWorkspace } from "../../store/workspace";
 import { Icon } from "../icons";
 import { useUpdater } from "../../updater";
-import { HELP_SECTIONS, SHORTCUTS_SECTION_ID, type HelpAction, type HelpItem } from "./helpContent";
+import { GUIDE_BASE_URL, HELP_SECTIONS, SHORTCUTS_SECTION_ID, type HelpAction, type HelpItem } from "./helpContent";
 import "./help.css";
 
 function runAction(a: HelpAction) {
@@ -134,6 +134,11 @@ export function HelpView() {
               <section key={s.id} className="help-section" data-help-section={s.id} aria-labelledby={`help-${s.id}`}>
                 <h2 id={`help-${s.id}`}>{s.title}</h2>
                 {s.intro && !q && <p className="help-intro">{s.intro}</p>}
+                {s.guide && (
+                  <p className="help-intro">
+                    <button className="help-link" onClick={() => runAction({ label: "", url: GUIDE_BASE_URL + s.guide })}>Read the guide</button>
+                  </p>
+                )}
                 {s.id === SHORTCUTS_SECTION_ID ? (
                   <>
                     <p className="help-intro">

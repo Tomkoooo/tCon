@@ -26,8 +26,13 @@ export interface HelpSection {
   id: string;
   title: string;
   intro?: string;
+  /** guide page under docs/ with the long version of this section, e.g. "guide/git.md" (checked by npm run check:docs) */
+  guide?: string;
   items: HelpItem[];
 }
+
+/** Where the guides live; a section's `guide` is appended to this. */
+export const GUIDE_BASE_URL = "https://github.com/Tomkoooo/tCon/blob/main/docs/";
 
 export const SHORTCUTS_SECTION_ID = "shortcuts";
 
@@ -35,6 +40,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "start",
     title: "Getting started",
+    guide: "guide/getting-started.md",
     intro: "tCon runs Claude Code sessions next to an editor, git and a task board. Each open folder is a project tab.",
     items: [
       { title: "Requirements", how: "Install Claude Code (the claude command) and git, and make sure both are on your shell's PATH." },
@@ -48,6 +54,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "projects",
     title: "Projects & terminals",
+    guide: "guide/projects-and-terminals.md",
     items: [
       { title: "Switch projects", how: "Click a tab, or jump by number. Tabs and layouts are restored on relaunch.", commands: ["tcon.selectProject", "tcon.previousProject", "tcon.nextProject"] },
       { title: "Project settings", how: "Right-click a project tab → Project Settings… for name, colour, account, Claude model, dev server URL and environment variables." },
@@ -63,6 +70,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "claude",
     title: "Claude sessions & status",
+    guide: "guide/claude-and-accounts.md",
     items: [
       { title: "Session status", how: "Claude tabs show working, needs you, done or error. The same state appears in the status bar and on the Dock badge." },
       { title: "Jump to the session that needs you", how: "Goes to a blocked session first, then to unseen done or error ones.", commands: ["tcon.jumpToAttention"], action: { label: "Jump now", command: "tcon.jumpToAttention" } },
@@ -74,6 +82,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "accounts",
     title: "Accounts",
+    guide: "guide/claude-and-accounts.md",
     items: [
       { title: "Add an account", how: "Settings → Accounts → Add account. The login runs in a terminal of the current project.", commands: ["tcon.manageAccounts"], action: { label: "Manage accounts", command: "tcon.manageAccounts" } },
       { title: "Switch accounts", how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones." },
@@ -87,6 +96,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "editor",
     title: "Editor",
+    guide: "guide/projects-and-terminals.md",
     items: [
       { title: "Open a file", how: "Click a file in the Explorer for a preview tab; double-click or edit it to keep it open.", commands: ["workbench.view.explorer"], action: { label: "Show Explorer", command: "workbench.view.explorer" } },
       { title: "Split the editor", how: "Move the active tab to a new group on the right, or drag a tab onto the right edge. Up to 4 groups.", commands: ["workbench.action.splitEditor"] },
@@ -99,6 +109,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "git",
     title: "Git",
+    guide: "guide/git.md",
     items: [
       { title: "Source Control", how: "Open the git view from the activity bar.", commands: ["workbench.view.scm"], action: { label: "Show Source Control", command: "workbench.view.scm" } },
       { title: "Stage and commit", how: "Hover a file for stage, unstage, discard and open. Type a message and press ⌘↵; ⇧⌘↵ commits and pushes. The arrow next to Commit has Amend." },
@@ -114,6 +125,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "tasks",
     title: "Tasks & agents",
+    guide: "guide/tasks-and-agents.md",
     items: [
       { title: "Quick-add a task", how: "Type a line and press Enter. Good for capturing issues during a meeting.", commands: ["tasks.quickAdd"], action: { label: "Add task", command: "tasks.quickAdd" } },
       { title: "Task board", how: "Inbox → Todo → In Progress → Review → Done, with drag and drop.", commands: ["tasks.openBoard", "tasks.showView"], action: { label: "Open board", command: "tasks.openBoard" } },
@@ -130,6 +142,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "browser",
     title: "Browser",
+    guide: "guide/browser.md",
     items: [
       { title: "Open a URL", how: "Type a URL, localhost:3000 or just a port number.", commands: ["browser.openUrl"], action: { label: "Open URL", command: "browser.openUrl" } },
       { title: "Open the dev server", how: "Opens the project's dev server URL, or the latest local URL a terminal printed.", commands: ["browser.openDevServer"], action: { label: "Open dev server", command: "browser.openDevServer" } },
@@ -144,6 +157,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "customize",
     title: "Customization",
+    guide: "guide/settings-and-themes.md",
     intro: "Config lives in ~/.tcon/. Every file reloads live when you save it, in tCon or any other editor.",
     items: [
       { title: "Color theme", how: "tCon finds themes installed in VS Code, Cursor, VSCodium and Windsurf, plus any in ~/.tcon/themes. Pick one in Settings → Appearance.", action: { label: "Appearance", settings: "appearance" } },
@@ -159,6 +173,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "security",
     title: "Security",
+    guide: "architecture/security.md",
     items: [
       { title: "Credential check", how: "Settings → Security audits each account: Keychain or plaintext login, file permissions and shared credential files. Fix permissions in one click.", action: { label: "Security", settings: "security" } },
       { title: "Keychain access", how: "Shows which programs can read each Claude login from the Keychain without asking. No secret is decrypted." },
@@ -169,6 +184,7 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "updates",
     title: "Updates & versions",
+    guide: "guide/settings-and-themes.md",
     items: [
       { title: "Auto-updates", how: "tCon checks GitHub releases shortly after launch and every 6 hours, and shows a notice when a new version is out. Downloads are signature-checked before they install.", action: { label: "Update settings", settings: "updates" } },
       { title: "Check for updates", how: "Look for a new version now. Also in the tCon menu and Settings → Updates.", commands: ["tcon.checkForUpdates"], action: { label: "Check for updates", command: "tcon.checkForUpdates" } },
@@ -176,7 +192,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Release notes", how: "Each version is a GitHub release with its changes.", action: { label: "Open releases", url: "https://github.com/Tomkoooo/tCon/releases" } },
     ],
   },
-  { id: SHORTCUTS_SECTION_ID, title: "Keyboard shortcuts", items: [] },
+  { id: SHORTCUTS_SECTION_ID, title: "Keyboard shortcuts", guide: "guide/shortcuts.md", items: [] },
   {
     id: "troubleshooting",
     title: "Troubleshooting",
