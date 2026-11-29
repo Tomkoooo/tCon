@@ -2,7 +2,7 @@
 // hook (via --settings) that records the session id per pane (src-tauri/src/sessions.rs).
 // On restore each pane runs `claude --resume <its id>`; on an account switch the transcript is
 // copied into the new account's config dir first.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./transport";
 import type { Pane } from "./types";
 
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;

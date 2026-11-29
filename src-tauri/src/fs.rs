@@ -9,7 +9,6 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use serde::Serialize;
-use tauri::Emitter;
 
 #[derive(Serialize, Default, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -286,9 +285,8 @@ pub async fn fs_create_project_dir(path: String, git_init: bool) -> Result<(), S
 #[tauri::command]
 pub fn fs_watch(app: tauri::AppHandle, state: tauri::State<'_, Watchers>, root: String) -> Result<(), String> {
     crate::security::check_fs_access(&root)?;
-    state.watch_with(&root, move |payload| {
-        let _ = app.emit("fs-changed", payload);
-    })
+    let sink = crate::events::TauriSink::new(app);
+    state.watch_with(&root, move |payload| crate::events::emit(&*sink, "fs-changed", &payload))
 }
 #[tauri::command]
 pub fn fs_unwatch(state: tauri::State<'_, Watchers>, root: String) -> Result<(), String> {

@@ -2,7 +2,7 @@ import { useRefresh } from "../../refresh";
 import { applyReveal, onRevealRequest } from "./reveal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../../transport";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, Prec } from "@codemirror/state";

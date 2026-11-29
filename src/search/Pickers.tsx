@@ -2,7 +2,7 @@
 // (open and recent projects). Mounted once by App via <SearchHost />.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 import { api } from "../api";
 import { PALETTE, useWorkspace } from "../store/workspace";
 import type { RecentPath } from "../types";

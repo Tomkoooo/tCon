@@ -4,7 +4,7 @@
 // to the task files show up live.
 import { useEffect } from "react";
 import { create } from "zustand";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { hasBackend, tasksApi } from "./api";
 import { DEFAULT_SETTINGS, type BoardSettings, type BoardState, type BulkOp, type Task, type TaskPatch } from "./types";
 import type { FsChangedEvent } from "../types";

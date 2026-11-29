@@ -1,7 +1,7 @@
 import { onRefresh, refreshWorkspace } from "../../refresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../../transport";
 import { api } from "../../api";
 import type { FsChangedEvent, FsEntry, GitStatus } from "../../types";
 import { buildDecorIndex, lookupDecor, parentDir, trimSlash } from "./gitDecor";
