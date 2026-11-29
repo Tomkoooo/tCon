@@ -42,7 +42,12 @@ export interface PrState {
 /** The Tauri bridge is missing when the UI runs in a plain browser (vite dev preview). */
 export const hasBackend = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+export interface PlanFile { id: string; json: string }
+
 export const tasksApi = {
+  plansLoad: (root: string) => invoke<PlanFile[]>("plans_load", { root }),
+  planDelete: (root: string, id: string) => invoke<void>("plan_delete", { root, id }),
+  planSave: (root: string, id: string, json: string, markdown?: string) => invoke<void>("plan_save", { root, id, json, markdown: markdown ?? null }),
   load: (root: string) => invoke<BoardState>("tasks_load", { root }),
   init: (root: string) => invoke<BoardState>("tasks_init", { root }),
   create: (root: string, title: string, description: string, status: string) =>

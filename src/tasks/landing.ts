@@ -95,15 +95,16 @@ export async function cleanMerged(root: string, opts: { quiet?: boolean } = {}):
     return 0;
   }
   for (const b of rep.removed) {
-    const t = useTasks.getState().boards[root]?.state?.tasks.find((x) => x.branch === b);
-    if (!t) continue;
-    // Only cards with recorded commits move to Done: a branch without commits is "merged" too.
-    const close = t.status === "review" && t.commits.length > 0;
-    await useTasks.getState().update(root, t.id, defined({
-      worktree: "",
-      status: close ? "done" : undefined,
-      log: `Branch merged; worktree and ${b} removed by cleanup${close ? ", moved to Done" : ""}`,
-    }));
+    // A stream's cards share one branch: all of them are closed.
+    for (const t of (useTasks.getState().boards[root]?.state?.tasks ?? []).filter((x) => x.branch === b)) {
+      // Only cards with recorded commits move to Done: a branch without commits is "merged" too.
+      const close = t.status === "review" && t.commits.length > 0;
+      await useTasks.getState().update(root, t.id, defined({
+        worktree: "",
+        status: close ? "done" : undefined,
+        log: `Branch merged; worktree and ${b} removed by cleanup${close ? ", moved to Done" : ""}`,
+      }));
+    }
   }
   if (rep.removed.length || !opts.quiet) {
     note(rep.removed.length ? `Cleaned up ${rep.removed.length} merged branch${rep.removed.length === 1 ? "" : "es"}, freed ${formatKb(rep.freedKb)}.` : "Nothing merged to clean up.");

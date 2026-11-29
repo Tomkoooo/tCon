@@ -14,6 +14,7 @@ mod pty;
 mod search;
 mod security;
 mod sessions;
+mod plans;
 mod tasks;
 mod themes;
 
@@ -253,6 +254,9 @@ pub fn run() {
             fs::fs_watch,
             fs::fs_unwatch,
             net::net_check,
+            plans::plans_load,
+            plans::plan_save,
+            plans::plan_delete,
             tasks::tasks_load,
             tasks::tasks_init,
             tasks::task_create,

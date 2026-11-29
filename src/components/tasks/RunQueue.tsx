@@ -10,6 +10,7 @@ import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../.
 import { Icon } from "../icons";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
+import { PlanSection } from "./PlanView";
 import { formatReset } from "../../accountRotation";
 import { useSetting } from "../settingsKit";
 
@@ -74,7 +75,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
   const addable = state.board.columns
     .map((c) => ({ col: c, tasks: (state.columns[c.id] ?? []).map((id) => byId.get(id)).filter((t): t is NonNullable<typeof t> => !!t && canQueue(t)) }))
     .filter((g) => g.tasks.length);
-  const parallel = (s.runMode !== "rolling" || s.maxAgents > 1) && s.isolation !== "worktree";
+  const parallel = preview.order.length > 0 && (s.runMode !== "rolling" || s.maxAgents > 1) && s.isolation !== "worktree";
 
   const onDrop = (e: React.DragEvent, index: number) => {
     const id = e.dataTransfer.getData(QUEUE_DRAG);
@@ -98,6 +99,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
       </div>
 
       <div className="tkq-body">
+      <PlanSection root={root} state={state} />
       <div className="tkq-grid">
         <span className="tkq-label" title="What happens when a task enters Todo">When a task enters Todo</span>
         <Segmented<AutoPickup>
@@ -118,17 +120,21 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
         </Select>
         <span className="tkq-label" title="New Inbox cards get a planning agent that writes a plan and moves them to Todo">Plan new Inbox cards</span>
         <Toggle checked={s.inboxAutoPlan} onChange={(v) => save({ inboxAutoPlan: v })} />
-        <span className="tkq-label">Run mode</span>
-        <Segmented<BoardSettings["runMode"]>
-          ariaLabel="Run mode"
-          value={s.runMode}
-          onChange={(v) => save({ runMode: v })}
-          options={[
-            { value: "rolling", label: "Rolling", title: "Keep up to the agent limit busy, in queue order" },
-            { value: "batch", label: "Batches", title: "Start a batch, wait until all of it is done, then the next" },
-            { value: "parallel-safe", label: "Parallel-safe", title: "Start tasks together whose plans touch different files" },
-          ]}
-        />
+        {s.runMode !== "rolling" && (
+          <>
+            <span className="tkq-label" title="Old setting for tasks without a plan. Plans decide what runs in parallel now.">Run mode (old)</span>
+            <Segmented<BoardSettings["runMode"]>
+              ariaLabel="Run mode"
+              value={s.runMode}
+              onChange={(v) => save({ runMode: v })}
+              options={[
+                { value: "rolling", label: "Rolling", title: "Keep up to the agent limit busy, in queue order" },
+                { value: "batch", label: "Batches", title: "Start a batch, wait until all of it is done, then the next" },
+                { value: "parallel-safe", label: "Parallel-safe", title: "Start tasks together whose plans touch different files" },
+              ]}
+            />
+          </>
+        )}
         {s.runMode === "batch" ? (
           <>
             <span className="tkq-label">Batch size</span>
@@ -177,17 +183,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
         )}
         <span className="tkq-label" title="Close an agent's terminal when its task is done (all boards). Open the chat again from the task.">Close finished agent terminals</span>
         <Toggle checked={closeTerms} onChange={setCloseTerms} />
-        <span className="tkq-label" title="Each agent works on its own branch (tcon/T-n) in a separate git worktree">Isolation</span>
-        <Segmented<BoardSettings["isolation"]>
-          ariaLabel="Isolation"
-          value={s.isolation}
-          onChange={(v) => save({ isolation: v })}
-          options={[
-            { value: "none", label: "Same checkout" },
-            { value: "worktree", label: "Worktree per task", title: "Branch tcon/T-n in ~/.tcon/worktrees; merge or open a PR from the task" },
-          ]}
-        />
-        {s.isolation === "worktree" && (
+        {(
           <>
             <span className="tkq-label" title="Runs in each new worktree before the agent starts">Worktree setup</span>
             <CommitInput value={s.worktreeSetup} placeholder="e.g. npm ci" onCommit={(v) => save({ worktreeSetup: v })} />
@@ -234,7 +230,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
       {parallel && (
         <div className="tkq-warn">
           Several agents share one working tree and branch, so their changes and commits can mix.
-          Use <b>Worktree per task</b>, <b>Parallel-safe</b> with triaged plans, or one agent at a time.
+          Plan the tasks (streams get their own branch and worktree), or run one agent at a time.
         </div>
       )}
 

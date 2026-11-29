@@ -6,7 +6,7 @@
 // verifies it and creates fix tasks, and tCon starts the fixes, wakes the agent when they arrive
 // and lands the verified result. The agent itself never pushes.
 import { tasksApi } from "./api";
-import { launchCustomAgent, livePane, projectForRoot, resumeAgent, enqueue } from "./agent";
+import { launchCustomAgent, livePane, projectForRoot, resumeAgent, enqueue, taskStreamKey } from "./agent";
 import { onBoardLoaded, taskById, useTasks } from "./store";
 import { removeTaskWorktree } from "./worktree";
 import { prOf } from "./landingLogic";
@@ -20,6 +20,9 @@ const note = (text: string, error = false) => useTasks.getState().setNotice(text
 export const REVIEW_LABEL = "review-agent";
 export const VERIFIED_LABEL = "verified";
 export const FIX_LABEL = "review-fix";
+
+/** A task or stream branch: `tcon/T-12` or `tcon/<plan>-<stream>` (not an integration branch). */
+export const isWorkBranch = (b: string) => /^tcon\/(T-\d+|[a-z0-9]+-[a-z0-9]+)$/.test(b);
 
 export const isReviewCard = (t: Task) => t.labels.includes(REVIEW_LABEL);
 export const isVerified = (t: Task) => isReviewCard(t) && t.labels.includes(VERIFIED_LABEL);
@@ -47,9 +50,13 @@ export function parseReviewInfo(task: Task): ReviewInfo {
 export function reviewCandidates(state: BoardState): Task[] {
   const claimed = new Set<string>();
   for (const t of state.tasks) if (isReviewCard(t) && t.status !== "done") parseReviewInfo(t).tasks.forEach((id) => claimed.add(id));
-  return state.tasks.filter(
-    (t) => t.status === "review" && t.agent === "done" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t) && !claimed.has(t.id),
-  );
+  const finished = (t: Task) => t.status === "done" || (t.status === "review" && t.agent === "done");
+  return state.tasks.filter((t) => {
+    if (t.status !== "review" || t.agent !== "done" || !isWorkBranch(t.branch) || isReviewCard(t) || claimed.has(t.id)) return false;
+    // A stream is one branch: integrate it once every task of the stream is finished.
+    const key = taskStreamKey(t);
+    return !key || state.tasks.filter((x) => taskStreamKey(x) === key).every(finished);
+  });
 }
 
 /** A review card still at work (one waiting for its pull request to merge doesn't count). */
@@ -92,15 +99,15 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
     if (!state || !projectForRoot(root)) return false;
     const tasks = ids
       .map((id) => state.tasks.find((t) => t.id === id))
-      .filter((t): t is Task => !!t && t.status === "review" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t));
+      .filter((t): t is Task => !!t && t.status === "review" && isWorkBranch(t.branch) && !isReviewCard(t));
     if (!tasks.length) {
-      note("Nothing to integrate: the review agent works on Review cards that have a tcon/T-n branch (isolation: Worktree per task).", true);
+      note("Nothing to integrate: the review agent works on Review cards that have their own tcon/ branch (a stream or a task worktree).", true);
       return false;
     }
     const s = state.board.settings;
     let info;
     try {
-      info = await tasksApi.integratePrepare(root, tasks.map((t) => t.branch), stampNow());
+      info = await tasksApi.integratePrepare(root, [...new Set(tasks.map((t) => t.branch))], stampNow());
     } catch (e) {
       note(`Couldn't prepare the integration: ${e}`, true);
       return false;
@@ -160,10 +167,15 @@ export async function landReview(root: string, id: string): Promise<boolean> {
     // The integrated tasks plus the fix tasks the review agent merged in.
     const sources = [...new Set([...info.tasks, ...card.depends])].map((tid) => taskById(root, tid)).filter((t): t is Task => !!t && t.id !== id);
     if (target === "push-main") {
+      const removedBranches = new Set<string>();
       for (const t of sources) {
         await useTasks.getState().update(root, t.id, { status: "done", log: `Integrated and pushed by review agent ${id}` });
         // Removes the worktree and the local (and pushed) branch; refused if it isn't merged.
-        if (/^tcon\//.test(t.branch)) await removeTaskWorktree(root, taskById(root, t.id) ?? t);
+        // A stream's cards share one worktree and branch: remove it once.
+        if (/^tcon\//.test(t.branch) && !removedBranches.has(t.branch)) {
+          removedBranches.add(t.branch);
+          await removeTaskWorktree(root, taskById(root, t.id) ?? t);
+        }
       }
       await tasksApi.worktreeRemove(root, info.worktree, info.branch, false).catch(() => undefined);
       await useTasks.getState().update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });

@@ -226,6 +226,8 @@ pub struct TaskPatch {
     pub description: Option<String>,
     /// Pull request URL tCon watches until it is merged (`pr:` key, "" clears it).
     pub pr: Option<String>,
+    /// Plan keys (`plan`, `phase`, `stream`) set in the frontmatter; an empty value removes the key.
+    pub plan_keys: Option<Vec<(String, String)>>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }
@@ -885,6 +887,14 @@ fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String>
             t.extra.push(("pr".into(), quote(v.trim())));
         }
     }
+    if let Some(keys) = patch.plan_keys {
+        for (k, v) in keys.into_iter().filter(|(k, _)| matches!(k.as_str(), "plan" | "phase" | "stream")) {
+            t.extra.retain(|(ek, _)| *ek != k);
+            if !v.trim().is_empty() {
+                t.extra.push((k, quote(v.trim())));
+            }
+        }
+    }
     if let Some(msg) = patch.log.filter(|m| !m.trim().is_empty()) {
         t.sections = append_log(&t.sections, &log_line(&msg));
     }
@@ -1290,6 +1300,11 @@ mod tests {
         assert_eq!(u.agent, "running");
         assert!(u.sections.contains("— Started"));
         assert_eq!(u.description, "");
+
+        let keyed = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("plan".into(), "p1".into()), ("stream".into(), "a".into()), ("bogus".into(), "x".into())]), ..Default::default() }).unwrap();
+        assert_eq!(keyed.extra, vec![("plan".to_string(), "p1".to_string()), ("stream".to_string(), "a".to_string())]);
+        let cleared = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("stream".into(), "".into())]), ..Default::default() }).unwrap();
+        assert_eq!(cleared.extra.len(), 1);
 
         delete(&r, "T-1").unwrap();
         // Ids are not reused after deletion.
