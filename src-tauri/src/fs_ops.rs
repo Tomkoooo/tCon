@@ -344,8 +344,13 @@ pub fn fs_drag_out(window: tauri::WebviewWindow, paths: Vec<String>) -> Result<(
     if files.is_empty() {
         return Ok(());
     }
+    // On Linux the drag crate wants the GTK window, elsewhere the Tauri window.
+    #[cfg(target_os = "linux")]
+    let target = window.gtk_window().map_err(e2s)?;
+    #[cfg(not(target_os = "linux"))]
+    let target = &window;
     drag::start_drag(
-        &window,
+        &target,
         drag::DragItem::Files(files),
         drag::Image::Raw(DRAG_ICON.to_vec()),
         |_, _| {},

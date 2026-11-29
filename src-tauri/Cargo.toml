@@ -46,7 +46,7 @@ sha2 = "0.11"
 # Auto-updates from GitHub releases (signed latest.json) + relaunch after installing.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 getrandom = "0.3"
 chacha20poly1305 = "0.10"
 argon2 = "0.5"

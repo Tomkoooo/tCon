@@ -401,7 +401,13 @@ async fn tmux_start_tail_stop_resume() {
     assert_eq!(info["tmux"], "tcon-demo-T-1");
     assert_eq!(info["alive"], true);
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
-    let t = &st["tasks"][0];
+    // read_dir order differs between platforms: find the task by id
+    let t = st["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "T-1")
+        .unwrap();
     assert_eq!(
         (
             t["agent"].as_str(),
@@ -491,7 +497,13 @@ async fn tmux_start_tail_stop_resume() {
     .await;
     assert_eq!(e.st.runner.adopt(&r), vec!["T-1".to_string()]);
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
-    assert_eq!(st["tasks"][0]["agent"], "running");
+    let t1 = st["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "T-1")
+        .unwrap();
+    assert_eq!(t1["agent"], "running");
 
     // Killing the session makes the reaper mark it interrupted.
     let _ = std::process::Command::new("tmux")
