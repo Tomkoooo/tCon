@@ -1,0 +1,286 @@
+//! IDE sync: an encrypted, offline bundle of the things that may move between devices
+//! (settings, keybindings, the project list, profile names/colors). See `docs/sync.md`.
+//!
+//! No server, no account: the bundle is sealed with a passphrase (Argon2id → ChaCha20-Poly1305)
+//! and the user carries the file, or later the paired-device channel carries it.
+//!
+//! What is **never** synced is enforced here, not just by convention:
+//! * the bundle only has the sections in [`Bundle`] (an allowlist by construction),
+//! * [`is_syncable_path`] is the gate any file-based sync (the git task sync) must pass,
+//! * profile `env` values are dropped on export and never overwritten on import.
+use std::path::Path;
+
+use argon2::Argon2;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::db::Db;
+
+const FORMAT: &str = "tcon-sync-v1";
+const MIN_PASSPHRASE: usize = 8;
+/// Refuse to decrypt absurdly large inputs.
+const MAX_BUNDLE_BYTES: usize = 4 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncProject {
+    pub path: String,
+    pub pinned: bool,
+}
+
+/// Profile without `env`: env values can hold secrets and stay on the device.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncProfile {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Bundle {
+    pub created_at: String,
+    /// Text of ~/.tcon/settings.json.
+    pub settings: Option<String>,
+    /// Text of ~/.tcon/keybindings.json.
+    pub keybindings: Option<String>,
+    pub projects: Vec<SyncProject>,
+    pub profiles: Vec<SyncProfile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Envelope {
+    format: String,
+    salt: String,
+    nonce: String,
+    ct: String,
+}
+
+/// Paths (relative to a project or a home directory, `/`-separated or not) that must never
+/// enter any sync. Anything that isn't clearly sync data is refused.
+#[allow(dead_code)] // gate for the git task sync (next step)
+pub fn is_syncable_path(rel: &str) -> bool {
+    let norm = rel.replace('\\', "/");
+    if norm.starts_with('/') || norm.contains("..") {
+        return false;
+    }
+    let lower = norm.to_lowercase();
+    let comps: Vec<&str> = lower.split('/').filter(|c| !c.is_empty() && *c != ".").collect();
+    const DENY_COMPONENT: &[&str] = &[
+        ".claude", ".claude.json", ".ssh", ".gnupg", ".aws", ".config", "keychains", "library",
+        "sessions", "projects", "pty", "terminals", ".env", ".git",
+    ];
+    if comps.iter().any(|c| DENY_COMPONENT.contains(c) || c.starts_with(".env") || c.contains("claude_config_dir")) {
+        return false;
+    }
+    let name = comps.last().copied().unwrap_or("");
+    if name.contains("credential") || name.contains("secret") || name.contains("token") || name.ends_with(".key") || name.ends_with(".pem") {
+        return false;
+    }
+    // Positive list: board tasks and the two config files.
+    matches!(comps.as_slice(), [".tcon", "tasks", f] if f.ends_with(".md"))
+        || matches!(comps.as_slice(), [".tcon", "board.json"])
+        || matches!(comps.as_slice(), ["settings.json"] | ["keybindings.json"])
+}
+
+fn derive(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
+    let mut key = [0u8; 32];
+    Argon2::default().hash_password_into(passphrase.as_bytes(), salt, &mut key).map_err(|e| format!("key derivation failed: {e}"))?;
+    Ok(key)
+}
+
+/// Encrypt a bundle with a passphrase. Output is a small JSON text.
+pub fn seal(bundle: &Bundle, passphrase: &str) -> Result<String, String> {
+    if passphrase.chars().count() < MIN_PASSPHRASE {
+        return Err(format!("Passphrase must be at least {MIN_PASSPHRASE} characters."));
+    }
+    let mut salt = [0u8; 16];
+    let mut nonce = [0u8; 12];
+    getrandom::fill(&mut salt).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+    let key = derive(passphrase, &salt)?;
+    let plain = serde_json::to_vec(bundle).map_err(|e| e.to_string())?;
+    let ct = ChaCha20Poly1305::new(Key::from_slice(&key))
+        .encrypt(Nonce::from_slice(&nonce), plain.as_ref())
+        .map_err(|_| "encryption failed".to_string())?;
+    serde_json::to_string(&Envelope { format: FORMAT.into(), salt: B64.encode(salt), nonce: B64.encode(nonce), ct: B64.encode(ct) }).map_err(|e| e.to_string())
+}
+
+/// Decrypt and validate a bundle. A wrong passphrase and a tampered file look the same.
+pub fn open(text: &str, passphrase: &str) -> Result<Bundle, String> {
+    if text.len() > MAX_BUNDLE_BYTES {
+        return Err("Sync file is too large.".into());
+    }
+    let env: Envelope = serde_json::from_str(text).map_err(|_| "Not a tCon sync file.".to_string())?;
+    if env.format != FORMAT {
+        return Err("Unsupported sync file version.".into());
+    }
+    let dec = |s: &str| B64.decode(s).map_err(|_| "Corrupt sync file.".to_string());
+    let (salt, nonce, ct) = (dec(&env.salt)?, dec(&env.nonce)?, dec(&env.ct)?);
+    if nonce.len() != 12 || salt.len() < 8 {
+        return Err("Corrupt sync file.".into());
+    }
+    let key = derive(passphrase, &salt)?;
+    let plain = ChaCha20Poly1305::new(Key::from_slice(&key))
+        .decrypt(Nonce::from_slice(&nonce), ct.as_ref())
+        .map_err(|_| "Wrong passphrase or damaged file.".to_string())?;
+    let bundle: Bundle = serde_json::from_slice(&plain).map_err(|_| "Sync file has unexpected content.".to_string())?;
+    // Refuse bundles from a modified exporter that carry paths pointing at credential areas.
+    for p in &bundle.projects {
+        if !Path::new(&p.path).is_absolute() || p.path.contains("..") {
+            return Err("Sync file contains an invalid project path.".into());
+        }
+    }
+    Ok(bundle)
+}
+
+fn config_text(name: &str) -> Option<String> {
+    std::fs::read_to_string(crate::themes::tcon_dir().join(name)).ok()
+}
+
+fn collect(db: &Db) -> Result<Bundle, String> {
+    let projects = db.recent(500).map_err(|e| e.to_string())?.into_iter().map(|r| SyncProject { path: r.path, pinned: r.pinned }).collect();
+    let profiles = db.profiles().map_err(|e| e.to_string())?.into_iter().map(|p| SyncProfile { id: p.id, name: p.name, color: p.color }).collect();
+    Ok(Bundle {
+        created_at: chrono::Utc::now().to_rfc3339(),
+        settings: config_text("settings.json"),
+        keybindings: config_text("keybindings.json"),
+        projects,
+        profiles,
+    })
+}
+
+#[derive(Serialize, Default, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReport {
+    pub settings: bool,
+    pub keybindings: bool,
+    pub projects_added: usize,
+    pub profiles_added: usize,
+}
+
+fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
+    let mut rep = ImportReport::default();
+    let dir = crate::themes::tcon_dir();
+    for (name, text, flag) in [("settings.json", &b.settings, &mut rep.settings), ("keybindings.json", &b.keybindings, &mut rep.keybindings)] {
+        if let Some(t) = text {
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let target = dir.join(name);
+            // Keep the previous file next to it so an import is reversible.
+            if target.exists() {
+                let _ = std::fs::copy(&target, dir.join(format!("{name}.before-sync")));
+            }
+            std::fs::write(&target, t).map_err(|e| e.to_string())?;
+            *flag = true;
+        }
+    }
+    let known: std::collections::HashSet<String> = db.recent(5000).map_err(|e| e.to_string())?.into_iter().map(|r| r.path).collect();
+    for p in b.projects {
+        if !known.contains(&p.path) {
+            db.touch_recent(&p.path).map_err(|e| e.to_string())?;
+            rep.projects_added += 1;
+        }
+        if p.pinned {
+            db.set_pinned(&p.path, true).map_err(|e| e.to_string())?;
+        }
+    }
+    let have: std::collections::HashSet<String> = db.profiles().map_err(|e| e.to_string())?.into_iter().map(|p| p.id).collect();
+    for p in b.profiles {
+        // Existing profiles keep their env; new ones arrive with an empty env.
+        if !have.contains(&p.id) {
+            db.save_profile(&crate::db::Profile { id: p.id, name: p.name, color: p.color, env: Default::default() }).map_err(|e| e.to_string())?;
+            rep.profiles_added += 1;
+        }
+    }
+    Ok(rep)
+}
+
+/// Encrypted sync file text for the current settings, projects and profiles.
+#[tauri::command]
+pub fn sync_export(db: State<'_, Db>, passphrase: String) -> Result<String, String> {
+    seal(&collect(&db)?, &passphrase)
+}
+
+/// Decrypt a sync file and merge it in. Settings/keybindings replace the local file (a
+/// `.before-sync` copy is kept); projects and profiles are only added.
+#[tauri::command]
+pub fn sync_import(db: State<'_, Db>, text: String, passphrase: String) -> Result<ImportReport, String> {
+    apply(&db, open(&text, &passphrase)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Bundle {
+        Bundle {
+            created_at: "2026-11-29T00:00:00Z".into(),
+            settings: Some("{ \"update.autoCheck\": true }".into()),
+            keybindings: None,
+            projects: vec![SyncProject { path: "/Users/a/proj".into(), pinned: true }],
+            profiles: vec![SyncProfile { id: "p1".into(), name: "Work".into(), color: "#fff".into() }],
+        }
+    }
+
+    #[test]
+    fn round_trip() {
+        let sealed = seal(&sample(), "correct horse").unwrap();
+        assert!(!sealed.contains("autoCheck"));
+        assert_eq!(open(&sealed, "correct horse").unwrap(), sample());
+    }
+
+    #[test]
+    fn wrong_passphrase_and_tamper_fail() {
+        let sealed = seal(&sample(), "correct horse").unwrap();
+        assert!(open(&sealed, "wrong horse!").is_err());
+        let mut env: Envelope = serde_json::from_str(&sealed).unwrap();
+        let mut ct = B64.decode(&env.ct).unwrap();
+        ct[0] ^= 1;
+        env.ct = B64.encode(ct);
+        assert!(open(&serde_json::to_string(&env).unwrap(), "correct horse").is_err());
+        assert!(open("garbage", "correct horse").is_err());
+    }
+
+    #[test]
+    fn short_passphrase_rejected() {
+        assert!(seal(&sample(), "short").is_err());
+    }
+
+    #[test]
+    fn bundle_has_no_env_or_session_fields() {
+        let json = serde_json::to_string(&sample()).unwrap();
+        for bad in ["env", "session", "token", "claude", "credential"] {
+            assert!(!json.to_lowercase().contains(bad), "{bad}");
+        }
+        // Unknown sections are refused, so a bundle can't smuggle extra data in.
+        assert!(serde_json::from_str::<Bundle>(r#"{"createdAt":"x","projects":[],"profiles":[],"sessions":["a"]}"#).is_err());
+    }
+
+    #[test]
+    fn allowlist_accepts_only_sync_data() {
+        for ok in [".tcon/tasks/T-1.md", ".tcon/board.json", "settings.json", "keybindings.json"] {
+            assert!(is_syncable_path(ok), "{ok}");
+        }
+        for bad in [
+            ".claude/settings.json", ".claude.json", ".claude/projects/x/abc.jsonl", "../x", "/etc/passwd",
+            ".ssh/id_ed25519", ".env", ".env.local", "Library/Keychains/login.keychain-db", ".tcon/tasks/../../.ssh/id_rsa",
+            ".tcon/tasks/secrets.md", ".tcon/tasks/T-1.json", "src/main.rs", ".tcon/sessions/s.json", ".git/config",
+            "CLAUDE_CONFIG_DIR/.credentials.json", ".tcon\\tasks\\..\\..\\.claude\\x.md", ".tcon/tasks/T-1.md.key",
+        ] {
+            assert!(!is_syncable_path(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn import_rejects_relative_project_paths() {
+        let mut b = sample();
+        b.projects[0].path = "../../.claude".into();
+        let sealed = seal(&b, "correct horse").unwrap();
+        assert!(open(&sealed, "correct horse").is_err());
+    }
+}

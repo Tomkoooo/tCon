@@ -36,6 +36,9 @@ export const api = {
   settingGet: (key: string) => invoke<string | null>("setting_get", { key }),
   settingSet: (key: string, value: string) => invoke<void>("setting_set", { key, value }),
   homeDir: () => invoke<string>("home_dir"),
+  syncExport: (passphrase: string) => invoke<string>("sync_export", { passphrase }),
+  syncImport: (text: string, passphrase: string) =>
+    invoke<{ settings: boolean; keybindings: boolean; projectsAdded: number; profilesAdded: number }>("sync_import", { text, passphrase }),
   /** Full paths of files copied in Finder (macOS; empty otherwise). */
   clipboardFilePaths: () => invoke<string[]>("clipboard_file_paths"),
 
