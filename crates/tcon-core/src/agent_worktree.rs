@@ -245,11 +245,6 @@ pub fn integrate_land(root: &str, branch: &str, target: &str, title: &str) -> Re
     }
 }
 
-#[tauri::command]
-pub async fn task_integrate_pr_state(root: String, branch: String) -> Result<String, String> {
-    blocking(move || pr_state(&root, &branch)).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
