@@ -44,6 +44,10 @@ test("weekly and 5-hour usage are told apart", async () => {
   const { limitWindow, usageText } = await import("../src/accountRotation.ts");
   assert.equal(limitWindow("You've used 90% of your weekly limit"), "weekly");
   assert.equal(limitWindow("5-hour limit reached ∙ resets 3pm"), "session");
+  // The window reported by the backend wins; the message is only a fallback for old records.
+  const { asWindow } = await import("../src/accountRotation.ts");
+  assert.equal(asWindow("session", "text mentioning a week"), "session");
+  assert.equal(asWindow(undefined, "Weekly limit reached"), "weekly");
   const u = (percent: number) => ({ percent, resetAt: null, at: NOW, message: "" });
   assert.equal(usageText(undefined, { session: u(85), weekly: u(40) }, NOW)?.short, "5h 85% · Week 40%");
   assert.equal(usageText(undefined, { session: u(85), weekly: u(40) }, NOW, false)?.short, "5h 85%");

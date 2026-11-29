@@ -35,9 +35,17 @@ pub fn read_pane_sessions(home: &Path, pane_ids: &[String]) -> HashMap<String, S
     let mut out = HashMap::new();
     for id in pane_ids.iter().filter(|i| valid_pane_id(i)) {
         let Ok(text) = fs::read_to_string(dir.join(format!("{id}.json"))) else { continue };
-        let sid = serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .and_then(|v| v.get("session_id").and_then(|s| s.as_str()).map(str::to_string));
+        let v = serde_json::from_str::<serde_json::Value>(&text).ok();
+        // A hook record whose transcript is empty (a failed resume) must not replace the
+        // pane's previous, real session id.
+        let empty = v
+            .as_ref()
+            .and_then(|v| v.get("transcript_path").and_then(|s| s.as_str()))
+            .is_some_and(|p| len(Path::new(p)) == Some(0));
+        if empty {
+            continue;
+        }
+        let sid = v.and_then(|v| v.get("session_id").and_then(|s| s.as_str()).map(str::to_string));
         if let Some(sid) = sid.filter(|s| valid_session_id(s)) {
             out.insert(id.clone(), sid);
         }
@@ -52,7 +60,46 @@ pub fn forget_panes(home: &Path, pane_ids: &[String]) {
     }
 }
 
+/// True when both paths point at the very same file (e.g. through a shared `projects` symlink).
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(x), Ok(y)) = (fs::metadata(a), fs::metadata(b)) {
+            return x.dev() == y.dev() && x.ino() == y.ino();
+        }
+    }
+    matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
+fn len(p: &Path) -> Option<u64> {
+    p.metadata().ok().map(|m| m.len())
+}
+
+/// Copy `from` over `to` through a temp file and a rename, so a failed copy never leaves a
+/// truncated file behind. Skips same-file pairs, empty sources and smaller-than-target copies.
+fn copy_file_safe(from: &Path, to: &Path) -> std::io::Result<()> {
+    if same_file(from, to) {
+        return Ok(());
+    }
+    let src_len = len(from).unwrap_or(0);
+    if src_len == 0 || len(to).is_some_and(|t| t > src_len) {
+        return Ok(());
+    }
+    let mut tmp = to.as_os_str().to_owned();
+    tmp.push(".tcon-tmp");
+    let tmp = PathBuf::from(tmp);
+    if let Err(e) = fs::copy(from, &tmp).and_then(|_| fs::rename(&tmp, to)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    if same_file(from, to) {
+        return Ok(());
+    }
     fs::create_dir_all(to)?;
     for ent in fs::read_dir(from)? {
         let ent = ent?;
@@ -64,14 +111,22 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
         if ty.is_dir() {
             copy_dir(&ent.path(), &dest)?;
         } else {
-            fs::copy(ent.path(), dest)?;
+            copy_file_safe(&ent.path(), &dest)?;
         }
     }
     Ok(())
 }
 
+/// Does `config` hold a non-empty transcript of `session_id` for `cwd`?
+pub fn session_exists(config: &Path, cwd: &str, session_id: &str) -> bool {
+    valid_session_id(session_id)
+        && len(&config.join("projects").join(encode_project_dir(cwd)).join(format!("{session_id}.jsonl"))).is_some_and(|l| l > 0)
+}
+
 /// Copy the transcript of `session_id` (and its side folder, if any) for `cwd` from one
-/// Claude config dir to another. Returns false when the source has no such session.
+/// Claude config dir to another. Returns true when the target config holds a non-empty
+/// transcript afterwards (also when it already did, e.g. through a shared `projects`
+/// symlink), false when the source has no such session. Never truncates an existing copy.
 pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id: &str) -> Result<bool, String> {
     if !valid_session_id(session_id) {
         return Err(format!("invalid session id: {session_id}"));
@@ -88,16 +143,21 @@ pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id:
     }
     fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
     let target = dst.join(format!("{session_id}.jsonl"));
+    // Same file or folder through a symlink: the session is already there, copying would
+    // truncate it.
+    if same_file(&src, &dst) || same_file(&file, &target) {
+        return Ok(len(&file).is_some_and(|l| l > 0));
+    }
     // Never overwrite a newer copy (the session may already continue on that account).
     let newer = target.metadata().and_then(|m| m.modified()).ok() > file.metadata().and_then(|m| m.modified()).ok();
     if !newer {
-        fs::copy(&file, &target).map_err(|e| e.to_string())?;
+        copy_file_safe(&file, &target).map_err(|e| e.to_string())?;
     }
     let side = src.join(session_id);
     if side.is_dir() {
         copy_dir(&side, &dst.join(session_id)).map_err(|e| e.to_string())?;
     }
-    Ok(true)
+    Ok(len(&target).is_some_and(|l| l > 0))
 }
 
 /// The user's home directory.
@@ -157,5 +217,54 @@ mod tests {
         assert!(!copy_session(&a, &b, "/w/other", SID).unwrap());
         assert!(copy_session(&a, &b, "/w/proj", "../../x").is_err());
         let _ = fs::remove_dir_all(base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn shared_projects_symlink_keeps_content() {
+        let base = std::env::temp_dir().join(format!("tcon-link-{}", uuid::Uuid::new_v4()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        let enc = encode_project_dir("/w/proj");
+        let src = a.join("projects").join(&enc);
+        fs::create_dir_all(src.join(SID)).unwrap();
+        fs::write(src.join(format!("{SID}.jsonl")), "{\"a\":1}\n").unwrap();
+        fs::write(src.join(SID).join("todo.json"), "[1]").unwrap();
+        fs::create_dir_all(&b).unwrap();
+        std::os::unix::fs::symlink(a.join("projects"), b.join("projects")).unwrap();
+        assert!(copy_session(&a, &b, "/w/proj", SID).unwrap());
+        assert_eq!(fs::read_to_string(src.join(format!("{SID}.jsonl"))).unwrap(), "{\"a\":1}\n");
+        assert_eq!(fs::read_to_string(src.join(SID).join("todo.json")).unwrap(), "[1]");
+        assert!(session_exists(&b, "/w/proj", SID));
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn empty_source_never_overwrites() {
+        let base = std::env::temp_dir().join(format!("tcon-empty-{}", uuid::Uuid::new_v4()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        let enc = encode_project_dir("/w/proj");
+        fs::create_dir_all(a.join("projects").join(&enc)).unwrap();
+        fs::create_dir_all(b.join("projects").join(&enc)).unwrap();
+        fs::write(a.join("projects").join(&enc).join(format!("{SID}.jsonl")), "").unwrap();
+        let t = b.join("projects").join(&enc).join(format!("{SID}.jsonl"));
+        fs::write(&t, "real\n").unwrap();
+        assert!(copy_session(&a, &b, "/w/proj", SID).unwrap());
+        assert_eq!(fs::read_to_string(&t).unwrap(), "real\n");
+        assert!(!session_exists(&a, "/w/proj", SID));
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn empty_transcript_keeps_previous_pane_session() {
+        let home = std::env::temp_dir().join(format!("tcon-emptyrec-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(sessions_dir(&home)).unwrap();
+        let t = home.join("t.jsonl");
+        fs::write(&t, "").unwrap();
+        let rec = format!(r#"{{"session_id":"{SID}","transcript_path":{:?}}}"#, t.to_string_lossy());
+        fs::write(sessions_dir(&home).join("p1.json"), rec).unwrap();
+        assert!(read_pane_sessions(&home, &["p1".into()]).is_empty());
+        fs::write(&t, "x").unwrap();
+        assert_eq!(read_pane_sessions(&home, &["p1".into()]).len(), 1);
+        let _ = fs::remove_dir_all(home);
     }
 }

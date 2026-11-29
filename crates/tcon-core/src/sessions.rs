@@ -7,6 +7,8 @@
 //! - [`copy_session`] copies one conversation transcript between two Claude config dirs
 //!   (account switch). It only ever reads and writes below `<config>/projects/`; credential
 //!   files are never touched.
+//! - [`session_limit_state`] reads the end of one transcript to confirm that a usage-limit
+//!   message seen in a pane really stopped that conversation (and isn't text the agent printed).
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -161,6 +163,54 @@ pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id:
 }
 
 /// The user's home directory.
+/// Bytes read from the end of a transcript; the last turn is always in there.
+const TRANSCRIPT_TAIL: u64 = 64 * 1024;
+
+/// The transcript file of `session_id` in any project folder of this config dir.
+fn find_transcript(config: &Path, session_id: &str) -> Option<PathBuf> {
+    let name = format!("{session_id}.jsonl");
+    fs::read_dir(config.join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|p| p.is_file())
+}
+
+fn entry_text(v: &serde_json::Value) -> String {
+    let content = &v["message"]["content"];
+    match content {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(" "),
+        _ => String::new(),
+    }
+}
+
+/// How the conversation's last turn ended: `"limited"` when it is Claude Code's usage-limit
+/// error, `"working"` for anything else, `"unknown"` when there is no transcript to read.
+pub fn session_limit_state(config: &Path, session_id: &str) -> &'static str {
+    use std::io::{Read, Seek, SeekFrom};
+    if !valid_session_id(session_id) {
+        return "unknown";
+    }
+    let Some(path) = find_transcript(config, session_id) else { return "unknown" };
+    let Ok(mut f) = fs::File::open(&path) else { return "unknown" };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(TRANSCRIPT_TAIL);
+    let mut buf = Vec::new();
+    if f.seek(SeekFrom::Start(start)).is_err() || f.read_to_end(&mut buf).is_err() {
+        return "unknown";
+    }
+    let text = String::from_utf8_lossy(&buf);
+    // The first line may be cut off when we started mid-file; it simply fails to parse.
+    for line in text.lines().rev() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let kind = v["type"].as_str().unwrap_or("");
+        if kind != "assistant" && kind != "user" {
+            continue;
+        }
+        let api_error = v["isApiErrorMessage"].as_bool().unwrap_or(false) || v["error"].as_str() == Some("rate_limit");
+        let lower = entry_text(&v).to_ascii_lowercase();
+        return if kind == "assistant" && api_error && lower.contains("limit") { "limited" } else { "working" };
+    }
+    "unknown"
+}
+
 pub fn home() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "no home directory".to_string())
 }
@@ -216,6 +266,26 @@ mod tests {
         assert!(!b.join(".credentials.json").exists());
         assert!(!copy_session(&a, &b, "/w/other", SID).unwrap());
         assert!(copy_session(&a, &b, "/w/proj", "../../x").is_err());
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn reads_the_limit_state_from_the_transcript() {
+        let base = std::env::temp_dir().join(format!("tcon-limit-{}", uuid::Uuid::new_v4()));
+        let dir = base.join("projects").join(encode_project_dir("/w/proj"));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(format!("{SID}.jsonl"));
+        assert_eq!(session_limit_state(&base, SID), "unknown");
+        let user = r#"{"type":"user","message":{"role":"user","content":"check the usage limit logic"}}"#;
+        let tool = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"5-hour limit reached ∙ resets 3pm is matched by detect()"}]}}"#;
+        let limited = r#"{"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"5-hour limit reached ∙ resets 3pm"}]}}"#;
+        fs::write(&file, format!("{user}\n{tool}\n")).unwrap();
+        assert_eq!(session_limit_state(&base, SID), "working");
+        fs::write(&file, format!("{user}\n{limited}\n{{\"type\":\"system\"}}\n")).unwrap();
+        assert_eq!(session_limit_state(&base, SID), "limited");
+        fs::write(&file, format!("{limited}\n{user}\n")).unwrap();
+        assert_eq!(session_limit_state(&base, SID), "working");
+        assert_eq!(session_limit_state(&base, "../../etc/passwd"), "unknown");
         let _ = fs::remove_dir_all(base);
     }
 

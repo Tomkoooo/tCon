@@ -16,7 +16,7 @@ export function workPrompt(task: PromptTask, root: string, wt?: PromptWorktree):
   root = trimRoot(root);
   const id = task.id;
   const where = wt
-    ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
+    ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
     : `The task file is ${root}/.tcon/tasks/${id}.md.`;
   return oneLine(`
     Work on tCon task ${id} ("${oneLine(task.title)}") with the tcon-tasks skill: read ${proto(root, "work.md")} and follow it. ${where}

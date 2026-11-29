@@ -4,6 +4,10 @@
 //! warnings Claude Code prints before that ("You've used 90% of your weekly limit ∙ resets…",
 //! "Approaching usage limit"), which is the only usage figure tCon sees: reading the account's
 //! OAuth token to ask the API would mean touching Claude's credentials (see SECURITY.md).
+//!
+//! Only Claude Code's own UI lines count: the phrase has to start the line (after the TUI's
+//! box and bullet characters) or a footer column. An agent printing source code, logs or task
+//! notes that merely mention "usage limit" must not pause the board or fake a usage figure.
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 use serde::Serialize;
 
@@ -16,6 +20,8 @@ pub struct LimitHit {
     pub message: String,
     /// When the limit resets (unix seconds), if the message says.
     pub reset_at: Option<i64>,
+    /// Which limit: "session" (5-hour) or "weekly".
+    pub window: &'static str,
 }
 
 /// A usage warning before the limit: "You've used 90% of your weekly limit ∙ resets Oct 9 at 1pm".
@@ -26,6 +32,8 @@ pub struct UsageNote {
     /// Percent of the limit used, when the message says ("Approaching usage limit" doesn't).
     pub percent: Option<u8>,
     pub reset_at: Option<i64>,
+    /// Which limit: "session" (5-hour) or "weekly".
+    pub window: &'static str,
 }
 
 /// What one chunk of output revealed.
@@ -57,7 +65,7 @@ impl LimitScanner {
         // Cheap pre-check (the tail is short), also catching a word split across reads.
         let relevant = buf.to_ascii_lowercase().contains("limit");
         let now_dt = Local::now();
-        let plain = if relevant { strip_ansi(&buf) } else { String::new() };
+        let plain = if relevant { plain_text(&buf) } else { String::new() };
         let hit = if relevant { detect(&plain, now_dt) } else { None };
         let usage = if relevant && hit.is_none() { detect_usage(&plain, now_dt) } else { None };
         // Keep the end for messages split across reads.
@@ -84,31 +92,135 @@ impl LimitScanner {
     }
 }
 
-/// Find a usage warning ("used 85% of your 5-hour limit", "Approaching usage limit") in plain text.
+/// Longest line Claude Code prints for these notices; longer lines are someone else's text.
+const MAX_LINE: usize = 160;
+/// Characters the TUI puts in front of a notice.
+const LEAD: &[char] = &['⎿', '•', '∙', '·', '│', '●', '✻', '⚠', '*', ' ', '\t'];
+
+/// Lines of plain text split into the TUI's columns (runs of 4+ spaces or a box border),
+/// each trimmed of the leading bullet characters, newest line last.
+fn segments(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut prev = "";
+        for col in line.split(['│', '\r']).flat_map(|c| c.split("    ")) {
+            let seg = col.trim().trim_start_matches(LEAD).trim();
+            if seg.is_empty() {
+                continue;
+            }
+            // "246 +  text": a line of a file or diff being shown, not a notice.
+            let numbered = line_marker(prev) || seg.split_once("  ").is_some_and(|(head, _)| line_marker(head));
+            if !numbered && seg.len() >= 10 && seg.len() <= MAX_LINE && seg.to_ascii_lowercase().contains("limit") {
+                out.push(seg.to_string());
+            }
+            prev = seg;
+        }
+    }
+    out
+}
+
+/// "246", "246 +", "12 -", "+": a line number or diff marker in front of shown file text.
+fn line_marker(s: &str) -> bool {
+    let s = s.trim().trim_end_matches(['+', '-']).trim_end();
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Quotes, backticks or code punctuation: the text is being shown, not said by Claude Code.
+fn looks_quoted(seg: &str) -> bool {
+    seg.contains(['"', '`', ';', '{', '}', '=']) || seg.contains("//") || seg.contains("\\n")
+}
+
+fn window_of(phrase: &str) -> &'static str {
+    if phrase.contains("week") {
+        "weekly"
+    } else {
+        "session"
+    }
+}
+
+/// Limit names Claude Code uses: "5-hour", "weekly", "Opus weekly", "session", "usage".
+fn limit_name(name: &str) -> bool {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    !words.is_empty()
+        && words.len() <= 3
+        && words.iter().all(|w| ["5-hour", "5h", "weekly", "week", "session", "usage", "opus", "sonnet", "claude", "ai", "daily", "all", "models"].contains(w))
+}
+
+/// "5-hour limit reached ∙ resets 3pm", "You've hit your weekly limit", "Claude AI usage limit
+/// reached|1735689600" → the limit's window.
+fn hit_phrase(lower: &str) -> Option<&'static str> {
+    let l = lower.replace('’', "'");
+    for p in ["you've hit your ", "you have hit your ", "you've reached your ", "you have reached your "] {
+        if let Some(rest) = l.strip_prefix(p) {
+            let (name, _) = rest.split_once(" limit")?;
+            return limit_name(name).then(|| window_of(name));
+        }
+    }
+    let (name, rest) = l.split_once(" limit reached")?;
+    // "… limit reached" ends the phrase: end of line, "∙ resets…", ". Your limit…", "|ts".
+    let tail_ok = rest.is_empty() || rest.starts_with([' ', '.', '|', ',', '!']);
+    (tail_ok && limit_name(name)).then(|| window_of(name))
+}
+
+/// "You've used 85% of your 5-hour limit", "Approaching weekly limit" → (window, percent).
+fn usage_phrase(lower: &str) -> Option<(&'static str, Option<u8>)> {
+    let l = lower.replace('’', "'");
+    for p in ["you've used ", "you have used "] {
+        if let Some(rest) = l.strip_prefix(p) {
+            let (num, rest) = rest.split_once("% of your ")?;
+            let pct = num.trim().parse::<u32>().ok().filter(|p| *p <= 100)? as u8;
+            let (name, _) = rest.split_once(" limit")?;
+            return limit_name(name).then(|| (window_of(name), Some(pct)));
+        }
+    }
+    let rest = l.strip_prefix("approaching ")?;
+    let rest = rest.strip_prefix("your ").unwrap_or(rest);
+    let (name, _) = rest.split_once(" limit")?;
+    limit_name(name).then(|| (window_of(name), None))
+}
+
+/// Find a usage warning ("You've used 85% of your 5-hour limit", "Approaching usage limit") in plain text.
 pub fn detect_usage(text: &str, now: DateTime<Local>) -> Option<UsageNote> {
-    let line = text.lines().rev().find(|l| {
-        let l = l.to_ascii_lowercase();
-        l.contains("limit")
-            && (l.contains("% of your") || l.contains("approaching"))
-            && ["usage", "hour", "weekly", "session", "opus", "sonnet"].iter().any(|w| l.contains(w))
-    })?;
-    let message = line.trim().trim_start_matches(['⎿', '•', '∙', '│', ' ']).trim().to_string();
-    let percent = message.find('%').and_then(|i| {
-        let digits: String = message[..i].chars().rev().take_while(|c| c.is_ascii_digit()).collect::<Vec<_>>().into_iter().rev().collect();
-        digits.parse::<u32>().ok().filter(|p| *p <= 100).map(|p| p as u8)
-    });
-    Some(UsageNote { reset_at: reset_time(&message, now), percent, message })
+    segments(text).into_iter().rev().find_map(|seg| {
+        if looks_quoted(&seg) {
+            return None;
+        }
+        let (window, percent) = usage_phrase(&seg.to_ascii_lowercase())?;
+        Some(UsageNote { reset_at: reset_time(&seg, now), percent, window, message: seg })
+    })
 }
 
 /// Find a usage-limit message in plain text.
 pub fn detect(text: &str, now: DateTime<Local>) -> Option<LimitHit> {
-    let line = text.lines().rev().find(|l| {
-        let l = l.to_ascii_lowercase();
-        (l.contains("usage limit") || l.contains("hour limit") || l.contains("weekly limit") || l.contains("limit reached"))
-            && (l.contains("reach") || l.contains("reset") || l.contains('|'))
-    })?;
-    let message = line.trim().trim_start_matches(['⎿', '•', '∙', '│', ' ']).trim().to_string();
-    Some(LimitHit { reset_at: reset_time(&message, now), message })
+    segments(text).into_iter().rev().find_map(|seg| {
+        if looks_quoted(&seg) {
+            return None;
+        }
+        let window = hit_phrase(&seg.to_ascii_lowercase())?;
+        Some(LimitHit { reset_at: reset_time(&seg, now), window, message: seg })
+    })
+}
+
+/// Cursor-forward moves (`ESC[5C`) stand in for spaces in the TUI's redraws; keep them as
+/// spaces so the columns stay apart once the escape codes are stripped.
+fn plain_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find("\x1b[") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 2..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        if after[digits..].starts_with('C') {
+            let n = after[..digits].parse::<usize>().unwrap_or(1).clamp(1, 200);
+            out.extend(std::iter::repeat_n(' ', n));
+            rest = &after[digits + 1..];
+        } else {
+            out.push_str("\x1b[");
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    strip_ansi(&out)
 }
 
 /// "…|1735689600", "resets 3pm", "resets at 3:30 PM", "reset at 15:00" → the next such moment.
@@ -232,6 +344,56 @@ mod tests {
         assert_eq!(u.reset_at, Some(dec1.timestamp()));
         assert!(detect_usage("memory usage at 85% of the container limit", now).is_none());
         assert!(detect_usage("we hit 50% coverage", now).is_none());
+    }
+
+    #[test]
+    fn reports_the_window() {
+        let now = at(13, 0);
+        assert_eq!(detect("⎿ Weekly limit reached ∙ resets Dec 1 at 1pm", now).unwrap().window, "weekly");
+        assert_eq!(detect("⎿ Opus weekly limit reached ∙ resets Dec 1 at 1pm", now).unwrap().window, "weekly");
+        assert_eq!(detect("5-hour limit reached ∙ resets 3pm", now).unwrap().window, "session");
+        assert_eq!(detect("You've hit your weekly limit · resets Dec 1 at 1pm", now).unwrap().window, "weekly");
+        assert_eq!(detect("You’ve hit your session limit · resets 3pm", now).unwrap().window, "session");
+        assert_eq!(detect_usage("You've used 92% of your weekly limit · resets Dec 1", now).unwrap().window, "weekly");
+        assert_eq!(detect_usage("Approaching weekly limit", now).unwrap().window, "weekly");
+        assert_eq!(detect_usage("Approaching usage limit · resets at 10pm", now).unwrap().window, "session");
+    }
+
+    #[test]
+    fn finds_notices_in_a_footer_column() {
+        let now = at(13, 0);
+        let u = detect_usage("  ? for shortcuts                         Approaching usage limit · resets at 10pm\n", now).unwrap();
+        assert!(u.message.starts_with("Approaching usage limit"));
+        let mut s = LimitScanner::default();
+        let u = s.feed(b"\x1b[2K? for shortcuts\x1b[30CYou've used 85% of your 5-hour limit \xe2\x88\x99 resets 3pm\r\n").usage.unwrap();
+        assert_eq!(u.percent, Some(85));
+    }
+
+    /// Text an agent prints while it works on tCon itself (source, tests, task notes) must not
+    /// count as a limit or a usage reading (T-79).
+    #[test]
+    fn ignores_quoted_and_prose_mentions() {
+        let now = at(13, 0);
+        let noise = [
+            r#"        let h = detect("  ⎿  5-hour limit reached ∙ resets 3pm (Europe/Budapest)\n> ", now).unwrap();"#,
+            r#"        let u = detect_usage("You've used 92% of your weekly limit · resets Dec 1 at 1pm", now).unwrap();"#,
+            r#"  assert.equal(limitWindow("Weekly limit reached ∙ resets Dec 1"), "weekly");"#,
+            "    246 +  You've used 92% of your weekly limit · resets Dec 1 at 1pm",
+            "  // \"5-hour limit reached ∙ resets 3pm\", the older \"…|1735689600\" form",
+            "it set the task an agent that it hit usage limit but i can open the terminal",
+            "- false \"limited\" agents: a fake \"Weekly limit reached … Dec 1\" blocks the queue",
+            "● The usage limit reached state is now confirmed before pausing.",
+            "● I checked whether the weekly limit reached 100% before.",
+            "Agents are no longer marked as usage-limited because limit text appeared in a terminal",
+            "## 5-hour limit reached",
+            "> You've used 92% of your weekly limit",
+            "We are approaching the rate limit of the API",
+            "memory usage at 85% of the container limit",
+        ];
+        for line in noise {
+            assert!(detect(line, now).is_none(), "hit: {line}");
+            assert!(detect_usage(line, now).is_none(), "usage: {line}");
+        }
     }
 
     #[test]

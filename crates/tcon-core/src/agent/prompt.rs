@@ -30,7 +30,7 @@ pub fn build_prompt(task: &Task, root: &str, wt: Option<&WorktreeInfo>) -> Strin
     let id = &task.id;
     let where_ = match wt {
         Some(wt) => format!(
-            "You are in a separate git worktree at {} on branch {} (from {}); commit there, don't merge or push. The task file is NOT in this worktree: edit it at {root}/.tcon/tasks/{id}.md.",
+            "You are in a separate git worktree at {} on branch {} (from {}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at {root}/.tcon/tasks/{id}.md.",
             wt.path, wt.branch, wt.base
         ),
         None => format!("The task file is {root}/.tcon/tasks/{id}.md."),

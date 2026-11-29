@@ -17,12 +17,12 @@ import { notifyTask } from "../notify";
 import { listen } from "../transport";
 import { isSessionId, sessionsApi } from "../claudeSessions";
 import { accountEnv } from "../store/accounts";
-import { handleLimit, installAutoSwitch } from "../autoSwitch";
+import { confirmLimit, handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
 import { create } from "zustand";
 import { planPrompt, resumePrompt, workPrompt } from "./prompts";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
-import { formatReset } from "../accountRotation";
+import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 
@@ -767,7 +767,21 @@ function offerResume(root: string, state: BoardState) {
 const limitPaused = new Set<string>();
 const limitTimers = new Map<string, number>();
 
-async function onLimit(paneId: string, message: string, resetAt: number | null) {
+/** Panes whose limit notice is being confirmed (the TUI redraws it; check once). */
+const confirming = new Set<string>();
+
+async function onLimit(paneId: string, message: string, resetAt: number | null, limitWin?: UsageWindow) {
+  if (confirming.has(paneId)) return;
+  confirming.add(paneId);
+  let real: boolean;
+  try {
+    const owner = Object.values(useTasks.getState().boards).flatMap((b) => b.state?.tasks ?? []).find((x) => x.paneId === paneId);
+    real = await confirmLimit(paneId, owner?.session);
+  } finally {
+    confirming.delete(paneId);
+  }
+  // Limit text the agent only printed (code, logs, notes): nothing to pause.
+  if (!real) return;
   for (const root of Object.keys(useTasks.getState().boards)) {
     const st = useTasks.getState().boards[root]?.state;
     const t = st?.tasks.find((x) => x.paneId === paneId && (x.agent === "running" || x.agent === "blocked"));
@@ -779,7 +793,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null) 
       await useTasks.getState().saveSettings(root, { paused: true });
     }
     // Auto-switch: a switch moves limited agents via the account subscription below.
-    const outcome = await handleLimit(paneId, message, resetAt, { boardOptIn: st.board.settings.autoSwitchAccount });
+    const outcome = await handleLimit(paneId, message, resetAt, { boardOptIn: st.board.settings.autoSwitchAccount, window: limitWin });
     if (outcome.kind === "move") void onAccountSwitch(outcome.prevConfig);
     const name = projectForRoot(root)?.name ?? root;
     if (outcome.kind !== "switched" && outcome.kind !== "move") {
@@ -794,7 +808,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null) 
   }
   // Not a task agent: switch accounts (and resume it there) or tell the user about the session.
   const found = findPane(useWorkspace.getState(), paneId);
-  const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true });
+  const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, window: limitWin });
   if (found && (outcome.kind === "off" || outcome.kind === "foreign")) void notifyTask(`${found[0].name} · Claude usage limit`, message);
 }
 
@@ -807,8 +821,10 @@ export async function resumeLimited(root: string, why: string): Promise<void> {
     if (t.agent !== "limited") continue;
     const pane = livePane(t);
     if (pane) {
-      void api.ptyWrite(pane, `Continue where you left off on task ${t.id}.\r`).catch(() => {});
-      await useTasks.getState().update(root, t.id, { agent: "running", log: `${why} — continuing` });
+      // A pane that is still working was never stopped: don't type into its prompt.
+      const working = useWorkspace.getState().statuses[pane]?.state === "working";
+      if (!working) void api.ptyWrite(pane, `Continue where you left off on task ${t.id}.\r`).catch(() => {});
+      await useTasks.getState().update(root, t.id, { agent: "running", log: `${why} — ${working ? "the agent was still working" : "continuing"}` });
     } else {
       await resumeAgent(root, t.id, why);
     }
@@ -928,8 +944,8 @@ export function installAgentRuntime(): () => void {
     }, 800);
   });
 
-  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null } }>("pane-limit", ({ payload }) =>
-    void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt),
+  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null; window?: UsageWindow } }>("pane-limit", ({ payload }) =>
+    void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt, payload.hit.window),
   );
   let lastConfig = accountEnv().CLAUDE_CONFIG_DIR ?? null;
   const offAcct = useAccounts.subscribe((s, prev) => {

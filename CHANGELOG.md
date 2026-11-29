@@ -26,6 +26,11 @@ Each release's section becomes its GitHub release notes.
 - Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
 - The review agent no longer reviews the same tasks again and again when it lands work as a pull request. The review card now stays in Review (labelled `pr-open`) until the pull request is merged, which moves its tasks to Done, or closed. While it is open, auto review doesn't start another integration, and auto review never takes a task that a review already verified or that was reviewed twice without landing. The Integrate button can still review such a task again.
 - The tcon-tasks skill is now installed for every Claude account and kept up to date: tCon checks it at every start (so after each app update), replaces older copies and leaves copies from newer builds alone. Turn off **Keep the tcon-tasks skill installed** to only update existing copies. New accounts always share `~/.claude/skills`.
+- Agents working in their own git worktree are now told to delete the builds they make for testing (`target/`, `dist/`, …) once their checks have run, so worktrees no longer fill the disk. Reinstall the tcon-tasks skill to pick up the instruction there too.
+
+### Fixed
+- Agents are no longer marked as usage-limited, and the run queue no longer stops, because limit text appeared in a terminal (an agent reading code, logs or a task about usage limits). tCon now only reacts to Claude Code's own limit notices and checks the session's transcript to confirm the conversation really stopped before it pauses or switches accounts. A limited agent whose terminal is still working is not sent "Continue" again.
+- The usage reserve no longer holds the queue back on usage figures tCon misread from such text (e.g. "Weekly 92%" while 19% was left). Limit and usage records saved by earlier versions are cleared once. The Run queue panel shows the current usage reading next to the reserve, or "No reading yet" when Claude hasn't printed a usage warning and the reserve can't act.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28
