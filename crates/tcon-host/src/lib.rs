@@ -52,6 +52,7 @@ pub struct AppState {
     /// Tasks `restore` already tried to resume automatically (once per run).
     tried_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     pump_lock: parking_lot::Mutex<()>,
+    review: tcon_core::agent::review::ReviewDriver,
 }
 
 pub struct Options {
@@ -84,6 +85,7 @@ impl AppState {
             asked_resume: Default::default(),
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
+            review: Default::default(),
         }))
     }
 
@@ -139,13 +141,30 @@ impl AppState {
     /// Start what the run queue allows in `root` (see `tcon_core::agent::pump`).
     pub fn pump(&self, root: &str, one_shot: bool) -> PumpReport {
         let _g = self.pump_lock.lock();
-        pump::pump_gated(
+        let sink = BusSink(self.bus.clone());
+        let mut report = pump::pump_gated(
             root,
             &self.runner,
-            &BusSink(self.bus.clone()),
+            &sink,
             Some(&self.limits.usage),
             one_shot,
-        )
+        );
+        // The review agent: fix tasks, waiting reviewers, landing and (auto mode) integration.
+        let stamp = chrono::Local::now().format("%Y%m%d%H%M%S").to_string();
+        let r = self.review.tick(
+            root,
+            &runner::HostReview(&self.runner),
+            &sink,
+            self.limits.usage.now_ms(),
+            &stamp,
+        );
+        if r.started.is_some() || !r.fixes_queued.is_empty() {
+            // New cards may have joined the queue.
+            let more = pump::pump_gated(root, &self.runner, &sink, Some(&self.limits.usage), false);
+            report.started.extend(more.started);
+            report.failed.extend(more.failed);
+        }
+        report
     }
 
     /// Startup: watch every project and adopt agent sessions that survived a host restart.

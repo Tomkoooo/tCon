@@ -41,6 +41,8 @@ pub struct Runner {
     pub bus: Bus,
     /// Serializes start / stop / resume / reap so they never race on one task.
     lock: Mutex<()>,
+    /// `CLAUDE_CONFIG_DIR` for agents started from now on (the active Claude account); `None` = Claude's default.
+    config_dir: Mutex<Option<String>>,
 }
 
 /// Single-quote for `sh`.
@@ -100,7 +102,36 @@ impl Runner {
             home,
             bus,
             lock: Mutex::new(()),
+            config_dir: Mutex::new(None),
         }
+    }
+
+    pub fn config_dir(&self) -> Option<String> {
+        self.config_dir.lock().clone()
+    }
+
+    pub fn set_config_dir(&self, dir: Option<String>) {
+        *self.config_dir.lock() = dir;
+    }
+
+    /// The `claude` command with the active account and the project's model:
+    /// `[CLAUDE_CONFIG_DIR=<dir> ]'claude'[ --model <m>]`.
+    fn claude_cmd(&self, root: &str) -> String {
+        let env = self
+            .config_dir()
+            .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
+            .unwrap_or_default();
+        let model = tcon_core::agent::model::project_model(&self.home, root);
+        format!(
+            "{env}{}{}",
+            shq(&self.claude),
+            tcon_core::agent::model::model_flag(model.as_deref())
+        )
+    }
+
+    /// Kill an agent's tmux session now (used when it moves to another account).
+    pub fn kill(&self, name: &str) {
+        let _ = self.tmux(&["kill-session", "-t", &format!("={name}")]);
     }
 
     fn tmux(&self, args: &[&str]) -> Result<Output, String> {
@@ -262,7 +293,7 @@ impl Runner {
         let command = format!(
             "{} && {}{} {}",
             prep.join(" && "),
-            shq(&self.claude),
+            self.claude_cmd(root),
             session_flag,
             shq(&prompt)
         );
@@ -354,7 +385,7 @@ impl Runner {
         let command = format!(
             "{} && {} --session-id {session} {}",
             prep.join(" && "),
-            shq(&self.claude),
+            self.claude_cmd(root),
             shq(&prompt)
         );
         self.spawn(&name, &wt.path, &command)?;
@@ -400,6 +431,52 @@ impl Runner {
         self.emit_terminal("agent.started", root, &first.id);
         Ok(AgentInfo {
             id: first.id.clone(),
+            tmux: name,
+            alive: true,
+            agent: t.agent,
+            session,
+        })
+    }
+
+    /// Start a fresh Claude agent for an existing card in `cwd` with a custom prompt (the review
+    /// agent): the card becomes `running` with its own session id and terminal.
+    pub fn start_custom(
+        &self,
+        root: &str,
+        id: &str,
+        cwd: &str,
+        prompt: &str,
+        log: &str,
+    ) -> Result<AgentInfo, String> {
+        let _g = self.lock.lock();
+        find_task(root, id)?;
+        let name = session_name(root, id);
+        if self.alive(&name) {
+            return Err(format!("{id} already has a running agent"));
+        }
+        let session = uuid::Uuid::new_v4().to_string();
+        let command = format!(
+            "cd {} && {} --session-id {session} {}",
+            shq(cwd),
+            self.claude_cmd(root),
+            shq(prompt)
+        );
+        self.spawn(&name, cwd, &command)?;
+        let t = tasks::update(
+            root,
+            id,
+            TaskPatch {
+                agent: Some("running".into()),
+                pane_id: Some(format!("{PANE_PREFIX}{name}")),
+                session: Some(session.clone()),
+                log: Some(log.into()),
+                ..Default::default()
+            },
+        )?;
+        self.emit(root, id, &t.agent);
+        self.emit_terminal("agent.started", root, id);
+        Ok(AgentInfo {
+            id: id.into(),
             tmux: name,
             alive: true,
             agent: t.agent,
@@ -500,7 +577,7 @@ impl Runner {
         let command = format!(
             "cd {} && {} --resume {} {}",
             shq(&cwd),
-            shq(&self.claude),
+            self.claude_cmd(root),
             session,
             shq(&prompt)
         );
@@ -670,6 +747,44 @@ impl AgentLauncher for Runner {
 
     fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<(), String> {
         Runner::start_stream(self, root, stream).map(|_| ())
+    }
+}
+
+/// The review agent's git and terminal work, on the tmux runner.
+pub struct HostReview<'a>(pub &'a Runner);
+
+impl tcon_core::agent::review::ReviewOps for HostReview<'_> {
+    fn prepare(
+        &self,
+        root: &str,
+        branches: &[String],
+        stamp: &str,
+    ) -> Result<tcon_core::agent_worktree::Integration, String> {
+        tcon_core::agent_worktree::integrate_prepare(&self.0.home, root, branches, stamp)
+    }
+    fn start_custom(
+        &self,
+        root: &str,
+        id: &str,
+        cwd: &str,
+        prompt: &str,
+        log: &str,
+    ) -> Result<(), String> {
+        self.0.start_custom(root, id, cwd, prompt, log).map(|_| ())
+    }
+    fn resume(&self, root: &str, id: &str, prompt: &str) -> Result<(), String> {
+        self.0
+            .resume(root, id, Some(prompt.to_string()))
+            .map(|_| ())
+    }
+    fn land(&self, root: &str, branch: &str, target: &str, title: &str) -> Result<String, String> {
+        tcon_core::agent_worktree::integrate_land(root, branch, target, title)
+    }
+    fn remove_worktree(&self, root: &str, path: &str, branch: &str) -> Result<(), String> {
+        tcon_core::agent_worktree::remove(root, path, branch, false, false, None).map(|_| ())
+    }
+    fn live(&self, root: &str) -> HashSet<String> {
+        AgentLauncher::live(self.0, root)
     }
 }
 

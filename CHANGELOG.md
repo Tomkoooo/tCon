@@ -8,7 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Changed
-- `tcon-host` now runs approved plan streams (one agent session and worktree per stream, phase by phase), holds the queue while your usage reserve is exceeded, and only treats a limit message as a real limit when Claude's transcript confirms it.
+- `tcon-host` now runs approved plan streams (one agent session and worktree per stream, phase by phase), holds the queue while your usage reserve is exceeded, and only treats a limit message as a real limit when Claude's transcript confirms it. It also runs the review agent (integrates tasks in Review, lands verified work), starts agents with the model from `claude.model` / `claude.projectModels` in `~/.tcon/settings.json`, and can switch to the next account listed in `agents.accounts` when a board has automatic account switching on.
 
 ## [0.4.0-alpha.2] - 2026-11-29
 

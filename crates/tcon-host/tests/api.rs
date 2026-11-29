@@ -897,3 +897,87 @@ async fn approved_plan_stream_runs_in_one_worktree_session() {
         .output();
     let _ = fs::remove_dir_all(wt);
 }
+
+#[tokio::test]
+async fn project_model_and_account_switch_reach_the_claude_command() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    // A stand-in that prints its environment and arguments, then Claude's limit message.
+    let reset = chrono::Local::now().timestamp() + 3600;
+    let p = e.dir.join("limit-claude");
+    fs::write(
+        &p,
+        format!(
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = p.to_string_lossy().into_owned();
+    let home = e.dir.join("home");
+    fs::create_dir_all(home.join(".tcon")).unwrap();
+    let acc = e.dir.join("acc-b").to_string_lossy().into_owned();
+    fs::write(
+        home.join(".tcon/settings.json"),
+        json!({ "claude.model": "sonnet", "agents.accounts": [acc] }).to_string(),
+    )
+    .unwrap();
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let mut settings = st["board"]["settings"].clone();
+    settings["autoSwitchAccount"] = json!(true);
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings }),
+    )
+    .await;
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let mut switched = false;
+    for _ in 0..50 {
+        e.st.limits.scan(&e.st.runner, &r);
+        if e.st.runner.config_dir().is_some() {
+            switched = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(switched, "the limit switches to the next account");
+    assert_eq!(e.st.runner.config_dir().as_deref(), Some(acc.as_str()));
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(
+        st["tasks"][0]["agent"], "running",
+        "resumed on the new account"
+    );
+    assert_eq!(st["board"]["settings"]["paused"], false);
+    // The resumed agent got the new config dir and the global model.
+    let mut text = String::new();
+    for _ in 0..30 {
+        let (_, t) = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-1" })).await;
+        text = t.to_string();
+        if text.contains(&format!("CFG={acc}")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(text.contains(&format!("CFG={acc}")), "{text}");
+    assert!(text.contains("--model sonnet"), "{text}");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+}

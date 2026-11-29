@@ -17,7 +17,7 @@ pub fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn trim_root(p: &str) -> &str {
+pub(crate) fn trim_root(p: &str) -> &str {
     if p.len() > 1 {
         p.trim_end_matches('/')
     } else {
@@ -25,7 +25,7 @@ fn trim_root(p: &str) -> &str {
     }
 }
 
-fn proto(root: &str, file: &str) -> String {
+pub(crate) fn proto(root: &str, file: &str) -> String {
     format!("{}/.tcon/protocol/{file}", trim_root(root))
 }
 
