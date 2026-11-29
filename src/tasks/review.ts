@@ -7,13 +7,13 @@
 // and lands the verified result. The agent itself never pushes.
 import { tasksApi } from "./api";
 import { launchCustomAgent, livePane, projectForRoot, resumeAgent, enqueue } from "./agent";
+import { fixesBackPrompt, reviewPrompt } from "./prompts";
 import { onBoardLoaded, taskById, useTasks } from "./store";
 import { removeTaskWorktree } from "./worktree";
 import { notifyTask } from "../notify";
 import type { BoardSettings, BoardState, Task } from "./types";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const note = (text: string, error = false) => useTasks.getState().setNotice(text, error);
 
 export const REVIEW_LABEL = "review-agent";
@@ -56,25 +56,11 @@ export const openReviewCard = (state: BoardState) => state.tasks.some((t) => isR
 const stampNow = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
 export function buildReviewPrompt(card: Task, root: string, info: ReviewInfo, tasks: Task[], conflicts: [string, string][], s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">): string {
-  root = trim(root);
-  const list = tasks.map((t) => `${t.id} ("${oneLine(t.title)}", branch ${t.branch})`).join("; ");
-  const conflictText = conflicts.length
-    ? `These branches conflicted and are NOT merged yet: ${conflicts.map(([b, e]) => `${b} (${oneLine(e).slice(0, 160)})`).join("; ")}. Resolve small conflicts yourself in the integration worktree (git merge, fix, commit); for a conflict that needs the task's author, create a fix task.`
-    : "All branches merged cleanly.";
-  return oneLine(`
-    You are the tCon review agent, card ${card.id}. Your job: verify and integrate the work of these tasks that reached Review: ${list}.
-    You are in the integration worktree ${info.worktree} on branch ${info.branch} (made from ${info.base}); tCon already merged the task branches into it. ${conflictText}
-    Your card is ${root}/.tcon/tasks/${card.id}.md (the task file is NOT in this worktree: edit it at that absolute path); the protocol is ${root}/.tcon/PROTOCOL.md, see its "Review agent" section.
-    Steps: 1) Review each task's diff against ${info.base} (git diff ${info.base}...<branch>) and its ## Verification for obvious problems, leftovers, secrets or unrelated changes.
-    2) Run the project's checks on the integrated branch (tests, typecheck, linter, build; see CLAUDE.md, package.json, Cargo.toml, CI config) and record what you ran under ## Verification of your card, and a short result in each task's ## Progress log.
-    3) If something fails and a small, certain fix in the integration worktree is enough, commit it there ("${card.id}: …"). Otherwise create one fix task per problem: a new .tcon/tasks/T-<next free number>.md with status: todo, agent: idle, labels: [${FIX_LABEL}], a description naming the exact failure, the integration branch and the files, and a "Files: …" line in its ## Plan.
-    To reuse the original task instead, put it back: set its status: todo, agent: idle, append the failure to its ## Progress log and ## Plan (never rewrite its description); it keeps its branch and worktree.
-    ${s.reviewAutoFix ? "tCon starts the fix tasks automatically." : "The user starts the fix tasks (they stay in Todo)."}
-    Then set your own card to agent: waiting, status: in-progress, add depends: [the fix task ids and put-back task ids] to its frontmatter, log "Waiting for fixes: …" and stop. tCon wakes you when they are all back in Review; then merge their branches into the integration branch (git merge --no-ff <branch>), rerun the checks and continue from step 2.
-    4) When everything passes: write a summary to ${root}/.tcon/reviews/${card.id}.md (tasks, merged branches, commands run and results), add the label "${VERIFIED_LABEL}" to your card's labels, set status: review and agent: done and log "Verified — ready to land (${s.reviewTarget === "push-main" ? "push to base" : "pull request"})".
-    Never push, never force anything, never touch the task branches except by merging them into the integration branch, never commit secrets or keys, and don't change the main checkout.
-    If you need a decision from me, set agent: blocked, log the question, and ask me here.
-  `);
+  return reviewPrompt({
+    cardId: card.id, root, worktree: info.worktree, branch: info.branch, base: info.base,
+    tasks: tasks.map((t) => ({ id: t.id, title: t.title, branch: t.branch })), conflicts,
+    autoFix: s.reviewAutoFix, target: s.reviewTarget, fixLabel: FIX_LABEL, verifiedLabel: VERIFIED_LABEL,
+  });
 }
 
 const starting = new Set<string>();
@@ -185,10 +171,7 @@ async function wakeWaiting(root: string, state: BoardState) {
     if (resuming.has(key)) continue;
     resuming.add(key);
     try {
-      const prompt = oneLine(`The fixes you asked for (${deps.map((d) => d!.id).join(", ")}) are back in Review. Continue as review agent ${card.id}: merge their branches
-        (${deps.map((d) => d!.branch).filter(Boolean).join(", ") || "see their task files"}) into the integration branch with git merge --no-ff, rerun all the checks, record the results
-        in your card's ## Verification, and either wait for more fixes again (agent: waiting + depends) or finish with the "${VERIFIED_LABEL}" label, status: review, agent: done.
-        Check the ## Progress log in ${trim(root)}/.tcon/tasks/${card.id}.md first.`);
+      const prompt = fixesBackPrompt(card.id, root, deps.map((d) => d!.id), deps.map((d) => d!.branch).filter(Boolean), VERIFIED_LABEL);
       await resumeAgent(root, card.id, "Fixes arrived", prompt);
     } finally {
       resuming.delete(key);
