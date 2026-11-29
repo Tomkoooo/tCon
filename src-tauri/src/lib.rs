@@ -11,6 +11,7 @@ mod limits;
 mod net;
 pub mod osc;
 mod pty;
+mod remote;
 mod search;
 mod security;
 mod sessions;
