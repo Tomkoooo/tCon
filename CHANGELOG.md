@@ -9,6 +9,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
+- A container image for running tCon's agent tools (Claude, git, Rust, Node) on a server, reachable over Tailscale from a phone. See `deploy/devbox/README.md`.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
