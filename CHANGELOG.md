@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
+- The review agent no longer reviews the same tasks again and again when it lands work as a pull request. The review card now stays in Review (labelled `pr-open`) until the pull request is merged, which moves its tasks to Done, or closed. While it is open, auto review doesn't start another integration, and auto review never takes a task that a review already verified or that was reviewed twice without landing. The Integrate button can still review such a task again.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

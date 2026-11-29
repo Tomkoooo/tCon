@@ -2,7 +2,7 @@
 // add to the run queue, set priority, move, delete (with an in-app confirmation).
 import { useState } from "react";
 import { enqueue, planTasks, startAgent } from "../../tasks/agent";
-import { isVerified, landReview, reviewCandidates, startReview } from "../../tasks/review";
+import { isPrOpen, isVerified, landReview, reviewCandidates, startReview } from "../../tasks/review";
 import { useTasks } from "../../tasks/store";
 import { PRIORITIES, type BoardState } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -16,7 +16,7 @@ export function BulkBar({ root, state, ids, onClear, compact }: { root: string; 
   const open = ids.filter((id) => state.tasks.find((t) => t.id === id)?.status !== "done");
   const s = state.board.settings;
   const integrable = s.reviewMode !== "off" ? reviewCandidates(state).filter((t) => ids.includes(t.id)) : [];
-  const landable = state.tasks.filter((t) => ids.includes(t.id) && isVerified(t) && t.status !== "done");
+  const landable = state.tasks.filter((t) => ids.includes(t.id) && isVerified(t) && !isPrOpen(t) && t.status !== "done");
   const run = (fn: () => Promise<unknown>) => () => {
     void fn();
     onClear();

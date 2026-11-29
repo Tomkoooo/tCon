@@ -204,6 +204,7 @@ pub fn run() {
             agent_worktree::task_worktree_pr,
             agent_worktree::task_integrate_prepare,
             agent_worktree::task_integrate_land,
+            agent_worktree::task_integrate_pr_state,
             pty_spawn,
             pty_write,
             pty_resize,
