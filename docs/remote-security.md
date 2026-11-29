@@ -1,8 +1,10 @@
 # Remote access: security model
 
-Status: design + tested prototype (`src-tauri/src/remote/auth.rs`). There is **no network
-listener yet**; it ships with T-42. Everything below is what the listener, the relay (T-43) and
-the PWA must follow. User-facing summary: the "Remote access" section of `SECURITY.md`.
+Status: the listener ships with T-42 (`src-tauri/src/remote/`: `server.rs` sockets, `session.rs`
+protocol and rules, `auth.rs` keys/pairing/scopes). It is off by default and binds to loopback or
+the Tailscale address only: **LAN binding is refused until the Noise channel below exists**, and on a
+tailnet WireGuard provides the encryption while every message is still signed. Everything below is
+what the listener, the relay (T-43) and the PWA must follow. User-facing summary: the "Remote access" section of `SECURITY.md`.
 
 ## What is at stake
 
@@ -98,21 +100,37 @@ lines. Rotation is T-42's job (keep it simple: rotate at ~5 MB, keep 3 files).
 
 ## Hardening checklist for the listener (T-42)
 
-- [ ] Disabled by default; bind to `127.0.0.1` until the user enables remote access.
-- [ ] `Origin` allowlist and `Host` check on every WebSocket upgrade; no wildcard CORS.
-- [ ] No request is processed before `Authenticator::verify`; pairing endpoints are the only exception and are
-  rate limited (the manager already locks out).
-- [ ] Persist device store after every accepted request (done in `verify`).
-- [ ] Per-request audit entries (`AuditLog::record`) including denials.
-- [ ] "Disconnect all" kills open sockets as well as revoking.
-- [ ] Headless `tcon-host token` fallback (T-61/T-62) is a separate, loud, opt-in mode with its own
-  warning; it never works for `terminal`.
-- [ ] Keep the app CSP unchanged: all of this runs in Rust; the main webview gets no new `connect-src`.
+- [x] Disabled by default (`remote.enabled`); loopback unless the user picks the tailnet; LAN refused.
+- [x] `Host` allowlist (loopback names, the bound IP, `*.ts.net`) and `Origin` must equal `Host` on every
+  request, WebSocket upgrade and asset; no CORS headers at all.
+- [x] No request is processed before `Authenticator::verify`; the only unsigned message is a pairing
+  request, which needs the one-time secret and is rate limited. Unauthenticated sockets are dropped
+  after 30 s (pairing: after the approval window), five failed messages close a socket, 16 sockets at most,
+  64 KB per message.
+- [x] The device store is persisted after every accepted request (done in `verify`).
+- [x] Per-request audit entries including denials (`pane.write`/`pane.resize` excluded: keystrokes).
+  Log rotation is not done yet.
+- [x] "Disconnect all" and revoke close open sockets as well as revoking.
+- [ ] Headless `tcon-host token` fallback (T-61/T-62).
+- [x] App CSP unchanged: all of this runs in Rust; the main webview got no new `connect-src`.
+- [x] File access only inside project roots (the open/recent projects and `~/.tcon/worktrees`),
+  symlinks resolved, `..` refused. A `tasks` device can only change title, status, priority, labels,
+  description and queue/unqueue a task: never branch, worktree, pane or session.
+- [ ] Notification when a device connects (the status-bar chip and the audit log exist).
+
+## Terminal access
+
+`pane.*` commands need the `terminal` scope, including `pane.attach` (raw output shows everything on
+screen). A device attaches to a pane the desktop already runs, gets the last 128 KB so the screen isn't
+blank, and is view-only until `pane.control`. One controller per pane: taking control replaces the
+previous one. The desktop user always keeps the keyboard. Output goes to each device through a bounded
+queue; a device that can't keep up loses old output (`pane-reset` event + a fresh replay), and the
+terminal itself never waits for a device. Starting a task remotely sets `agent: queued`; the desktop's
+run queue starts the agent.
 
 ## Prototype
 
 `src-tauri/src/remote/auth.rs` implements keys, the pairing handshake, scope checks, replay protection,
 the device store and the audit log, with tests for expired and reused codes, wrong secret and key,
 replay, scope escalation, revoked and expired devices. `DeviceKey` is the reference for what a client does.
-Crates: `ed25519-dalek` (signatures), `getrandom` (OS randomness), existing `sha2`. Not wired to
-commands or the UI yet.
+Crates: `ed25519-dalek` (signatures), `getrandom` (OS randomness), existing `sha2`. Wired to the listener in T-42.

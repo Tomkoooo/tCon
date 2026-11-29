@@ -36,21 +36,24 @@ few". Rules:
    icon, clipboard, dialogs, security fixes, theme/config file access, `git_op`, anything that writes
    outside a project.
 3. `dispatch` repeats the filesystem policy (`security::check_fs_access`) for every path a client sends.
-4. Tests in `remote.rs` fail when an allowlisted name isn't in `generate_handler!`, appears in the
+4. Tests in `remote/commands.rs` fail when an allowlisted name isn't in `generate_handler!`, appears in the
    `NEVER_REMOTE` list, or has no dispatch arm, and when a non-allowlisted name is accepted.
 
 Arguments and results are the same camelCase JSON the frontend already sends to `invoke`, so a
 remote `invoke` needs no mapping.
 
-Status: the allowlist starts read-only (fs list/read, project files/search, git reads). Writes,
-tasks and terminals join as the host server lands (T-42, T-61, T-64).
+Status: the allowlist has reads (fs list/read, project files/search, git reads, `tasks_load`) and
+task creation/updates (restricted patch). The host server is in `src-tauri/src/remote/` (T-42): terminals
+are `pane.*` session commands there, not allowlisted commands. Each command has a minimum scope
+(`scope_for`); more writes join with T-61/T-64.
 
 ## Terminals
 
 `pty_spawn` streams output through a Tauri `Channel`. Over a remote transport the host sends the same
 bytes as binary WebSocket frames tagged with the pane id; input (`pty_write`, `pty_resize`) goes back
 as commands. Status events (`pane-status`, `pane-cwd`, `pane-exit`, …) are ordinary events through the
-`EventSink`. Details and reconnect/replay behaviour belong to T-42.
+`EventSink`. Replay, control and backpressure rules: `docs/remote-security.md` ("Terminal access"). The tap is
+`PtyManager::hub` (`remote/panes.rs`); broadcast events reach devices through `events::tee()`.
 
 ## Adding things
 

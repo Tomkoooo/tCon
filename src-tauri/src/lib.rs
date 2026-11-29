@@ -165,6 +165,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(PtyManager::default())
+        .manage(remote::RemoteState::default())
         .manage(fs::Watchers::default())
         .manage(browser::ChromeState::default())
         .setup(|app| {
@@ -287,12 +288,24 @@ pub fn run() {
             browser::chrome::chrome_link_native_hosts,
             browser::import::browser_import_sources,
             browser::import::browser_import,
+            remote::remote_apply,
+            remote::remote_status,
+            remote::remote_pair_start,
+            remote::remote_pair_cancel,
+            remote::remote_pair_pending,
+            remote::remote_pair_confirm,
+            remote::remote_pair_reject,
+            remote::remote_devices,
+            remote::remote_revoke,
+            remote::remote_disconnect_all,
+            remote::keepawake_set,
         ])))
         .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 tasks::mark_closing();
+                remote::shutdown(app);
                 app.state::<PtyManager>().kill_all();
             }
             // Dock icon clicked while the main window is hidden.

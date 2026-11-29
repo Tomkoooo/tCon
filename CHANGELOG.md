@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Host mode (alpha): control this tCon from another device.** Turn it on in Settings → Remote (off by default). The listener is built into the app, so there is nothing else to run. Pair a device once with a one-time link and approve it on this computer, choosing what it may do: look at boards (View), also create and queue tasks (Tasks), or also type into terminals (Terminal, needs a code). Terminals are shared with the desktop: a device sees the current screen, is view-only until it takes control, and a slow connection never slows a terminal down. Reachable from this computer or your Tailscale network; the status bar shows who is connected, **Disconnect all** drops every device, and everything a device does is logged in `~/.tcon/remote-audit.log`. Optionally keeps the computer awake while agents work (not with the lid closed). Phone and web clients come next.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed

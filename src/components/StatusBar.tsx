@@ -4,6 +4,7 @@ import { useTheming } from "../theming/store";
 import { MODEL_SETTING, modelLabel, normalizeModel } from "../claudeModel";
 import { ClaudeMark, Icon } from "./icons";
 import { AgentStatusItem } from "./tasks/AgentStatus";
+import { useRemote } from "../remote/bridge";
 
 export function StatusBar() {
   const project = useWorkspace((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : null));
@@ -23,6 +24,9 @@ export function StatusBar() {
   const globalModel = useTheming((s) => normalizeModel(s.settings[MODEL_SETTING]));
   const override = project?.claudeModel ? normalizeModel(project.claudeModel) : null;
   const model = override ?? globalModel;
+  const remote = useRemote((s) => s.status);
+  const remoteConnected = remote?.connected.length ?? 0;
+  const remotePending = remote?.pending.length ?? 0;
 
   return (
     <div className="statusbar">
@@ -41,6 +45,16 @@ export function StatusBar() {
         </>
       )}
       <span className="spacer" />
+      {remote?.listening && (remoteConnected > 0 || remotePending > 0) && (
+        <button
+          className={`sb-item clickable${remotePending ? " attn" : ""}`}
+          title={remotePending ? "A device asks to pair: open Remote settings" : `Controlled from: ${remote.connected.map((c) => c.name).join(", ")}`}
+          onClick={() => setModal({ kind: "profiles", section: "remote" })}
+        >
+          <Icon name="globe" size={12} />
+          {remotePending ? "Pairing request" : remoteConnected === 1 ? remote.connected[0].name : `${remoteConnected} devices`}
+        </button>
+      )}
       <AgentStatusItem />
       {working > 0 && <span className="sb-item"><span className="sb-pip working" />{working} working</span>}
       {blocked > 0 && <button className="sb-item clickable attn" onClick={jumpToAttention} title="Jump to it (⌘J)"><span className="sb-pip" />{blocked} need{blocked === 1 ? "s" : ""} you</button>}

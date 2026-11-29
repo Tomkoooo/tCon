@@ -115,8 +115,10 @@ decrypted).
 ## Remote access: what it exposes and how to turn it off
 
 Remote access (phone or another computer reaching your boards, agents and terminals) is
-being built in stages and is **not available yet**: tCon opens no network listener today.
-The design it will follow is in [`docs/remote-security.md`](docs/remote-security.md):
+in alpha. It is **off by default**: until you switch on Settings → Remote, tCon opens no network
+listener. Today it can listen on this computer only (loopback) or on your Tailscale network
+(already encrypted); plain LAN stays blocked until the end-to-end encrypted channel is built.
+The design it follows is in [`docs/remote-security.md`](docs/remote-security.md):
 
 - **Off by default**, and loopback-only until you switch it on in Settings.
 - **Pairing, not passwords.** A device is added by scanning a one-time QR code (single use,

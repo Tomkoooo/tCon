@@ -5,17 +5,22 @@
 //! [`REMOTE_COMMANDS`] exist there (an allowlist, never "everything minus a few"). Args use the
 //! same camelCase JSON the frontend sends to `invoke`.
 //!
+//! Each command also has a minimum scope ([`scope_for`]); the host checks it before dispatching.
+//! Terminal access is not a command here: it is session state, see `remote/session.rs`.
+//!
 //! Never add: credentials/auth, settings, updater, app icon, clipboard, dialogs, security fixes,
 //! anything that reaches outside the project (`config_*`, `account_*`). Each entry needs a
 //! dispatch arm below, and the tests keep both lists and `generate_handler!` in sync.
-// Nothing calls `dispatch` until the host server lands (T-42/T-61).
-#![allow(dead_code)]
 
+use crate::remote::auth::Scope;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 
-/// Commands reachable from a remote client. Read-only to start; writes join with the host (T-42).
+/// Commands reachable from a remote client: reads, plus creating and updating tasks.
 pub const REMOTE_COMMANDS: &[&str] = &[
+    "tasks_load",
+    "task_create",
+    "task_update",
     "fs_list_dir",
     "fs_read_text",
     "project_files",
@@ -30,13 +35,38 @@ pub const REMOTE_COMMANDS: &[&str] = &[
 ];
 
 /// Names that must never be remote, even if someone adds them to the list by mistake.
+#[cfg_attr(not(test), allow(dead_code))]
 const NEVER_REMOTE: &[&str] = &[
     "setting_get", "setting_set", "app_set_icon", "app_icon_preview", "clipboard_file_paths",
     "claude_auth_status", "claude_auth_logout", "account_prepare_dir", "security_audit",
     "security_fix_permissions", "security_keychain_acl", "config_init", "config_read", "config_write",
     "background_apply", "chrome_link_native_hosts", "browser_import", "browser_import_sources",
     "git_op", "fs_write_text", "fs_create_project_dir",
+    // Host mode itself: pairing, devices, listener settings, keep-awake. Desktop UI only.
+    "remote_apply", "remote_status", "remote_pair_start", "remote_pair_cancel", "remote_pair_pending",
+    "remote_pair_confirm", "remote_pair_reject", "remote_devices", "remote_revoke", "remote_disconnect_all",
+    "keepawake_set",
+    // Terminals go through the host's attach/control model, never as plain commands.
+    "pty_spawn", "pty_kill", "task_delete", "task_bulk", "task_move", "tasks_init", "tasks_save_settings",
+    "tasks_set_queue", "tasks_install_skill", "tasks_refresh_skill", "task_worktree_add", "task_worktree_remove",
+    "task_worktree_merge", "task_worktree_pr", "task_integrate_prepare", "task_integrate_land",
 ];
+
+/// Least scope that may call `cmd`. Reads need `view`; changing tasks needs `tasks`.
+pub fn scope_for(cmd: &str) -> Option<Scope> {
+    if !is_remote_command(cmd) {
+        return None;
+    }
+    Some(match cmd {
+        "task_create" | "task_update" => Scope::Tasks,
+        _ => Scope::View,
+    })
+}
+
+/// Paths a command touches (checked against the project roots by the host).
+pub fn paths_of(args: &Value) -> Vec<String> {
+    ["path", "root"].iter().filter_map(|k| args.get(*k).and_then(Value::as_str)).map(str::to_string).collect()
+}
 
 pub fn is_remote_command(cmd: &str) -> bool {
     REMOTE_COMMANDS.contains(&cmd)
@@ -78,6 +108,57 @@ struct DiffArgs {
     staged: bool,
 }
 #[derive(Deserialize)]
+struct CreateArgs {
+    root: String,
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default = "inbox")]
+    status: String,
+}
+fn inbox() -> String {
+    "inbox".into()
+}
+#[derive(Deserialize)]
+struct UpdateArgs {
+    root: String,
+    id: String,
+    patch: RemotePatch,
+}
+/// What a `tasks` device may change. Deliberately smaller than `TaskPatch`: branch, worktree, pane
+/// and session decide where an agent runs and what it resumes, so only the desktop sets them.
+/// `agent` is limited to queueing and unqueueing (the desktop's run queue starts the agent).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+struct RemotePatch {
+    title: Option<String>,
+    status: Option<String>,
+    priority: Option<String>,
+    labels: Option<Vec<String>>,
+    description: Option<String>,
+    agent: Option<String>,
+    log: Option<String>,
+}
+impl RemotePatch {
+    fn into_patch(self) -> Result<crate::tasks::TaskPatch, String> {
+        if let Some(a) = &self.agent {
+            if a != "queued" && a != "idle" {
+                return Err(format!("a remote device may only set agent to queued or idle, not {a}"));
+            }
+        }
+        Ok(crate::tasks::TaskPatch {
+            title: self.title,
+            status: self.status,
+            priority: self.priority,
+            labels: self.labels,
+            description: self.description,
+            agent: self.agent,
+            log: self.log,
+            ..Default::default()
+        })
+    }
+}
+#[derive(Deserialize)]
 struct CommitArgs {
     root: String,
     id: String,
@@ -101,6 +182,21 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
         return Err(format!("unknown command: {cmd}"));
     }
     match cmd {
+        "tasks_load" => {
+            let a: RootArg = arg(&args)?;
+            check(&a.root)?;
+            out(crate::tasks::tasks_load(a.root).await)
+        }
+        "task_create" => {
+            let a: CreateArgs = arg(&args)?;
+            check(&a.root)?;
+            out(crate::tasks::task_create(a.root, a.title, a.description, a.status).await)
+        }
+        "task_update" => {
+            let a: UpdateArgs = arg(&args)?;
+            check(&a.root)?;
+            out(crate::tasks::task_update(a.root, a.id, a.patch.into_patch()?).await)
+        }
         "fs_list_dir" => {
             let a: ListArgs = arg(&args)?;
             out(fs::fs_list_dir(a.path, a.show_hidden).await)
@@ -164,7 +260,7 @@ mod tests {
 
     /// Command names registered in `generate_handler!` (same parsing as build.rs).
     fn registered() -> Vec<String> {
-        let lib = include_str!("lib.rs");
+        let lib = include_str!("../lib.rs");
         let start = lib.find("generate_handler![").expect("generate_handler!");
         let body = &lib[start + "generate_handler![".len()..];
         let body = &body[..body.find(']').unwrap()];
@@ -202,8 +298,30 @@ mod tests {
     }
 
     #[test]
+    fn every_allowlisted_command_has_a_scope() {
+        for c in REMOTE_COMMANDS {
+            assert!(scope_for(c).is_some(), "{c}");
+        }
+        assert_eq!(scope_for("task_update"), Some(Scope::Tasks));
+        assert_eq!(scope_for("git_status"), Some(Scope::View));
+        assert_eq!(scope_for("pty_write"), None);
+    }
+
+    #[test]
+    fn remote_task_patch_cannot_steer_an_agent() {
+        let ok: RemotePatch = serde_json::from_value(serde_json::json!({"title": "x", "agent": "queued"})).unwrap();
+        assert!(ok.into_patch().is_ok());
+        let bad_agent: RemotePatch = serde_json::from_value(serde_json::json!({"agent": "running"})).unwrap();
+        assert!(bad_agent.into_patch().is_err());
+        for field in ["worktree", "branch", "session", "paneId", "depends"] {
+            let r: Result<RemotePatch, _> = serde_json::from_value(serde_json::json!({ field: "x" }));
+            assert!(r.is_err(), "{field} must not be settable remotely");
+        }
+    }
+
+    #[test]
     fn non_allowlisted_commands_are_refused() {
-        for c in NEVER_REMOTE.iter().chain(&["pty_write", "nope"]) {
+        for c in NEVER_REMOTE.iter().chain(&["pty_write", "pty_resize", "nope"]) {
             let err = run(dispatch(c, serde_json::json!({}))).unwrap_err();
             assert!(err.starts_with("unknown command"), "{c}: {err}");
         }

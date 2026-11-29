@@ -16,9 +16,11 @@ struct Session {
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct PtyManager {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
+    /// Output tap for host mode (src/remote/panes.rs): remote devices attach to the same panes.
+    pub hub: Arc<crate::remote::panes::PaneHub>,
 }
 
 #[derive(Serialize, Clone)]
@@ -126,6 +128,7 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
 
 impl PtyManager {
     pub fn spawn(&self, sink: Sink, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
+        self.hub.remove(&opts.pane_id); // a respawn starts with a clean replay buffer
         let pty = native_pty_system();
         let pair = pty.openpty(PtySize { rows: opts.rows.max(2), cols: opts.cols.max(2), pixel_width: 0, pixel_height: 0 })?;
 
@@ -167,6 +170,7 @@ impl PtyManager {
         }
 
         let sessions = self.sessions.clone();
+        let hub = self.hub.clone();
         let pane_id = opts.pane_id.clone();
         let w2 = writer.clone();
         let child2 = child.clone();
@@ -207,6 +211,7 @@ impl PtyManager {
                         for url in dev_urls.feed(&out) {
                             let _ = events::emit_to_main(&*sink, "dev-server", &DevServerEvent { pane_id: pane_id.clone(), url });
                         }
+                        hub.push(&pane_id, &out);
                         if !out.is_empty() && on_data.send(InvokeResponseBody::Raw(out)).is_err() {
                             break;
                         }
@@ -225,6 +230,7 @@ impl PtyManager {
             }
             // A replaced (respawned) session exiting must not mark the pane as exited.
             if current {
+                hub.remove(&pane_id);
                 let _ = events::emit(&*sink, "pane-exit", &ExitEvent { pane_id: pane_id.clone(), code });
             }
         })?;
@@ -254,6 +260,7 @@ impl PtyManager {
     }
 
     pub fn kill(&self, pane_id: &str) {
+        self.hub.remove(pane_id);
         if let Some(s) = self.sessions.lock().remove(pane_id) {
             let _ = s.child.lock().kill();
         }

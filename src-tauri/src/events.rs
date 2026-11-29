@@ -34,6 +34,13 @@ pub fn emit_to_main(sink: &dyn EventSink, event: &str, payload: &impl Serialize)
     }
 }
 
+/// Copy of every broadcast event for host mode (src/remote): the host subscribes, filters by an
+/// allowlist and forwards to paired devices. Nobody listening means no cost beyond a counter check.
+pub fn tee() -> &'static tokio::sync::broadcast::Sender<(String, Value)> {
+    static TEE: std::sync::OnceLock<tokio::sync::broadcast::Sender<(String, Value)>> = std::sync::OnceLock::new();
+    TEE.get_or_init(|| tokio::sync::broadcast::channel(256).0)
+}
+
 /// Desktop sink: Tauri events.
 pub struct TauriSink(AppHandle);
 
@@ -45,6 +52,9 @@ impl TauriSink {
 
 impl EventSink for TauriSink {
     fn emit(&self, event: &str, payload: Value) {
+        if tee().receiver_count() > 0 {
+            let _ = tee().send((event.to_string(), payload.clone()));
+        }
         let _ = self.0.emit(event, payload);
     }
     fn emit_to_main(&self, event: &str, payload: Value) {

@@ -46,6 +46,10 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
 getrandom = "0.3"
+# Host mode (src/remote/): WebSocket + static listener. Same crates Tauri already pulls in (tokio, hyper).
+tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 # Runtime app icon (src/appicon.rs): window icons from PNG off macOS, the Dock icon via AppKit on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -64,3 +68,7 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+# Real WebSocket client for the listener's end-to-end test (same version axum already pulls in).
+tokio-tungstenite = "0.29"
