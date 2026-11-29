@@ -60,7 +60,9 @@ fn plan_section(sections: &str) -> &str {
     for line in sections.split_inclusive('\n') {
         let t = line.trim_end();
         match start {
-            None if t.trim().eq_ignore_ascii_case("## plan") => {}
+            None if t.trim().eq_ignore_ascii_case("## plan") => start = Some(pos + line.len()),
+            Some(s) if t.starts_with("## ") => return &sections[s..pos],
+            _ => {}
         }
         pos += line.len();
     }
