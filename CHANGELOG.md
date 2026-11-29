@@ -11,6 +11,7 @@ Each release's section becomes its GitHub release notes.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed
+- The Help page (F1) is up to date: a new **What's new** section, and help for usage reserve and the 5-hour usage chip, phased plans, the review agent, worktrees per task, adding tasks to the queue, pinned web apps, bookmark folders, the agent banner, offline pause, the tCon Brand theme and the app icon choices, with the correct setting names.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
