@@ -6,7 +6,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
-use super::schedule::{RunMode, SchedInput, SchedTask, plan_meta, schedule};
+use super::budget::BudgetCheck;
+use super::plans::{self, StreamRef};
+use super::schedule::{
+    RunMode, SchedInput, SchedTask, StreamInput, plan_meta, schedule, schedule_streams,
+};
+use super::usage::UsageGate;
 use crate::tasks::{self, BoardState, Task, TaskPatch};
 
 /// Starts agents and says which ones have a live terminal.
@@ -15,6 +20,11 @@ pub trait AgentLauncher {
     fn live(&self, root: &str) -> HashSet<String>;
     /// Start a work agent for `id` (the launcher updates the task: `running`, pane, session).
     fn start(&self, root: &str, id: &str) -> Result<(), String>;
+    /// Start the one agent session of an approved plan's stream: its own worktree and branch,
+    /// the stream's open tasks in order. The launcher marks the first open task `running`.
+    fn start_stream(&self, _root: &str, _stream: &StreamRef) -> Result<(), String> {
+        Err("this launcher can't run plan streams".into())
+    }
 }
 
 /// Receives engine events (`queue.changed`, `waiting.changed`, `agent.state`, ...).
@@ -36,6 +46,10 @@ pub struct PumpReport {
     pub failed: Vec<(String, String)>,
     /// Why queued tasks are still waiting.
     pub waiting: BTreeMap<String, String>,
+    /// Stream keys started, in order.
+    pub streams_started: Vec<String>,
+    /// Set when the usage reserve held the queue back.
+    pub held: Option<BudgetCheck>,
 }
 
 /// The queue in start order: the board's `run_queue` (queued tasks only), then queued tasks it
@@ -119,6 +133,18 @@ pub fn pump(
     sink: &dyn EventSink,
     one_shot: bool,
 ) -> PumpReport {
+    pump_gated(root, launcher, sink, None, one_shot)
+}
+
+/// Like [`pump`], but the usage reserve (`gate`) may hold the queue back. "Next only"
+/// (`one_shot`) is an explicit request and goes through.
+pub fn pump_gated(
+    root: &str,
+    launcher: &dyn AgentLauncher,
+    sink: &dyn EventSink,
+    gate: Option<&dyn UsageGate>,
+    one_shot: bool,
+) -> PumpReport {
     let mut report = PumpReport::default();
     let mut one_shot = one_shot;
     let mut last_waiting: Option<BTreeMap<String, String>> = None;
@@ -127,7 +153,61 @@ pub fn pump(
         if !state.initialized {
             break;
         }
-        let live = launcher.live(root);
+        if !one_shot
+            && let Some(g) = gate
+            && let Some(h) = g.hold(root, &state, sink)
+        {
+            report.held = Some(h);
+            break;
+        }
+        let mut live = launcher.live(root);
+        if advance_streams(root, &state, &live) {
+            // Cards moved to the stream's live session: look at the board again.
+            live = launcher.live(root);
+        }
+        let state = tasks::load(root);
+        // Approved plans first: one agent session per stream, phase by phase.
+        let refs = plans::approved_streams(root);
+        if !refs.is_empty() {
+            let running = plans::running_stream_keys(&state, &live);
+            let legacy = running_ids(&state, &live)
+                .len()
+                .saturating_sub(running.len());
+            let sr = schedule_streams(&StreamInput {
+                streams: refs.iter().map(StreamRef::sched).collect(),
+                tasks: state
+                    .tasks
+                    .iter()
+                    .map(|t| (t.id.clone(), (t.status.clone(), t.agent.clone())))
+                    .collect(),
+                running,
+                max_agents: (state.board.settings.max_agents as usize)
+                    .max(1)
+                    .saturating_sub(legacy),
+                paused: state.board.settings.paused,
+                one_shot,
+            });
+            if !sr.start.is_empty() {
+                one_shot = false;
+                let mut started = false;
+                for key in &sr.start {
+                    let Some(r) = refs.iter().find(|r| &r.key == key) else {
+                        continue;
+                    };
+                    match launcher.start_stream(root, r) {
+                        Ok(()) => {
+                            started = true;
+                            report.streams_started.push(key.clone());
+                            sink.emit("stream.started", json!({ "root": root, "key": key }));
+                        }
+                        Err(e) => fail_stream(root, r, &e, sink),
+                    }
+                }
+                if started {
+                    continue;
+                }
+            }
+        }
         let input = sched_input(&state, &live, one_shot);
         let r = schedule(&input);
         if last_waiting.as_ref() != Some(&r.waiting) {
@@ -200,6 +280,96 @@ pub fn pump(
     report
 }
 
+/// A stream couldn't start: its first open task is marked `failed` (it would otherwise be
+/// retried on every pump).
+fn fail_stream(root: &str, r: &StreamRef, why: &str, sink: &dyn EventSink) {
+    let state = tasks::load(root);
+    let first = r
+        .tasks
+        .iter()
+        .filter_map(|id| state.tasks.iter().find(|t| &t.id == id))
+        .find(|t| !matches!(t.status.as_str(), "review" | "done"));
+    if let Some(t) = first
+        && tasks::update(
+            root,
+            &t.id,
+            TaskPatch {
+                agent: Some("failed".into()),
+                log: Some(format!("Stream {} couldn't start: {why}", r.key)),
+                ..Default::default()
+            },
+        )
+        .is_ok()
+    {
+        sink.emit(
+            "agent.state",
+            json!({ "root": root, "id": t.id, "old": "queued", "state": "failed", "reason": why }),
+        );
+    }
+}
+
+/// A task of a stream reached `done` while the stream's terminal is still open: the stream's
+/// next open card takes over that terminal and session (the agent carries on in it), so slots,
+/// resume and cleanup stay right. Returns whether a card moved.
+pub fn advance_streams(root: &str, state: &BoardState, live: &HashSet<String>) -> bool {
+    let refs = plans::approved_streams(root);
+    let mut moved = false;
+    for t in &state.tasks {
+        if t.agent != "done" || !live.contains(&t.id) || t.pane_id.is_empty() {
+            continue;
+        }
+        let key = plans::task_stream_key(t);
+        let Some(r) = refs.iter().find(|r| r.key == key) else {
+            continue;
+        };
+        let at = r.tasks.iter().position(|x| x == &t.id).unwrap_or(0);
+        let Some(next) = r
+            .tasks
+            .iter()
+            .skip(at + 1)
+            .filter_map(|id| state.tasks.iter().find(|x| &x.id == id))
+            .find(|x| !matches!(x.status.as_str(), "review" | "done"))
+        else {
+            continue;
+        };
+        if live.contains(&next.id) || !matches!(next.agent.as_str(), "queued" | "idle" | "") {
+            continue;
+        }
+        let ok = tasks::update(
+            root,
+            &next.id,
+            TaskPatch {
+                agent: Some("running".into()),
+                pane_id: Some(t.pane_id.clone()),
+                session: Some(t.session.clone()),
+                worktree: Some(t.worktree.clone()),
+                branch: Some(t.branch.clone()),
+                status: matches!(next.status.as_str(), "inbox" | "todo")
+                    .then(|| "in-progress".into()),
+                log: Some(format!(
+                    "Continues in the session of {} (stream {key})",
+                    t.id
+                )),
+                ..Default::default()
+            },
+        )
+        .is_ok();
+        if ok {
+            // The finished card no longer owns the terminal.
+            let _ = tasks::update(
+                root,
+                &t.id,
+                TaskPatch {
+                    pane_id: Some(String::new()),
+                    ..Default::default()
+                },
+            );
+            moved = true;
+        }
+    }
+    moved
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +381,25 @@ mod tests {
         fail: HashSet<String>,
     }
     impl AgentLauncher for Fake {
+        fn start_stream(&self, root: &str, s: &StreamRef) -> Result<(), String> {
+            if self.fail.contains(&s.key) {
+                return Err("boom".into());
+            }
+            let first = s.tasks[0].clone();
+            self.live.lock().insert(first.clone());
+            tasks::update(
+                root,
+                &first,
+                TaskPatch {
+                    agent: Some("running".into()),
+                    status: Some("in-progress".into()),
+                    pane_id: Some("tmux:s".into()),
+                    session: Some("sess".into()),
+                    ..Default::default()
+                },
+            )
+            .map(|_| ())
+        }
         fn live(&self, _: &str) -> HashSet<String> {
             self.live.lock().clone()
         }
@@ -382,6 +571,126 @@ mod tests {
         assert_eq!(r.failed.len(), 1);
         assert_eq!(agent_of(&root, &ids[0]), "failed");
         assert_eq!(r.started, vec![ids[1].clone()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn approve_plan(root: &str, ids: &[String]) {
+        let dir = std::path::Path::new(root).join(".tcon/plans");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("p1.json"),
+            format!(
+                r#"{{"id":"p1","status":"approved","phases":[{{"id":1,"streams":[{{"id":"a","title":"A","tasks":["{}","{}"],"files":["src/a"]}}]}}]}}"#,
+                ids[0], ids[1]
+            ),
+        )
+        .unwrap();
+        for id in &ids[..2] {
+            let mut t = tasks::load(root)
+                .tasks
+                .into_iter()
+                .find(|t| &t.id == id)
+                .unwrap();
+            t.extra.push(("plan".into(), "p1".into()));
+            t.extra.push(("stream".into(), "a".into()));
+            tasks::update(
+                root,
+                id,
+                TaskPatch {
+                    plan_keys: Some(t.extra.clone()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn approved_streams_start_once_and_the_next_card_takes_over() {
+        let root = project();
+        let ids = queue_n(&root, 3, 3);
+        approve_plan(&root, &ids);
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        };
+        let r = pump(&root, &fake, &NullSink, false);
+        assert_eq!(r.streams_started, vec!["p1-a".to_string()]);
+        // The stream's tasks are not started one by one; the unrelated one is.
+        assert_eq!(r.started, vec![ids[2].clone()]);
+        assert_eq!(agent_of(&root, &ids[0]), "running");
+        assert_eq!(agent_of(&root, &ids[1]), "queued");
+        // A second pump doesn't start the stream again.
+        assert!(
+            pump(&root, &fake, &NullSink, false)
+                .streams_started
+                .is_empty()
+        );
+        // First card done, terminal still open: the second card takes it over.
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                agent: Some("done".into()),
+                status: Some("review".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        pump(&root, &fake, &NullSink, false);
+        let t = tasks::load(&root)
+            .tasks
+            .into_iter()
+            .find(|t| t.id == ids[1])
+            .unwrap();
+        assert_eq!(
+            (t.agent.as_str(), t.pane_id.as_str(), t.session.as_str()),
+            ("running", "tmux:s", "sess")
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failed_stream_start_marks_its_first_task_failed() {
+        let root = project();
+        let ids = queue_n(&root, 2, 3);
+        approve_plan(&root, &ids);
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: ["p1-a".to_string()].into(),
+        };
+        let r = pump(&root, &fake, &NullSink, false);
+        assert!(r.streams_started.is_empty());
+        assert_eq!(agent_of(&root, &ids[0]), "failed");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    struct Hold;
+    impl UsageGate for Hold {
+        fn hold(&self, _: &str, _: &BoardState, _: &dyn EventSink) -> Option<BudgetCheck> {
+            Some(BudgetCheck {
+                blocked: true,
+                reset_at: None,
+                reason: "5h usage 90%".into(),
+                window: None,
+            })
+        }
+    }
+
+    #[test]
+    fn the_usage_gate_holds_the_queue_but_not_next_only() {
+        let root = project();
+        let ids = queue_n(&root, 2, 2);
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        };
+        let r = pump_gated(&root, &fake, &NullSink, Some(&Hold), false);
+        assert!(r.started.is_empty());
+        assert_eq!(r.held.unwrap().reason, "5h usage 90%");
+        assert_eq!(agent_of(&root, &ids[0]), "queued");
+        let r = pump_gated(&root, &fake, &NullSink, Some(&Hold), true);
+        assert_eq!(r.started, vec![ids[0].clone()]);
         let _ = fs::remove_dir_all(&root);
     }
 }

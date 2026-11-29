@@ -1,6 +1,7 @@
 //! The prompts tCon starts Claude agents with. Port of `src/tasks/prompts.ts` (work, plan and resume): the text must stay
 //! identical, and both are checked against `prompt_fixture.json` (here and in
 //! `tests/agentPrompt.test.ts`). Change both together and regenerate the fixture.
+use super::plans::StreamRef;
 use crate::tasks::Task;
 
 /// The git worktree a work agent runs in (`isolation: worktree`).
@@ -46,6 +47,58 @@ pub fn build_prompt(task: &Task, root: &str, wt: Option<&WorktreeInfo>) -> Strin
   "#,
         title = one_line(&task.title),
         work = proto(root, "work.md"),
+    ))
+}
+
+/// Prompt for one agent session that works a whole plan stream: its open tasks in order, one
+/// branch. Port of `buildStreamPrompt` in `src/tasks/agent.ts` (`from` = the unmerged branches
+/// the worktree was started from).
+pub fn build_stream_prompt(
+    stream: &StreamRef,
+    tasks: &[&Task],
+    root: &str,
+    wt: &WorktreeInfo,
+    from: &[String],
+) -> String {
+    let root = trim_root(root);
+    let list = tasks
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            format!(
+                "{}. {} (\"{}\", file {root}/.tcon/tasks/{}.md)",
+                i + 1,
+                t.id,
+                one_line(&t.title),
+                t.id
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let first = tasks.first().map(|t| t.id.as_str()).unwrap_or("");
+    let from = if from.is_empty() {
+        String::new()
+    } else {
+        format!(" + {}", from.join(", "))
+    };
+    one_line(&format!(
+        r#"
+    Work on tCon stream {key} ("{title}") of plan {plan}, phase {phase}. Your tasks, in this order: {list}.
+    You are in a separate git worktree at {path} on branch {branch} (made from {base}{from}); all tasks of the stream go on this one branch: make and commit your changes there, and don't merge or push.
+    The task files are NOT in this worktree: edit them at their absolute paths, and read the protocol at {root}/.tcon/PROTOCOL.md.
+    Follow the tCon task protocol (.tcon/PROTOCOL.md, the same as the tcon-tasks skill) for each task in turn: claim it, read it, inspect the code, write the plan under ## Plan, implement, verify (tests/typecheck/build)
+    and record the results under ## Verification, commit with a message starting with the task id ("{first}: …"), then set status: review and agent: done and log "Done — ready for review".
+    One commit series per task, so the history shows which commit belongs to which task. As soon as a task is committed, carry on with the next one in this same session (claim it: status: in-progress, agent: running, branch: {branch});
+    don't wait for me between tasks, and don't touch the cards of other streams. When the last task is done, stop.
+    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here.
+  "#,
+        key = stream.key,
+        title = one_line(&stream.title),
+        plan = stream.plan,
+        phase = stream.phase,
+        path = wt.path,
+        branch = wt.branch,
+        base = wt.base,
     ))
 }
 
@@ -103,6 +156,36 @@ mod tests {
         root: String,
         wt: Option<Wt>,
         expected: String,
+    }
+
+    #[test]
+    fn stream_prompt_lists_tasks_and_the_branch() {
+        let sref = StreamRef {
+            plan: "p1".into(),
+            phase: 2,
+            stream: "a".into(),
+            title: "Core  bits".into(),
+            key: "p1-a".into(),
+            branch: "tcon/p1-a".into(),
+            tasks: vec![],
+            files: vec![],
+            base: String::new(),
+        };
+        let t = Task {
+            id: "T-1".into(),
+            title: "One".into(),
+            ..Default::default()
+        };
+        let wt = WorktreeInfo {
+            path: "/w/p1-a".into(),
+            branch: "tcon/p1-a".into(),
+            base: "main".into(),
+        };
+        let p = build_stream_prompt(&sref, &[&t], "/r/", &wt, &["tcon/T-0".into()]);
+        assert!(p.starts_with("Work on tCon stream p1-a (\"Core bits\") of plan p1, phase 2. Your tasks, in this order: 1. T-1 (\"One\", file /r/.tcon/tasks/T-1.md)."));
+        assert!(p.contains("(made from main + tcon/T-0)"));
+        assert!(p.contains("(\"T-1: …\")"));
+        assert!(!p.contains("  "));
     }
 
     #[test]

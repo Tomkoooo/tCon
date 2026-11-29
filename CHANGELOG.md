@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+- `tcon-host` now runs approved plan streams (one agent session and worktree per stream, phase by phase), holds the queue while your usage reserve is exceeded, and only treats a limit message as a real limit when Claude's transcript confirms it.
+
 ## [0.4.0-alpha.2] - 2026-11-29
 
 ### Added

@@ -8,8 +8,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
+use tcon_core::agent::plans::{self, StreamRef};
 use tcon_core::agent::prompt::{
-    WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt,
+    WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt, build_stream_prompt,
 };
 use tcon_core::agent::pump::{AgentLauncher, EventSink};
 use tcon_core::tasks::{self, Task, TaskPatch};
@@ -66,6 +67,16 @@ pub fn session_name(root: &str, id: &str) -> String {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "project".into());
     format!("tcon-{}-{}", clean(&project), clean(id))
+}
+
+/// The tmux session a task's terminal is in: the one its `pane` names (a stream's later cards
+/// share the first card's session), else the task's own name.
+pub fn session_of(root: &str, t: &Task) -> String {
+    t.pane_id
+        .strip_prefix(PANE_PREFIX)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| session_name(root, &t.id))
 }
 
 fn find_task(root: &str, id: &str) -> Result<Task, String> {
@@ -299,12 +310,109 @@ impl Runner {
         })
     }
 
+    /// Start the agent of a plan stream: one worktree on `tcon/<plan>-<stream>`, one Claude
+    /// session in tmux (named after the first open task) that works the stream's tasks in order.
+    pub fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<AgentInfo, String> {
+        let _g = self.lock.lock();
+        let state = tasks::init(root)?;
+        let open: Vec<&Task> = stream
+            .tasks
+            .iter()
+            .filter_map(|id| state.tasks.iter().find(|t| &t.id == id))
+            .filter(|t| !matches!(t.status.as_str(), "review" | "done"))
+            .collect();
+        let Some(first) = open.first().copied() else {
+            return Err(format!("stream {} has no open tasks", stream.key));
+        };
+        let name = session_name(root, &first.id);
+        if self.alive(&name) {
+            return Err(format!("stream {} already has a running agent", stream.key));
+        }
+        let all = plans::approved_streams(root);
+        let deps = plans::start_branches(&all, stream, &open);
+        let wt = tcon_core::agent_worktree::add(&self.home, root, &stream.key, &deps)
+            .map_err(|e| format!("couldn't create a worktree for stream {}: {e}", stream.key))?;
+        let settings = &state.board.settings;
+        let mut prep = vec![format!("cd {}", shq(&wt.path))];
+        if settings.link_node_modules {
+            let nm = format!("{}/node_modules", root.trim_end_matches('/'));
+            prep.push(format!(
+                "{{ [ -d {nm} ] && [ ! -e node_modules ] && ln -s {nm} node_modules; true; }}",
+                nm = shq(&nm)
+            ));
+        }
+        if !settings.worktree_setup.trim().is_empty() {
+            prep.push(format!("{{ {} ; }}", settings.worktree_setup.trim()));
+        }
+        let session = uuid::Uuid::new_v4().to_string();
+        let info = WorktreeInfo {
+            path: wt.path.clone(),
+            branch: wt.branch.clone(),
+            base: wt.base.clone(),
+        };
+        let prompt = build_stream_prompt(stream, &open, root, &info, &wt.from);
+        let command = format!(
+            "{} && {} --session-id {session} {}",
+            prep.join(" && "),
+            shq(&self.claude),
+            shq(&prompt)
+        );
+        self.spawn(&name, &wt.path, &command)?;
+        // Every card of the stream shows its branch; the first owns the terminal and session.
+        for t in open.iter().skip(1) {
+            let _ = tasks::update(
+                root,
+                &t.id,
+                TaskPatch {
+                    worktree: Some(wt.path.clone()),
+                    branch: Some(wt.branch.clone()),
+                    ..Default::default()
+                },
+            );
+        }
+        let from = if wt.from.is_empty() {
+            String::new()
+        } else {
+            format!(", based on {}", wt.from.join(" + "))
+        };
+        let t = tasks::update(
+            root,
+            &first.id,
+            TaskPatch {
+                agent: Some("running".into()),
+                status: matches!(first.status.as_str(), "inbox" | "todo")
+                    .then(|| "in-progress".into()),
+                pane_id: Some(format!("{PANE_PREFIX}{name}")),
+                session: Some(session.clone()),
+                worktree: Some(wt.path.clone()),
+                branch: Some(wt.branch.clone()),
+                log: Some(format!(
+                    "Claude stream agent started by tcon-host (stream {}, {}{from}; {} task{} in this session)",
+                    stream.key,
+                    wt.branch,
+                    open.len(),
+                    if open.len() == 1 { "" } else { "s" }
+                )),
+                ..Default::default()
+            },
+        )?;
+        self.emit(root, &first.id, &t.agent);
+        self.emit_terminal("agent.started", root, &first.id);
+        Ok(AgentInfo {
+            id: first.id.clone(),
+            tmux: name,
+            alive: true,
+            agent: t.agent,
+            session,
+        })
+    }
+
     /// Ctrl-C twice now, kill the session after `stop_grace` (in the background); the task
     /// becomes `idle` and leaves the run queue.
     pub fn stop(&self, root: &str, id: &str) -> Result<Task, String> {
         let _g = self.lock.lock();
         let task = find_task(root, id)?;
-        let name = session_name(root, id);
+        let name = session_of(root, &task);
         if self.alive(&name) {
             let target = format!("={name}:");
             let _ = self.tmux(&["send-keys", "-t", &target, "C-c"]);
@@ -440,7 +548,7 @@ impl Runner {
 
     /// The last `lines` lines of the agent's terminal, as plain text.
     pub fn tail(&self, root: &str, id: &str, lines: usize) -> Result<String, String> {
-        let name = session_name(root, id);
+        let name = session_of(root, &find_task(root, id)?);
         if !self.alive(&name) {
             return Err(format!("{id} has no running tmux session"));
         }
@@ -459,7 +567,7 @@ impl Runner {
 
     /// Type `text` and Enter into the agent's terminal.
     pub fn nudge(&self, root: &str, id: &str, text: &str) -> Result<(), String> {
-        let name = session_name(root, id);
+        let name = session_of(root, &find_task(root, id)?);
         if !self.alive(&name) {
             return Err(format!("{id} has no running tmux session"));
         }
@@ -549,13 +657,19 @@ impl AgentLauncher for Runner {
         tasks::load(root)
             .tasks
             .into_iter()
-            .filter(|t| live.contains(&session_name(root, &t.id)))
+            .filter(|t| {
+                live.contains(&session_name(root, &t.id)) || live.contains(&session_of(root, t))
+            })
             .map(|t| t.id)
             .collect()
     }
 
     fn start(&self, root: &str, id: &str) -> Result<(), String> {
         Runner::start(self, root, id, "work").map(|_| ())
+    }
+
+    fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<(), String> {
+        Runner::start_stream(self, root, stream).map(|_| ())
     }
 }
 

@@ -77,6 +77,8 @@ The engine emits these on the event stream (desktop: Tauri events, host: SSE):
 | `agent.limited` / `agent.resumed` | A usage limit was hit, or the reset time passed and the session resumed |
 | `agent.output` | Terminal output (ring buffer replay on subscribe) |
 | `waiting.changed` | The "why isn't it starting" texts of queued tasks changed |
+| `stream.started` | The agent session of an approved plan's stream started (key `<plan>-<stream>`) |
+| `queue.held` / `queue.released` | The usage reserve holds the queue back (reason, reset time, whether it continues by itself) / no longer does |
 
 ### Port order and status
 
@@ -84,8 +86,8 @@ The engine emits these on the event stream (desktop: Tauri events, host: SSE):
 | --- | --- |
 | Prompts | Done in Rust (`agent/prompt.rs`) |
 | Scheduler (`scheduler.ts`) | Ported (`agent/schedule.rs`, parity tests). The TS copy stays until the pump moves, because `agent.ts` still calls it |
-| Queue pump, reaper, resume | Done for the host: `agent/pump.rs` (launcher and event-sink traits, tested with a fake) drives `schedule.rs`; `tcon-host` pumps after queue changes and every 30 s, emits `queue.changed`, `waiting.changed`, `agent.state`, `agent.started`, `agent.exited`, reaps and adopts on start. Open: plan streams, desktop still uses `agent.ts`/`scheduler.ts` |
-| Usage limits, reserve, account switch | Done for the host: `agent/limit_machine.rs` (hit, pause, resume), `tcon-host/src/limits.rs` (terminal scan, resume). `agent/budget.rs` is the pure port of `usageBudget.ts` and the rotation in `accountRotation.ts`, with tests, but nothing calls it yet: the host has no accounts. `autoSwitch.ts` (switching the active account) is open |
+| Queue pump, reaper, resume | Done for the host: `agent/pump.rs` (launcher and event-sink traits, tested with a fake) drives `schedule.rs`; `tcon-host` pumps after queue changes and every 30 s, emits `queue.changed`, `waiting.changed`, `agent.state`, `agent.started`, `agent.exited`, reaps and adopts on start. Plan streams too (`agent/plans.rs`, `StreamRef`; `pump.rs` runs `schedule_streams`, `AgentLauncher::start_stream`, and the next card of a stream takes over the open terminal). Open: desktop still uses `agent.ts`/`scheduler.ts` |
+| Usage limits, reserve, account switch | Done for the host: `agent/limit_machine.rs` (hit, pause, resume), `tcon-host/src/limits.rs` (terminal scan, resume). `agent/budget.rs` is the pure port of `usageBudget.ts` and the rotation in `accountRotation.ts`, with tests. `agent/usage.rs` applies the reserve on the host: terminal usage warnings are remembered, `pump_gated` holds the queue ("next only" goes through) from the board's and global `agents.usageReserve*` settings. The host confirms a limit hit against Claude's transcript (`session_limit_state`). The host has no accounts, so `autoSwitch.ts` (switching the active account) and the config-dir handling are open |
 | Session tracking | `sessions.rs` is in Rust. Host agents get their session id from `--session-id`, so they need no tracker. `claudeSessionTracker.ts` (panes in the desktop) is open |
 | Restore after restart | Done for the host: `agent/restore.rs` and `AppState::restore` (adopt, reap, resume with `resumeInterrupted: auto`). Desktop `store/workspace.ts` is open |
 | Review agent (`review.ts`) | Open |

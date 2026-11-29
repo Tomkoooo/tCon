@@ -7,7 +7,8 @@ use chrono::Local;
 use parking_lot::Mutex;
 use serde_json::json;
 use tcon_core::agent::limit_machine::LimitMachine;
-use tcon_core::limits::detect;
+use tcon_core::agent::usage::UsageGuard;
+use tcon_core::limits::{detect, detect_usage};
 use tcon_core::tasks::{self, TaskPatch};
 
 use crate::events::HostEvent;
@@ -18,8 +19,9 @@ const SCAN_LINES: usize = 15;
 /// After a resume the old message may still be on screen: don't re-detect it for this long.
 const QUIET_MS: i64 = 5 * 60 * 1000;
 
-#[derive(Default)]
 pub struct Limits {
+    /// Usage warnings seen in the agents' terminals and the reserve gate built on them.
+    pub usage: UsageGuard,
     machine: Mutex<LimitMachine>,
     quiet: Mutex<HashMap<String, i64>>,
     /// Added to the clock (tests jump over the reset wait).
@@ -27,6 +29,25 @@ pub struct Limits {
 }
 
 impl Limits {
+    pub fn new(home: std::path::PathBuf) -> Self {
+        Self {
+            usage: UsageGuard::new(home),
+            machine: Default::default(),
+            quiet: Default::default(),
+            skew_ms: Default::default(),
+        }
+    }
+
+    /// Does Claude's transcript say the session really stopped at a usage limit? The screen
+    /// may only show such text (source code, logs, a task about limits). Without a transcript
+    /// the screen has to do.
+    fn confirmed(&self, session: &str) -> bool {
+        let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
+        match tcon_core::sessions::config_or_default(config) {
+            Ok(dir) => tcon_core::sessions::session_limit_state(&dir, session) != "working",
+            Err(_) => true,
+        }
+    }
     fn now_ms(&self) -> i64 {
         Local::now().timestamp_millis() + self.skew_ms.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -53,9 +74,15 @@ impl Limits {
             let Ok(text) = runner.tail(root, &t.id, SCAN_LINES) else {
                 continue;
             };
+            if let Some(note) = detect_usage(&text, Local::now()) {
+                self.usage.tracker.record(&note, now);
+            }
             let Some(hit) = detect(&text, Local::now()) else {
                 continue;
             };
+            if !self.confirmed(&t.session) {
+                continue;
+            }
             let paused = tasks::load(root).board.settings.paused;
             let plan = self.machine.lock().on_hit(root, paused, hit.reset_at, now);
             let patch = TaskPatch {
@@ -95,7 +122,7 @@ impl Limits {
         }
         let mut done = vec![];
         for t in limited {
-            let name = crate::runner::session_name(root, &t.id);
+            let name = crate::runner::session_of(root, &t);
             let ok = if runner.alive(&name) {
                 runner
                     .nudge(

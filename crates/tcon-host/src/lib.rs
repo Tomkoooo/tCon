@@ -71,7 +71,7 @@ impl AppState {
             .map_err(|e| format!("work folder {}: {e}", o.work.display()))?;
         let bus = events::bus();
         let watchers = Watchers::start(bus.clone());
-        let runner = Runner::new(o.tmux_socket, o.claude, o.home, bus.clone());
+        let runner = Runner::new(o.tmux_socket, o.claude, o.home.clone(), bus.clone());
         Ok(Arc::new(Self {
             work,
             token: o.token,
@@ -80,7 +80,7 @@ impl AppState {
             bus,
             watchers,
             runner,
-            limits: limits::Limits::default(),
+            limits: limits::Limits::new(o.home),
             asked_resume: Default::default(),
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
@@ -139,7 +139,13 @@ impl AppState {
     /// Start what the run queue allows in `root` (see `tcon_core::agent::pump`).
     pub fn pump(&self, root: &str, one_shot: bool) -> PumpReport {
         let _g = self.pump_lock.lock();
-        pump::pump(root, &self.runner, &BusSink(self.bus.clone()), one_shot)
+        pump::pump_gated(
+            root,
+            &self.runner,
+            &BusSink(self.bus.clone()),
+            Some(&self.limits.usage),
+            one_shot,
+        )
     }
 
     /// Startup: watch every project and adopt agent sessions that survived a host restart.
