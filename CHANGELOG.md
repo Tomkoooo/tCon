@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Sync (settings, keybindings, project list, profile names)** in Settings → Sync: export an encrypted text with a passphrase and import it on another device. No server or account; Claude sessions, credentials and profile environment values are never included.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed

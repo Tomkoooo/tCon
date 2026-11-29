@@ -15,6 +15,7 @@ mod remote;
 mod search;
 mod security;
 mod sessions;
+mod sync;
 mod tasks;
 mod themes;
 
@@ -196,6 +197,8 @@ pub fn run() {
             clipboard::clipboard_file_paths,
             search::project_files,
             search::project_search,
+            sync::sync_export,
+            sync::sync_import,
             sessions::claude_pane_sessions,
             sessions::claude_forget_panes,
             sessions::claude_copy_session,
