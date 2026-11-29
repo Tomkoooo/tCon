@@ -230,7 +230,7 @@ pub struct TaskPatch {
 
 // ---------------- paths / time ----------------
 
-fn tcon_dir(root: &str) -> PathBuf {
+pub(crate) fn tcon_dir(root: &str) -> PathBuf {
     Path::new(root).join(".tcon")
 }
 fn tasks_dir(root: &str) -> PathBuf {
@@ -585,7 +585,7 @@ pub fn append_log(sections: &str, line: &str) -> String {
 
 // ---------------- board ----------------
 
-fn read_board(root: &str) -> Board {
+pub(crate) fn read_board(root: &str) -> Board {
     fs::read_to_string(board_path(root))
         .ok()
         .and_then(|s| serde_json::from_str::<Board>(&s).ok())
@@ -653,7 +653,7 @@ fn id_num(id: &str) -> u32 {
     id.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0)
 }
 
-fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
+pub(crate) fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
     let mut tasks = Vec::new();
     let mut errors = Vec::new();
     let Ok(rd) = fs::read_dir(tasks_dir(root)) else { return (tasks, errors) };

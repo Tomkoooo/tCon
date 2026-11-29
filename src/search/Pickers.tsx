@@ -9,6 +9,7 @@ import type { RecentPath } from "../types";
 import { requestReveal } from "../components/editor/reveal";
 import { FileIcon } from "../components/FileIcon";
 import { Icon } from "../components/icons";
+import { openDashboard } from "../tasks/actions";
 import { fuzzyFilter, type FuzzyMatch } from "./fuzzy";
 import "./search.css";
 
@@ -322,7 +323,7 @@ function ProjectSwitcher() {
       setQuery={setQuery}
       items={items}
       empty="No matching projects"
-      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button></>}
+      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button> · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); openDashboard(); }}>Dashboard</button></>}
       onPick={({ item }, e) => {
         close();
         const ws = useWorkspace.getState();

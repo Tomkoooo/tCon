@@ -1,5 +1,6 @@
 // Typed wrappers for the task board commands (src-tauri/src/tasks.rs).
 import { invoke } from "@tauri-apps/api/core";
+import type { ProjectOverview } from "./overview";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
 export interface Integration {
@@ -34,5 +35,7 @@ export const tasksApi = {
     invoke<Integration>("task_integrate_prepare", { root, branches, stamp }),
   integrateLand: (root: string, branch: string, target: string, title: string) =>
     invoke<string>("task_integrate_land", { root, branch, target, title }),
+  /** Read-only overview of every given project root (the dashboard). */
+  overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
   refreshSkill: (configDirs: string[]) => invoke<string[]>("tasks_refresh_skill", { configDirs }),
 };

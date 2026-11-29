@@ -63,8 +63,9 @@ export interface EditorTab {
   preview?: boolean;
   diff?: { file: string | null; staged: boolean } | null;
   /** non-file editor: "board" = the project's task board (path is virtual), "browser" = a built-in browser page (path = its URL),
-   *  "help" = the Help page (path is virtual), "commit" = one commit's changes (path = "git-commit:<full sha>") */
-  kind?: "board" | "browser" | "help" | "commit";
+   *  "help" = the Help page (path is virtual), "commit" = one commit's changes (path = "git-commit:<full sha>"),
+   *  "dashboard" = the cross-project task dashboard (path is virtual) */
+  kind?: "board" | "browser" | "help" | "commit" | "dashboard";
 }
 export interface EditorGroup { id: string; tabs: EditorTab[]; activeTabId: string | null }
 

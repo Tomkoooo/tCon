@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Dashboard across all projects** (Tasks: Open Dashboard, or "Dashboard" in the ⌘O project switcher): open tasks, agents working, stuck agents, throughput per week and median cycle time, plus a list of what needs attention (blocked or failed agents, stale in-progress tasks, cards waiting for review, an untriaged inbox). Click a row to jump to the card. Open and recent projects are included; the "stale after" days are in Settings → Dashboard.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed

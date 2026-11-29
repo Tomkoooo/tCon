@@ -9,7 +9,7 @@ import { useTheming } from "./theming/store";
 import { refreshWorkspace } from "./refresh";
 import { useTasks } from "./tasks/store";
 import { useSearchUI } from "./search/Pickers";
-import { openBoard, planInbox, quickAddTask, resumeActiveQueue, resumeAllQueues, showTasksView, stopAllQueues, stopQueueAfterCurrent } from "./tasks/actions";
+import { openBoard, openDashboard, planInbox, quickAddTask, resumeActiveQueue, resumeAllQueues, showTasksView, stopAllQueues, stopQueueAfterCurrent } from "./tasks/actions";
 import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actions";
 import { checkForUpdates } from "./updater";
 import { pinActivePage } from "./browser/pins";
@@ -119,6 +119,7 @@ export const COMMANDS: Command[] = [
   { id: "workbench.action.reloadThemes", title: "Rescan Themes", run: () => void useTheming.getState().rescan() },
   { id: "tasks.quickAdd", title: "Tasks: Quick Add", run: quickAddTask },
   { id: "tasks.openBoard", title: "Tasks: Open Board", run: () => openBoard() },
+  { id: "tasks.openDashboard", title: "Tasks: Open Dashboard (all projects)", run: () => openDashboard() },
   { id: "tasks.showView", title: "Tasks: Show Tasks View", run: () => showTasksView() },
   { id: "search.quickOpen", title: "Go to File…", run: () => useSearchUI.getState().show("files") },
   { id: "search.findInFiles", title: "Search: Find in Files", run: () => useSearchUI.getState().show("text") },

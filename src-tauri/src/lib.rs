@@ -9,6 +9,7 @@ mod fs;
 mod git;
 mod limits;
 mod net;
+mod overview;
 pub mod osc;
 mod pty;
 mod search;
@@ -258,6 +259,7 @@ pub fn run() {
             tasks::tasks_refresh_skill,
             tasks::tasks_set_queue,
             tasks::task_bulk,
+            overview::tasks_overview,
             background::background_apply,
             background::background_status,
             background::background_check_shortcut,
