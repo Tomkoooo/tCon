@@ -22,12 +22,14 @@ import { CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_
 import { BrowserSection } from "./browser/BrowserSettings";
 import { UpdatesSection } from "./UpdateSettings";
 import { NotificationsSection } from "./NotificationSettings";
+import { IntegrationSection } from "./IntegrationSettings";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "./ui";
 import { Icon } from "./icons";
 
 const SECTIONS = [
   { id: "accounts", label: "Accounts", icon: "M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-5.5 6c.4-2.6 2.7-4.5 5.5-4.5s5.1 1.9 5.5 4.5" },
   { id: "claude", label: "Claude", icon: "M8 1.5l1.6 4.1 4.4.3-3.4 2.8 1.1 4.3L8 10.6 4.3 13l1.1-4.3L2 5.9l4.4-.3z" },
+  { id: "integration", label: "Claude integration", icon: "M5.5 2.5v3M10.5 2.5v3M4 5.5h8v2.5a4 4 0 0 1-8 0zM8 12v2" },
   { id: "notifications", label: "Notifications", icon: "M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0" },
   { id: "appearance", label: "Appearance", icon: "M8 1.5a6.5 6.5 0 1 0 0 13c.8 0 1.2-.5 1.2-1.1 0-.8-.6-1-.6-1.7 0-.6.5-1 1.1-1H11a3.5 3.5 0 0 0 3.5-3.5C14.5 4 11.6 1.5 8 1.5z" },
   { id: "terminal", label: "Terminal", icon: "M2 3h12v10H2zM4.5 6l2 2-2 2M8 10.5h3.5" },
@@ -97,6 +99,7 @@ export function ProfilesModal() {
           <SettingsSearch.Provider value={q}>
             {show("accounts") && <AccountsSection />}
             {show("claude") && <ClaudeSection />}
+            {show("integration") && <IntegrationSection />}
             {show("notifications") && <NotificationsSection />}
             {show("appearance") && <AppearanceSection />}
             {show("terminal") && <TerminalSection />}

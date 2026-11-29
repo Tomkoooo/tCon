@@ -151,6 +151,23 @@ export interface AuthStatus {
   subscriptionType?: string;
   planTier?: string;
 }
+/** The tcon-tasks skill in one Claude config dir (src-tauri/src/skill.rs). */
+export type SkillState = "current" | "outdated" | "newer" | "missing";
+export interface SkillStatus {
+  configDir: string;
+  path: string;
+  state: SkillState;
+  version: string | null;
+  /** another config dir whose skills folder this one shares */
+  linkedTo: string | null;
+  updated: boolean;
+  error: string | null;
+}
+export interface SkillReport { appVersion: string; statuses: SkillStatus[] }
+/** A shared item of an account dir that isn't linked to ~/.claude (src-tauri/src/cli.rs). */
+export interface LinkIssue { item: string; problem: "missing" | "notLinked" | "wrongTarget" }
+export interface AccountLinks { dir: string; issues: LinkIssue[] }
+export interface OrphanDir { dir: string; hasCredentials: boolean }
 export type CommitSync = "outgoing" | "incoming" | "local";
 export interface GitCommit { id: string; shortId: string; summary: string; author: string; time: number; parents: string[]; refs: string[]; sync?: CommitSync | null }
 /** git_commit_details: lazily loaded for the graph's hover card. */

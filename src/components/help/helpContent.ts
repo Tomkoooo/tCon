@@ -124,7 +124,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "Select several cards", how: "⌘-click or Ctrl-click to add a card, ⇧-click for a range, ⌘A for a whole column, or the column's checkbox. The bar at the bottom plans, starts, queues, moves, re-prioritizes or deletes them. Esc clears." },
       { title: "Run queue", how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. While agents work, the card menu also offers Add to Agent Queue. Stop after current lets running agents finish.", commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"] },
       { title: "Share the board", how: "Tasks are Markdown files in .tcon/tasks/, kept out of git by default. Board menu → Share Board via Git to commit them." },
-      { title: "Use tasks from any Claude session", how: "Board menu → Install tCon Task Skill adds the tcon-tasks skill to Claude Code." },
+      { title: "Use tasks from any Claude session", how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.", commands: ["tcon.updateClaudeIntegration"] },
     ],
   },
   {

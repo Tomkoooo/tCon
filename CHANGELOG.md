@@ -9,11 +9,13 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
+- **Claude integration panel** (Settings → Claude integration): the tcon-tasks skill version for every Claude account (✓ current, ⚠ old, ✗ missing), with **Update all**, **Check now** and **Repair links** for accounts whose shared folders (skills, CLAUDE.md, settings…) aren't linked to `~/.claude`. It also lists leftover account folders you can remove, and copies the skill into a project's `.claude/skills` for cloud sessions. The status bar shows "Skill update" when something needs attention; the command palette has **tCon: Update Claude Integration**.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
+- The tcon-tasks skill is now installed for every Claude account and kept up to date: tCon checks it at every start (so after each app update), replaces older copies and leaves copies from newer builds alone. Turn off **Keep the tcon-tasks skill installed** to only update existing copies. New accounts always share `~/.claude/skills`.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

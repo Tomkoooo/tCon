@@ -279,10 +279,7 @@ fn prepare_account_dir_in(home: &Path, dir: &Path) -> Result<(), String> {
     let base = home.join(".claude");
     let accounts = home.join(".claude-accounts");
     // Only ~/.claude-accounts/<name>: the renderer can't make tCon create or link elsewhere.
-    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    if dir.parent() != Some(accounts.as_path()) || name.is_empty() || name.starts_with('.') {
-        return Err(format!("account dirs must live in {}", accounts.display()));
-    }
+    check_account_dir(home, dir)?;
     create_private_dir(&accounts)?;
     create_private_dir(dir)?;
     #[cfg(unix)]
@@ -291,6 +288,8 @@ fn prepare_account_dir_in(home: &Path, dir: &Path) -> Result<(), String> {
         std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700)).map_err(e2s)?;
     }
     create_private_dir(&base.join("projects"))?;
+    // Always share a skills folder, so skills installed later (tcon-tasks) reach every account.
+    create_private_dir(&base.join("skills"))?;
     for item in SHARED {
         if crate::security::is_credential_file(item) || *item == ".claude.json" {
             continue; // defensive: a login must never be shared between accounts
@@ -308,6 +307,163 @@ fn prepare_account_dir_in(home: &Path, dir: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// `~/.claude-accounts/<name>` only (no nesting, no hidden names).
+fn check_account_dir(home: &Path, dir: &Path) -> Result<(), String> {
+    let accounts = home.join(".claude-accounts");
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if dir.parent() != Some(accounts.as_path()) || name.is_empty() || name.starts_with('.') {
+        return Err(format!("account dirs must live in {}", accounts.display()));
+    }
+    Ok(())
+}
+
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkIssue {
+    pub item: String,
+    /// `missing` (no link) | `notLinked` (a real file/folder) | `wrongTarget` (links elsewhere)
+    pub problem: String,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountLinks {
+    pub dir: String,
+    pub issues: Vec<LinkIssue>,
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Shared items of an account dir that aren't links to `~/.claude/<item>`.
+fn link_issues_in(home: &Path, dir: &Path) -> Vec<LinkIssue> {
+    let base = home.join(".claude");
+    let mut out = Vec::new();
+    for item in SHARED {
+        let src = base.join(item);
+        let dst = dir.join(item);
+        // skills is created by the repair, so it counts even when ~/.claude has none yet.
+        let src_ok = src.exists() || *item == "skills";
+        let problem = match std::fs::symlink_metadata(&dst) {
+            Err(_) if src_ok => "missing",
+            Err(_) => continue,
+            Ok(m) if m.file_type().is_symlink() => {
+                if !src.exists() || same_file(&dst, &src) { continue } else { "wrongTarget" }
+            }
+            Ok(_) if src_ok => "notLinked",
+            Ok(_) => continue,
+        };
+        out.push(LinkIssue { item: item.to_string(), problem: problem.into() });
+    }
+    out
+}
+
+/// Link problems of each account dir (only dirs under ~/.claude-accounts are checked).
+#[tauri::command]
+pub fn account_check_links(dirs: Vec<String>) -> Result<Vec<AccountLinks>, String> {
+    let home = dirs::home_dir().ok_or("no home dir")?;
+    Ok(dirs
+        .into_iter()
+        .filter(|d| check_account_dir(&home, Path::new(d)).is_ok() && Path::new(d).is_dir())
+        .map(|d| AccountLinks { issues: link_issues_in(&home, Path::new(&d)), dir: d })
+        .collect())
+}
+
+/// Re-link an account's shared items. Real files/folders in the way are moved aside to
+/// `<item>.tcon-backup-<timestamp>` (never deleted); wrong links are replaced.
+/// Returns the backup paths.
+#[tauri::command]
+pub fn account_repair_links(dir: String) -> Result<Vec<String>, String> {
+    let home = dirs::home_dir().ok_or("no home dir")?;
+    repair_links_in(&home, Path::new(&dir))
+}
+
+fn repair_links_in(home: &Path, dir: &Path) -> Result<Vec<String>, String> {
+    check_account_dir(home, dir)?;
+    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let mut backups = Vec::new();
+    for issue in link_issues_in(home, dir) {
+        let dst = dir.join(&issue.item);
+        match issue.problem.as_str() {
+            "notLinked" => {
+                let bak = dir.join(format!("{}.tcon-backup-{stamp}", issue.item));
+                std::fs::rename(&dst, &bak).map_err(e2s)?;
+                backups.push(bak.to_string_lossy().into_owned());
+            }
+            // Only the link itself is removed, never what it points to.
+            "wrongTarget" => std::fs::remove_file(&dst).map_err(e2s)?,
+            _ => {}
+        }
+    }
+    prepare_account_dir_in(home, dir)?;
+    Ok(backups)
+}
+
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct OrphanDir {
+    pub dir: String,
+    /// Holds a credential file: tCon won't remove it.
+    pub has_credentials: bool,
+}
+
+fn is_known(dir: &Path, known: &[String]) -> bool {
+    known.iter().any(|k| Path::new(k.trim_end_matches('/')) == dir || same_file(Path::new(k), dir))
+}
+
+fn has_credentials(dir: &Path) -> bool {
+    std::fs::read_dir(dir)
+        .map(|rd| rd.flatten().any(|e| crate::security::is_credential_file(&e.file_name().to_string_lossy())))
+        .unwrap_or(false)
+}
+
+fn orphans_in(home: &Path, known: &[String]) -> Vec<OrphanDir> {
+    let Ok(rd) = std::fs::read_dir(home.join(".claude-accounts")) else { return Vec::new() };
+    let mut out: Vec<OrphanDir> = rd
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| e.path())
+        .filter(|p| !is_known(p, known))
+        .map(|p| OrphanDir { has_credentials: has_credentials(&p), dir: p.to_string_lossy().into_owned() })
+        .collect();
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    out
+}
+
+/// Account dirs in ~/.claude-accounts that tCon no longer knows (`known` = configured accounts).
+#[tauri::command]
+pub fn account_orphans(known: Vec<String>) -> Result<Vec<OrphanDir>, String> {
+    let home = dirs::home_dir().ok_or("no home dir")?;
+    Ok(orphans_in(&home, &known))
+}
+
+/// Delete an orphan account dir. Refuses configured accounts and dirs with a credential file.
+/// Symlinks inside (to ~/.claude) are removed as links; their targets are untouched.
+#[tauri::command]
+pub fn account_remove_orphan(dir: String, known: Vec<String>) -> Result<(), String> {
+    let home = dirs::home_dir().ok_or("no home dir")?;
+    remove_orphan_in(&home, Path::new(&dir), &known)
+}
+
+fn remove_orphan_in(home: &Path, dir: &Path, known: &[String]) -> Result<(), String> {
+    check_account_dir(home, dir)?;
+    let meta = std::fs::symlink_metadata(dir).map_err(e2s)?;
+    if !meta.is_dir() {
+        return Err("not an account folder".into());
+    }
+    if is_known(dir, known) {
+        return Err("this folder belongs to a configured account".into());
+    }
+    if has_credentials(dir) {
+        return Err("this folder still holds a saved login; log it out first".into());
+    }
+    std::fs::remove_dir_all(dir).map_err(e2s)
 }
 
 #[cfg(test)]
@@ -348,6 +504,71 @@ mod tests {
             assert!(prepare_account_dir_in(&home, &bad).is_err(), "{}", bad.display());
         }
         assert!(!home.join("elsewhere").exists());
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn account_links_are_checked_and_repaired() {
+        let home = std::env::temp_dir().join(format!("tcon-links-{}", uuid::Uuid::new_v4()));
+        let base = home.join(".claude");
+        std::fs::create_dir_all(base.join("commands")).unwrap();
+        std::fs::write(base.join("CLAUDE.md"), "shared").unwrap();
+        std::fs::write(base.join("settings.json"), "{}").unwrap();
+        let dir = home.join(".claude-accounts/a1");
+        std::fs::create_dir_all(&dir).unwrap();
+        // A real skills folder (account created before ~/.claude/skills existed), a real CLAUDE.md,
+        // a link to the wrong place, settings.json missing.
+        std::fs::create_dir_all(dir.join("skills/mine")).unwrap();
+        std::fs::write(dir.join("CLAUDE.md"), "own").unwrap();
+        std::fs::create_dir_all(home.join("elsewhere")).unwrap();
+        std::os::unix::fs::symlink(home.join("elsewhere"), dir.join("commands")).unwrap();
+
+        let issues = link_issues_in(&home, &dir);
+        let find = |i: &str| issues.iter().find(|x| x.item == i).map(|x| x.problem.as_str());
+        assert_eq!(find("skills"), Some("notLinked"));
+        assert_eq!(find("CLAUDE.md"), Some("notLinked"));
+        assert_eq!(find("commands"), Some("wrongTarget"));
+        assert_eq!(find("settings.json"), Some("missing"));
+        assert_eq!(find("agents"), None); // nothing to share
+
+        let backups = repair_links_in(&home, &dir).unwrap();
+        assert_eq!(backups.len(), 2);
+        assert!(link_issues_in(&home, &dir).is_empty());
+        assert!(base.join("skills").is_dir());
+        assert!(std::fs::symlink_metadata(dir.join("skills")).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(dir.join("CLAUDE.md")).unwrap(), "shared");
+        assert!(home.join("elsewhere").is_dir()); // the wrong target itself is untouched
+        let bak = backups.iter().find(|b| b.contains("skills.tcon-backup-")).unwrap();
+        assert!(Path::new(bak).join("mine").is_dir());
+        assert!(repair_links_in(&home, &home.join("elsewhere")).is_err());
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn orphans_skip_known_and_logged_in_dirs() {
+        let home = std::env::temp_dir().join(format!("tcon-orphans-{}", uuid::Uuid::new_v4()));
+        let base = home.join(".claude");
+        std::fs::create_dir_all(base.join("projects/p")).unwrap();
+        let acc = home.join(".claude-accounts");
+        for n in ["known", "gone", "creds", ".hidden"] {
+            std::fs::create_dir_all(acc.join(n)).unwrap();
+        }
+        std::fs::write(acc.join("creds/.credentials.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(base.join("projects"), acc.join("gone/projects")).unwrap();
+        let known = vec![acc.join("known").to_string_lossy().into_owned()];
+
+        let o = orphans_in(&home, &known);
+        let names: Vec<(String, bool)> = o.iter().map(|x| (Path::new(&x.dir).file_name().unwrap().to_string_lossy().into_owned(), x.has_credentials)).collect();
+        assert_eq!(names, vec![("creds".into(), true), ("gone".into(), false)]);
+
+        assert!(remove_orphan_in(&home, &acc.join("known"), &known).is_err());
+        assert!(remove_orphan_in(&home, &acc.join("creds"), &known).is_err());
+        assert!(remove_orphan_in(&home, &base, &known).is_err());
+        remove_orphan_in(&home, &acc.join("gone"), &known).unwrap();
+        assert!(!acc.join("gone").exists());
+        assert!(base.join("projects/p").is_dir()); // the shared folder behind the link survives
         std::fs::remove_dir_all(&home).ok();
     }
 

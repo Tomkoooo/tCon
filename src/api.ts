@@ -1,7 +1,7 @@
 // Typed wrappers around Tauri commands. All backend access goes through here.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
-  AuthStatus, FileContent, FsEntry, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, Profile, RecentPath,
+  AccountLinks, AuthStatus, FileContent, FsEntry, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, OrphanDir, Profile, RecentPath, SkillReport,
 } from "./types";
 
 export interface SpawnOptions {
@@ -53,6 +53,17 @@ export const api = {
   claudeAuthStatus: (configDir: string | null) => invoke<AuthStatus>("claude_auth_status", { configDir }),
   claudeAuthLogout: (configDir: string | null) => invoke<void>("claude_auth_logout", { configDir }),
   accountPrepareDir: (dir: string) => invoke<void>("account_prepare_dir", { dir }),
+  accountCheckLinks: (dirs: string[]) => invoke<AccountLinks[]>("account_check_links", { dirs }),
+  /** Returns the backup paths of real files/folders that were moved aside. */
+  accountRepairLinks: (dir: string) => invoke<string[]>("account_repair_links", { dir }),
+  accountOrphans: (known: string[]) => invoke<OrphanDir[]>("account_orphans", { known }),
+  accountRemoveOrphan: (dir: string, known: string[]) => invoke<void>("account_remove_orphan", { dir, known }),
+
+  // tcon-tasks skill (src-tauri/src/skill.rs)
+  skillStatus: (configDirs: string[]) => invoke<SkillReport>("skill_status", { configDirs }),
+  skillSync: (configDirs: string[], installMissing: boolean) => invoke<SkillReport>("skill_sync", { configDirs, installMissing }),
+  /** Copy the skill into <root>/.claude/skills (for cloud sessions on that repo); returns the path. */
+  skillInstallRepo: (root: string) => invoke<string>("skill_install_repo", { root }),
 
   // Theming / config (~/.tcon)
   themesScan: () => invoke<import("./theming/types").ThemeCatalog>("themes_scan"),
