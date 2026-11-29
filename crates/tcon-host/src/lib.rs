@@ -49,6 +49,8 @@ pub struct AppState {
     /// One pump at a time, so two triggers never start the same task twice.
     pub limits: limits::Limits,
     asked_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
+    /// Tasks `restore` already tried to resume automatically (once per run).
+    tried_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     pump_lock: parking_lot::Mutex<()>,
 }
 
@@ -80,6 +82,7 @@ impl AppState {
             runner,
             limits: limits::Limits::default(),
             asked_resume: Default::default(),
+            tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
         }))
     }
@@ -106,17 +109,24 @@ impl AppState {
     pub fn restore(&self, root: &str) -> Vec<String> {
         use tcon_core::agent::pump::AgentLauncher;
         let state = tcon_core::tasks::load(root);
-        let asked = self.asked_resume.lock().clone();
-        let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
         let auto = state.board.settings.resume_interrupted == "auto";
+        let asked = if auto {
+            &self.tried_resume
+        } else {
+            &self.asked_resume
+        }
+        .lock()
+        .clone();
+        let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
         let mut resumed = vec![];
         for id in ids {
-            self.asked_resume.lock().insert(id.clone());
             if auto {
+                self.tried_resume.lock().insert(id.clone());
                 if self.runner.resume(root, &id, None).is_ok() {
                     resumed.push(id);
                 }
             } else {
+                self.asked_resume.lock().insert(id.clone());
                 let _ = self.bus.send(events::HostEvent {
                     name: "agent.interrupted",
                     data: serde_json::json!({ "root": root, "id": id }),
