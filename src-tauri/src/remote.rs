@@ -11,6 +11,9 @@
 // Nothing calls `dispatch` until the host server lands (T-42/T-61).
 #![allow(dead_code)]
 
+/// Pairing, device keys, scopes, replay protection and the audit log (T-41). See `docs/remote-security.md`.
+pub mod auth;
+
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 
