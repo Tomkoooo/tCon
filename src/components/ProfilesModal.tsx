@@ -314,7 +314,7 @@ function UsageReserveRows() {
         label="Usage reserve: 5-hour limit"
         settingKey={USAGE_RESERVE_5H_SETTING}
         keywords="agent automation usage limit reserve budget 5h session quota"
-        description="Automation (the run queue) starts no new agents once the 5-hour usage of the active Claude account is within this reserve of the limit, so you keep something for yourself. Running agents finish. Based on the usage warnings Claude prints."
+        description="Automation (the run queue) starts no new agents once the 5-hour usage of the active Claude account is within this reserve of the limit, so you keep something for yourself. Running agents finish. Based on the usage warnings Claude prints (“You've used 85% of your 5-hour limit”): until Claude shows one, tCon has no usage figure and the reserve can't hold anything back."
       >
         <Select ariaLabel="5-hour reserve" value={String(r5)} onChange={(v) => setR5(Number(v))}>{opts(r5)}</Select>
       </SettingRow>

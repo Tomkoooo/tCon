@@ -12,8 +12,11 @@ Each release's section becomes its GitHub release notes.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
+- Agents working in their own git worktree are now told to delete the builds they make for testing (`target/`, `dist/`, …) once their checks have run, so worktrees no longer fill the disk. Reinstall the tcon-tasks skill to pick up the instruction there too.
 
 ### Fixed
+- Agents are no longer marked as usage-limited, and the run queue no longer stops, because limit text appeared in a terminal (an agent reading code, logs or a task about usage limits). tCon now only reacts to Claude Code's own limit notices and checks the session's transcript to confirm the conversation really stopped before it pauses or switches accounts. A limited agent whose terminal is still working is not sent "Continue" again.
+- The usage reserve no longer holds the queue back on usage figures tCon misread from such text (e.g. "Weekly 92%" while 19% was left). Limit and usage records saved by earlier versions are cleared once. The Run queue panel shows the current usage reading next to the reserve, or "No reading yet" when Claude hasn't printed a usage warning and the reserve can't act.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

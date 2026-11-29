@@ -43,3 +43,18 @@ test("resume delay has a floor and a margin", () => {
   assert.equal(resumeDelay(NOW - 50_000, NOW), 30_000);
   assert.equal(resumeDelay(NOW + 100_000, NOW), 160_000);
 });
+
+test("81% weekly used with a 10% reserve doesn't block; 90% does (T-79)", () => {
+  assert.equal(checkBudget({ session: 0, weekly: 10 }, { weekly: u(81, 86_400_000) }, NOW).blocked, false);
+  const r = checkBudget({ session: 0, weekly: 10 }, { weekly: u(90, 86_400_000) }, NOW);
+  assert.equal(r.blocked, true);
+  assert.match(r.reason, /^Weekly usage 90% \(seen .+\) — 10% kept in reserve$/);
+});
+
+test("a reading older than its window is ignored", () => {
+  const old = (percent: number, age: number) => ({ percent, resetAt: null, at: NOW - age, message: "" });
+  assert.equal(checkBudget({ session: 10, weekly: 0 }, { session: old(95, 6 * 3_600_000) }, NOW).blocked, false);
+  // Weekly with a future reset but seen more than a week ago: the window has rolled over.
+  const stale = { percent: 95, resetAt: NOW + 3_600_000, at: NOW - 8 * 86_400_000, message: "" };
+  assert.equal(checkBudget({ session: 0, weekly: 10 }, { weekly: stale }, NOW).blocked, false);
+});

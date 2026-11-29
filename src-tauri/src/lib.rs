@@ -198,6 +198,7 @@ pub fn run() {
             sessions::claude_pane_sessions,
             sessions::claude_forget_panes,
             sessions::claude_copy_session,
+            sessions::claude_session_limit_state,
             agent_worktree::task_worktree_add,
             agent_worktree::task_worktree_remove,
             agent_worktree::task_worktree_merge,

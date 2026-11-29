@@ -10,7 +10,8 @@ import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../.
 import { Icon } from "../icons";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
-import { formatReset } from "../../accountRotation";
+import { formatReset, usageText } from "../../accountRotation";
+import { useAccounts } from "../../store/accounts";
 import { useSetting } from "../settingsKit";
 
 const QUEUE_DRAG = "text/tcon-queue";
@@ -57,6 +58,10 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
   const [gResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
   const hold = useUsageHolds((h) => h.holds[root.replace(/\/+$/, "")]);
   const policy = boardUsagePolicy(s);
+  const activeId = useAccounts((a) => a.activeId);
+  const limit = useAccounts((a) => a.limits[a.activeId]);
+  const usage = useAccounts((a) => a.usage[a.activeId]);
+  const reading = usageText(limit, usage, Date.now(), true);
   const reserveOpts = (g: number) => [
     <option key="g" value="-1">{`Global (${g ? `keep ${g}% free` : "off"})`}</option>,
     ...[0, 10, 20, 30, 40, 50].map((n) => <option key={n} value={n}>{n === 0 ? "Off (use everything)" : `Keep ${n}% free`}</option>),
@@ -173,6 +178,10 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
                 { value: "off", label: "No" },
               ]}
             />
+            <span className="tkq-label" title="The reserve uses the usage warnings Claude Code prints in its sessions (tCon doesn't read Claude's credentials to ask the API). Until Claude prints one, the reserve can't tell how much is used.">Current usage</span>
+            <span className="tkq-sub" key={activeId} title={reading?.long}>
+              {reading ? reading.short : "No reading yet — Claude hasn't printed a usage warning"}
+            </span>
           </>
         )}
         <span className="tkq-label" title="Close an agent's terminal when its task is done (all boards). Open the chat again from the task.">Close finished agent terminals</span>

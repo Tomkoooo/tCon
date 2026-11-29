@@ -76,3 +76,7 @@ key is in `tauri.conf.json` → `plugins.updater.pubkey`. Don't change the key: 
 
 When your branch is merged, remove its worktree (`git worktree remove <path>`, `git branch -d <branch>`,
 `git worktree prune`). Each one carries its own `node_modules` and `target/`.
+
+Building in a worktree for testing (`cargo test`, `npm run build`) creates a full `src-tauri/target/`
+(several GB) and `dist/` there. Delete them as soon as your checks have run
+(`rm -rf src-tauri/target dist`); don't leave builds behind in worktrees.

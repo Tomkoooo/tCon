@@ -5,8 +5,13 @@
 /** Which limit a message is about: the rolling 5-hour session limit or the weekly one. */
 export type UsageWindow = "session" | "weekly";
 
+/** Window of a message, for records without one (tCon reports the window itself now). */
 export function limitWindow(message: string): UsageWindow {
   return /week/i.test(message) ? "weekly" : "session";
+}
+
+export function asWindow(w: unknown, message: string): UsageWindow {
+  return w === "weekly" || w === "session" ? w : limitWindow(message);
 }
 
 /** An account that hit its usage limit. */

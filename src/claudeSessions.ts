@@ -36,4 +36,7 @@ export const sessionsApi = {
   forget: (paneIds: string[]) => invoke<void>("claude_forget_panes", { paneIds }),
   copy: (fromConfig: string | null, toConfig: string | null, cwd: string, sessionId: string) =>
     invoke<boolean>("claude_copy_session", { fromConfig, toConfig, cwd, sessionId }),
+  /** How the session's last turn ended: stopped by a usage limit, still going, or no transcript. */
+  limitState: (configDir: string | null, sessionId: string) =>
+    invoke<"limited" | "working" | "unknown">("claude_session_limit_state", { configDir, sessionId }),
 };

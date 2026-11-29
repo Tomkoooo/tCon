@@ -7,7 +7,7 @@ import { api } from "../api";
 import type { Account, AuthStatus } from "../types";
 import { findPane, profileEnv, useWorkspace } from "./workspace";
 import { isSessionId, resumeCommand, sessionsApi } from "../claudeSessions";
-import { isLimited, limitedUntil, limitWindow, pruneLimits, usageCurrent, type AccountLimit, type AccountUsage, type AccountUsageByWindow } from "../accountRotation";
+import { asWindow, isLimited, limitedUntil, pruneLimits, usageCurrent, type AccountLimit, type AccountUsage, type AccountUsageByWindow, type UsageWindow } from "../accountRotation";
 
 export const DEFAULT_ACCOUNT: Account = { id: "default", configDir: null };
 
@@ -39,8 +39,8 @@ interface AccountsState {
   logout(id: string): Promise<void>;
   onPaneExit(projectId: string, paneId: string, code: number | null): void;
   dismissNudge(): void;
-  markLimited(id: string, resetAt: number | null, message: string): void;
-  noteUsage(id: string, usage: AccountUsage): void;
+  markLimited(id: string, resetAt: number | null, message: string, window?: UsageWindow): void;
+  noteUsage(id: string, usage: AccountUsage, window?: UsageWindow): void;
   /** Forget limits / warnings whose reset has passed. */
   pruneLimits(): void;
 }
@@ -82,8 +82,12 @@ export function accountForConfigDir(dir: string | null | undefined): Account | u
   return useAccounts.getState().accounts.find((a) => (a.configDir ?? null) === (dir || null));
 }
 
+/** Format of the saved limits. Version 1 (no `v`) came from a detector that also matched limit
+ *  text an agent merely printed (T-79), so those records are dropped once on load. */
+const LIMITS_VERSION = 2;
+
 function persistLimits(limits: Record<string, AccountLimit>, usage: Record<string, AccountUsageByWindow>) {
-  api.settingSet("claudeAccountLimits", JSON.stringify({ limits, usage })).catch(() => {});
+  api.settingSet("claudeAccountLimits", JSON.stringify({ v: LIMITS_VERSION, limits, usage })).catch(() => {});
 }
 
 let lastRefresh = 0;
@@ -107,8 +111,9 @@ export const useAccounts = create<AccountsState>((set, get) => ({
       const active = await api.settingGet("claudeActiveAccount");
       const dismissed = (await api.settingGet("accountsNudgeDismissed")) === "1";
       set({ accounts, activeId: accounts.some((a) => a.id === active) ? active! : DEFAULT_ACCOUNT.id, nudgeDismissed: dismissed || accounts.length > 1 });
-      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as { limits?: Record<string, AccountLimit>; usage?: Record<string, AccountUsageByWindow> };
-      set({ limits: saved.limits ?? {}, usage: saved.usage ?? {} });
+      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as { v?: number; limits?: Record<string, AccountLimit>; usage?: Record<string, AccountUsageByWindow> };
+      if (saved.v === LIMITS_VERSION) set({ limits: saved.limits ?? {}, usage: saved.usage ?? {} });
+      else if (saved.limits || saved.usage) persistLimits({}, {});
       get().pruneLimits();
     } catch {
       /* backend not ready */
@@ -203,8 +208,8 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     api.settingSet("accountsNudgeDismissed", "1").catch(() => {});
   },
 
-  markLimited(id, resetAt, message) {
-    const window = limitWindow(message);
+  markLimited(id, resetAt, message, win) {
+    const window = asWindow(win, message);
     const prev = get().limits[id];
     // A weekly limit outlasts a 5-hour one: keep whichever lifts later.
     const next: AccountLimit = { limitedAt: Date.now(), window, resetAt, message };
@@ -215,8 +220,8 @@ export const useAccounts = create<AccountsState>((set, get) => ({
     persistLimits(limits, usage);
   },
 
-  noteUsage(id, note) {
-    const usage = { ...get().usage, [id]: { ...get().usage[id], [limitWindow(note.message)]: note } };
+  noteUsage(id, note, win) {
+    const usage = { ...get().usage, [id]: { ...get().usage[id], [asWindow(win, note.message)]: note } };
     set({ usage });
     persistLimits(get().limits, usage);
   },
