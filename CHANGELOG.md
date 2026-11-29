@@ -8,6 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Headless host (experimental).** `tcon-host serve` runs without the desktop app (for example in a container) and lets other devices work your boards over HTTP: list projects, create, edit and move cards, and start, stop and resume Claude agents, which run in tmux sessions and keep going when nobody is connected. Changes are pushed live as Server-Sent Events. Access needs the token from `tcon-host token`; keep the server on localhost or Tailscale. See `docs/host-api.md`.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed

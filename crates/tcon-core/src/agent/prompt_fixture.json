@@ -1,0 +1,71 @@
+[
+  {
+    "name": "work",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-7",
+        "title": "Fix the  login\n redirect \"loop\""
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Work on tCon task T-7 (\"Fix the login redirect \"loop\"\"). The task file is .tcon/tasks/T-7.md in /work/my proj. Follow the tCon task protocol in .tcon/PROTOCOL.md (the same protocol as the tcon-tasks skill): claim the task, read it and inspect the relevant code, write a plan under ## Plan, implement it, verify with the project's tests/typecheck/build and record the results under ## Verification, then commit with a message starting with \"T-7:\". Keep the task file's frontmatter (status, agent, updated, branch, commits) and its ## Progress log updated at every stage, and finish with status: review and agent: done. If you need a decision from me, set agent: blocked, log the question, and ask me here."
+  },
+  {
+    "name": "work-worktree",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-12",
+        "title": "Add it's  thing"
+      }
+    ],
+    "root": "/work/my proj",
+    "wt": {
+      "path": "/home/u/.tcon/worktrees/p-1/T-12",
+      "branch": "tcon/T-12",
+      "base": "main"
+    },
+    "expected": "Work on tCon task T-12 (\"Add it's thing\"). You are in a separate git worktree at /home/u/.tcon/worktrees/p-1/T-12 on branch tcon/T-12 (made from main); make and commit your changes there, and don't merge or push. The task file is NOT in this worktree: edit it at its absolute path /work/my proj/.tcon/tasks/T-12.md, and read the protocol at /work/my proj/.tcon/PROTOCOL.md. Follow the tCon task protocol in .tcon/PROTOCOL.md (the same protocol as the tcon-tasks skill): claim the task, read it and inspect the relevant code, write a plan under ## Plan, implement it, verify with the project's tests/typecheck/build and record the results under ## Verification, then commit with a message starting with \"T-12:\". Keep the task file's frontmatter (status, agent, updated, branch, commits) and its ## Progress log updated at every stage, and finish with status: review and agent: done. If you need a decision from me, set agent: blocked, log the question, and ask me here."
+  },
+  {
+    "name": "plan-one",
+    "kind": "plan",
+    "tasks": [
+      {
+        "id": "T-3",
+        "title": "Plan me"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Triage and plan these tCon tasks in /work/my proj: T-3 (\"Plan me\"). Task files: .tcon/tasks/T-3.md. Follow the \"Triage (plan only)\" section of the tCon task protocol in .tcon/PROTOCOL.md. Do not change any code and do not commit. For each task: read it and inspect the relevant code, write a concrete ## Plan (numbered steps, files to touch, how to verify) ending with a \"Files: …\" line, a \"Parallel-safe: yes|no — reason\" line and, if it needs other tasks first, a \"Depends: T-x\" line (and depends: [T-x] in the frontmatter). Set priority and labels if empty, then set status: todo and agent: idle and log \"Triaged — plan written\". If a task is too unclear to plan, leave it in inbox with agent: idle and log the question. Other agents may work next to this one: keep the Files line exact so tCon can keep it apart from them. Finish with a short summary of the plans and any dependencies between the tasks."
+  },
+  {
+    "name": "plan-many",
+    "kind": "plan",
+    "tasks": [
+      {
+        "id": "T-3",
+        "title": "A"
+      },
+      {
+        "id": "T-4",
+        "title": "B\tc"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Triage and plan these tCon tasks in /work/my proj: T-3 (\"A\"), T-4 (\"B c\"). Task files: .tcon/tasks/T-3.md, .tcon/tasks/T-4.md. Follow the \"Triage (plan only)\" section of the tCon task protocol in .tcon/PROTOCOL.md. Do not change any code and do not commit. For each task: read it and inspect the relevant code, write a concrete ## Plan (numbered steps, files to touch, how to verify) ending with a \"Files: …\" line, a \"Parallel-safe: yes|no — reason\" line and, if it needs other tasks first, a \"Depends: T-x\" line (and depends: [T-x] in the frontmatter). Set priority and labels if empty, then set status: todo and agent: idle and log \"Triaged — plan written\". If a task is too unclear to plan, leave it in inbox with agent: idle and log the question. These tasks will be worked by several agents at the same time, so plan them as one batch. Group them into phases: Phase 1 = tasks that need nothing from the others, Phase 2 = tasks that build on phase 1, and so on. End every plan with a \"Phase: N\" line (plus \"Depends: T-x\" for the earlier-phase tasks it needs) and a \"Conflicts-with: T-x, T-y\" line naming tasks that change the same component or file, even if their Files lines differ (leave it out if there are none): tCon never runs those together. Prefer splitting work so two agents rarely touch the same file. Branching strategy to follow: independent tasks branch from the base branch, a dependent task branches from the branch of the task it depends on, and tasks in the same component run one after the other. Write one line per task about this under its ## Plan too. Also write the batch overview to .tcon/plans/<yyyy-mm-dd-hhmm>.md: a table of phase, task, depends, conflicts and branch base, and mark which tasks can run in parallel. Finish with a short summary of the plans and any dependencies between the tasks."
+  },
+  {
+    "name": "resume",
+    "kind": "resume",
+    "tasks": [
+      {
+        "id": "T-9",
+        "title": "x"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Continue tCon task T-9 where you left off: check the ## Progress log in /work/my proj/.tcon/tasks/T-9.md and the git state, then carry on with the protocol."
+  }
+]

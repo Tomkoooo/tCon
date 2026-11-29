@@ -30,7 +30,8 @@ Authorization: Bearer <token>
   from (`http(s)://<Host>`), or from one passed with `--allow-origin` (e.g. the Vite dev server).
   Others get `403`. Requests without `Origin` (curl, native clients) only need the token.
 - A missing or wrong token gives `401`. After 10 failures from one IP within a minute, that
-  IP gets `429` for the rest of the minute, even with the right token.
+  IP gets `429` for the rest of the minute, even with the right token. Behind a local proxy
+  (`tailscale serve`) every client has the proxy's IP, so the limit applies to all of them.
 
 Device pairing (T-41) will replace the token later.
 
@@ -104,7 +105,9 @@ interface AgentInfo {
   prompt as the desktop app, sets `agent: running`, `status: in-progress` (from inbox/todo),
   `session`, `pane` and a log line. With the board setting `isolation: worktree` the agent gets
   its own git worktree and branch `tcon/<id>`, like on the desktop. `plan` starts a triage
-  agent (`agent: planning`). Fails if the task's session is already running.
+  agent (`agent: planning`). Fails if the task's session is already running. The host uses the
+  default Claude model (the desktop's per-project model setting isn't read). Agent processes
+  never get environment variables that look like secrets (`*KEY*`, `*TOKEN*`, …).
 - **stop**: sends Ctrl-C twice, kills the session if it's still there after 10 s, and sets
   `agent: idle`. The task is returned right away; the kill happens in the background.
 - **resume**: `claude --resume <session> '<prompt>'` in a new tmux session (in the task's
