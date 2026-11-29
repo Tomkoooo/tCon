@@ -10,19 +10,9 @@ import { paneIds } from "../store/layout";
 import { useAccounts } from "../store/accounts";
 import { terminals } from "../terminal/registry";
 import type { PaneStatus, Project } from "../types";
-import { hasBackend, tasksApi } from "./api";
+import { hasBackend, tasksApi, type StreamSchedIn } from "./api";
 import { onBoardLoaded, taskById, useTasks } from "./store";
 import type { AgentMode, BoardState, Task } from "./types";
-import {
-  insertIntoQueue,
-  planMeta,
-  previewGroups,
-  schedule,
-  scheduleStreams,
-  type SchedInput,
-  type SchedTask,
-  type StreamSched,
-} from "./scheduler";
 import {
   allStreams,
   MAX_PARALLEL_STREAMS,
@@ -232,39 +222,23 @@ export function queueOrder(state: BoardState): string[] {
 /** `<plan>-<stream>` of a card in an approved plan (frontmatter keys tCon wrote on approval), or "". */
 export { taskStreamKey };
 
-function schedTasks(state: BoardState): Map<string, SchedTask> {
-  return new Map(
-    state.tasks.map((t) => [
-      t.id,
-      { id: t.id, status: t.status, agent: t.agent, priority: t.priority, meta: planMeta(t) },
-    ]),
-  );
+export interface QueuePreviewView {
+  order: string[];
+  waiting: Map<string, string>;
+  groups: string[][];
+  phases: Map<string, { phase: number; after: string[] }>;
 }
 
-export function schedInput(state: BoardState, oneShotRun = false): SchedInput {
-  const s = state.board.settings;
+/** What the queue panel shows: why each queued task waits, the start groups, plan phases.
+ *  Decided by the agent engine (crates/tcon-core/src/agent/schedule.rs). */
+export async function queuePreview(root: string, state: BoardState): Promise<QueuePreviewView> {
+  const p = await tasksApi.queuePreview(trim(root), runningIds(state));
   return {
-    queue: queueOrder(state),
-    tasks: schedTasks(state),
-    running: runningIds(state),
-    maxAgents: s.maxAgents || 1,
-    runMode: s.runMode ?? "rolling",
-    batchSize: s.batchSize || 2,
-    batch: state.board.batch ?? [],
-    paused: !!s.paused,
-    oneShot: oneShotRun,
+    order: p.order,
+    waiting: new Map(Object.entries(p.waiting)),
+    groups: p.groups,
+    phases: new Map(Object.entries(p.phases)),
   };
-}
-
-/** What the queue panel shows: why each queued task waits, and the start groups. */
-export function queuePreview(state: BoardState) {
-  const input = schedInput(state);
-  const phases = new Map<string, { phase: number; after: string[] }>();
-  for (const id of input.queue) {
-    const m = input.tasks.get(id)?.meta;
-    if (m?.phase != null) phases.set(id, { phase: m.phase, after: m.depends });
-  }
-  return { order: input.queue, waiting: schedule(input).waiting, groups: previewGroups(input), phases };
 }
 
 /** root::id of agents being launched or reaped right now (their task file is in flux). */
@@ -331,7 +305,7 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
       wt = await tasksApi.worktreeAdd(
         project.rootPath,
         task.id,
-        planMeta(task).depends.map((d) => `tcon/${d}`),
+        (await tasksApi.planMeta([task]))[0].depends.map((d) => `tcon/${d}`),
       );
     } catch (e) {
       useTasks.getState().setNotice(`${task.id}: couldn't create a worktree (${e}). Not started.`, true);
@@ -414,7 +388,7 @@ export async function launchCustomAgent(
 
 // ---------------- streams ----------------
 
-export function streamScheds(root: string): { refs: Map<string, StreamRef>; scheds: StreamSched[] } {
+export function streamScheds(root: string): { refs: Map<string, StreamRef>; scheds: StreamSchedIn[] } {
   const refs = new Map<string, StreamRef>();
   for (const plan of approvedPlans(root)) for (const r of allStreams(plan)) refs.set(r.key, r);
   const scheds = [...refs.values()].map((r) => ({
@@ -439,15 +413,16 @@ function runningStreams(state: BoardState): string[] {
 }
 
 /** Branches a stream starts from: its base stream and the streams its tasks depend on (the ones that haven't landed). */
-function streamStartBranches(plan: Plan, ref: StreamRef, tasks: Task[]): string[] {
+async function streamStartBranches(plan: Plan, ref: StreamRef, tasks: Task[]): Promise<string[]> {
   const out: string[] = [];
   const add = (b: string) => b && b !== ref.branch && !out.includes(b) && out.push(b);
   const base = ref.stream.base
     ? ref.plan.phases.flatMap((p) => p.streams).find((x) => x.id === ref.stream.base)
     : undefined;
   if (base) add(streamBranch(plan, base));
-  for (const t of tasks) {
-    for (const d of planMeta(t).depends) {
+  const metas = await tasksApi.planMeta(tasks);
+  for (const m of metas) {
+    for (const d of m.depends) {
       const owner = streamOfTask([plan], d);
       add(owner ? owner.branch : `tcon/${d}`);
     }
@@ -474,7 +449,7 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     if (hasBackend()) await tasksApi.init(root).catch(() => {});
     let wt: WorktreeInfo;
     try {
-      wt = await tasksApi.worktreeAdd(project.rootPath, ref.key, streamStartBranches(ref.plan, ref, open));
+      wt = await tasksApi.worktreeAdd(project.rootPath, ref.key, await streamStartBranches(ref.plan, ref, open));
     } catch (e) {
       useTasks.getState().setNotice(`Stream ${ref.key}: couldn't create a worktree (${e}). Not started.`, true);
       await useTasks.getState().update(root, open[0].id, {
@@ -682,11 +657,11 @@ export async function enqueue(root: string, ids: string[], position?: string): P
       await store.update(root, id, { agent: "queued", log: "Queued for a Claude agent" });
   }
   const cur = useTasks.getState().boards[root]?.state ?? state;
-  const order = insertIntoQueue(
+  const order = await tasksApi.insertQueue(
     queueOrder(cur).filter((id) => !fresh.includes(id)),
     fresh,
     position ?? cur.board.settings.pickupPosition ?? "end",
-    (id) => byId.get(id)?.priority ?? "none",
+    Object.fromEntries(state.tasks.map((t) => [t.id, t.priority ?? "none"])),
   );
   await store.setQueue(root, order);
   void pumpQueue(root);
@@ -1008,14 +983,14 @@ export async function pumpQueue(root: string): Promise<void> {
       if (sched.scheds.length) {
         const running = runningStreams(state);
         const legacyRunning = runningIds(state).length - running.length;
-        const sr = scheduleStreams({
-          streams: sched.scheds,
-          tasks: new Map(state.tasks.map((t) => [t.id, { status: t.status, agent: t.agent }])),
+        const sr = await tasksApi.scheduleStreams(
+          root,
+          sched.scheds,
           running,
-          maxAgents: Math.max(1, (state.board.settings.maxAgents || 1) - Math.max(0, legacyRunning)),
-          paused: !!state.board.settings.paused,
-          oneShot: oneShot.has(root),
-        });
+          Math.max(1, (state.board.settings.maxAgents || 1) - Math.max(0, legacyRunning)),
+          !!state.board.settings.paused,
+          oneShot.has(root),
+        );
         if (sr.start.length) {
           if (oneShot.delete(root)) useTasks.getState().setNotice("Started the next stream; the queue stays stopped.");
           let started = 0;
@@ -1026,15 +1001,14 @@ export async function pumpQueue(root: string): Promise<void> {
           if (started) continue;
         }
       }
-      const input = schedInput(state, oneShot.has(root));
-      const r = schedule(input);
+      const r = await tasksApi.schedule(root, runningIds(state), oneShot.has(root));
       if (!r.start.length) {
         checkDrained(root, state);
         return;
       }
       if (oneShot.delete(root)) useTasks.getState().setNotice("Started the next task; the queue stays stopped.");
-      const rest = input.queue.filter((id) => !r.start.includes(id));
-      await useTasks.getState().setQueue(root, rest, r.batch);
+      const rest = r.queue.filter((id) => !r.start.includes(id));
+      await useTasks.getState().setQueue(root, rest, r.batch ?? undefined);
       let launched = 0;
       for (const id of r.start) {
         const t = state.tasks.find((x) => x.id === id);

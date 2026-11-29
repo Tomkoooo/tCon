@@ -1,0 +1,217 @@
+//! Tauri commands that expose the agent engine's decisions (`tcon_core::agent`) to the desktop
+//! UI. The desktop still launches agents in its own terminals (`src/tasks/agent.ts`), but what
+//! may start, in which order and why a task waits is decided here, by the same code the headless
+//! host runs.
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use tcon_core::agent::{
+    pump::sched_input,
+    schedule::{
+        PlanMeta, StreamInput, StreamSched, insert_into_queue, plan_meta, preview_groups, schedule,
+        schedule_streams,
+    },
+};
+use tcon_core::tasks;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScheduleOut {
+    /// Ids to start now, in order.
+    start: Vec<String>,
+    /// New `batch` of the board (batch mode), when it changes.
+    batch: Option<Vec<String>>,
+    /// Why queued tasks are not starting.
+    waiting: std::collections::BTreeMap<String, String>,
+    /// The queue in start order.
+    queue: Vec<String>,
+}
+
+/// What may start now on this board. `running` = ids whose agent has a live terminal in the app.
+#[tauri::command]
+pub async fn agent_schedule(
+    root: String,
+    running: Vec<String>,
+    one_shot: bool,
+) -> Result<ScheduleOut, String> {
+    blocking(move || {
+        let state = tasks::load(&root);
+        let live: HashSet<String> = running.into_iter().collect();
+        let input = sched_input(&state, &live, one_shot);
+        let r = schedule(&input);
+        ScheduleOut {
+            start: r.start,
+            batch: r.batch,
+            waiting: r.waiting,
+            queue: input.queue,
+        }
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhaseOut {
+    phase: u32,
+    after: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewOut {
+    order: Vec<String>,
+    waiting: std::collections::BTreeMap<String, String>,
+    groups: Vec<Vec<String>>,
+    phases: HashMap<String, PhaseOut>,
+}
+
+/// The Run queue panel: start order, why tasks wait, start groups, plan phases.
+#[tauri::command]
+pub async fn agent_queue_preview(root: String, running: Vec<String>) -> Result<PreviewOut, String> {
+    blocking(move || {
+        let state = tasks::load(&root);
+        let live: HashSet<String> = running.into_iter().collect();
+        let input = sched_input(&state, &live, false);
+        let mut phases = HashMap::new();
+        for id in &input.queue {
+            if let Some(m) = input.tasks.get(id).map(|t| &t.meta)
+                && let Some(phase) = m.phase
+            {
+                phases.insert(
+                    id.clone(),
+                    PhaseOut {
+                        phase,
+                        after: m.depends.clone(),
+                    },
+                );
+            }
+        }
+        PreviewOut {
+            order: input.queue.clone(),
+            waiting: schedule(&input).waiting,
+            groups: preview_groups(&input, 6),
+            phases,
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamIn {
+    key: String,
+    phase: u32,
+    tasks: Vec<String>,
+    files: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamsOut {
+    start: Vec<String>,
+    waiting: std::collections::BTreeMap<String, String>,
+}
+
+/// Which plan streams may start now.
+#[tauri::command]
+pub async fn agent_schedule_streams(
+    root: String,
+    streams: Vec<StreamIn>,
+    running: Vec<String>,
+    max_agents: usize,
+    paused: bool,
+    one_shot: bool,
+) -> Result<StreamsOut, String> {
+    blocking(move || {
+        let state = tasks::load(&root);
+        let r = schedule_streams(&StreamInput {
+            streams: streams
+                .into_iter()
+                .map(|s| StreamSched {
+                    key: s.key,
+                    phase: s.phase,
+                    tasks: s.tasks,
+                    files: s.files,
+                })
+                .collect(),
+            tasks: state
+                .tasks
+                .iter()
+                .map(|t| (t.id.clone(), (t.status.clone(), t.agent.clone())))
+                .collect(),
+            running,
+            max_agents,
+            paused,
+            one_shot,
+        });
+        StreamsOut {
+            start: r.start,
+            waiting: r.waiting,
+        }
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaIn {
+    id: String,
+    #[serde(default)]
+    depends: Vec<String>,
+    #[serde(default)]
+    sections: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaOut {
+    files: Option<Vec<String>>,
+    parallel_safe: Option<bool>,
+    depends: Vec<String>,
+    phase: Option<u32>,
+    conflicts_with: Vec<String>,
+}
+
+fn meta_out(m: PlanMeta) -> MetaOut {
+    MetaOut {
+        files: m.files,
+        parallel_safe: m.parallel_safe,
+        depends: m.depends,
+        phase: m.phase,
+        conflicts_with: m.conflicts_with,
+    }
+}
+
+/// The triage lines (`Files:`, `Depends:`, ...) of tasks' plans, in the order given.
+#[tauri::command]
+pub async fn agent_plan_meta(tasks: Vec<MetaIn>) -> Result<Vec<MetaOut>, String> {
+    blocking(move || {
+        tasks
+            .iter()
+            .map(|t| meta_out(plan_meta(&t.id, &t.depends, &t.sections)))
+            .collect()
+    })
+    .await
+}
+
+/// Put ids into a queue at the end, the front or by priority.
+#[tauri::command]
+pub async fn agent_insert_queue(
+    queue: Vec<String>,
+    ids: Vec<String>,
+    position: String,
+    priorities: HashMap<String, String>,
+) -> Result<Vec<String>, String> {
+    blocking(move || {
+        insert_into_queue(&queue, &ids, &position, |id| {
+            priorities.get(id).cloned().unwrap_or_else(|| "none".into())
+        })
+    })
+    .await
+}

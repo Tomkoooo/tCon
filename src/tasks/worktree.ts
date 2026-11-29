@@ -1,7 +1,6 @@
 // Review actions for tasks an agent did in its own git worktree (isolation: worktree).
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { tasksApi } from "./api";
-import { planMeta } from "./scheduler";
 import { useTasks } from "./store";
 import type { Task } from "./types";
 
@@ -12,7 +11,7 @@ export async function mergeTaskBranch(root: string, task: Task) {
     await tasksApi.worktreeMerge(
       root,
       task.branch,
-      planMeta(task).depends.map((d) => `tcon/${d}`),
+      (await tasksApi.planMeta([task]))[0].depends.map((d) => `tcon/${d}`),
     );
     await useTasks.getState().update(root, task.id, { log: `Merged ${task.branch} into the main checkout` });
     note(`Merged ${task.branch}. Remove the worktree when you're done with it.`);

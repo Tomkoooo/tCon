@@ -3,7 +3,6 @@
 
 pub mod builtin;
 pub mod chrome;
-pub mod devurl;
 pub mod import;
 
 pub use chrome::ChromeState;
