@@ -1,6 +1,6 @@
 [package]
 name = "tcon-core"
-version = "0.4.0-alpha.1"
+version = "0.4.0-alpha.2"
 description = "tCon's Tauri-free core: task board, Claude sessions, terminal-output parsing"
 edition = "2024"
 license = "MIT"

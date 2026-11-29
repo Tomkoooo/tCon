@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.2] - 2026-11-29
+
 ### Added
 - **`tcon` command-line tool and MCP server**: Claude sessions can manage tasks, the queue and agents. `tcon tasks list`, `tcon queue add T-12`, `tcon plan T-1 T-2`, `tcon agent status` and the MCP tools work from any terminal or Claude session. Install the command and add the MCP server to every Claude account in Settings → Claude integration. Task commands also work while tCon is closed; queue, plan and agent commands need the app. Every call is logged to `~/.tcon/agent-actions.log`.
 - **Windows builds** (alpha): an NSIS installer that updates itself like the other platforms. Terminals start PowerShell 7, Windows PowerShell or `cmd.exe` (or the shell in the `terminal.shell` setting), agents and worktrees use PowerShell syntax, and node_modules is shared into worktrees with a directory junction. The installer is unsigned, so SmartScreen asks for "More info, Run anyway".
@@ -154,7 +156,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...HEAD
+[0.4.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...v0.4.0-alpha.1
 [0.3.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.2.0-alpha.1...v0.3.0-alpha.1
