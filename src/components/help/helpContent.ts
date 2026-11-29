@@ -153,7 +153,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       { title: "keybindings.json", how: "VS Code syntax: [{ \"key\": \"cmd+e\", \"command\": \"terminal.new\" }]. Prefix a command with - to remove a default; when supports editorFocus, terminalFocus, !, && and ||.", commands: ["tcon.openKeybindingsJson"], action: { label: "Open keybindings.json", command: "tcon.openKeybindingsJson" } },
       { title: "custom.css", how: "Set \"tcon.customCss\": true and put CSS in ~/.tcon/custom.css. Theme tokens like --accent and --sidebar-bg can be overridden there." },
       { title: "Color overrides", how: "workbench.colorCustomizations accepts VS Code color ids, globally or per theme in a \"[Theme Name]\" block. tcon.<token> keys set tCon-only tokens." },
-      { title: "App icon", how: "Settings → Appearance → App icon: Default, Classic, Light, Graphite, or your own image.", action: { label: "Appearance", settings: "appearance" } },
+      { title: "App icon", how: "Settings → Appearance → App icon: Default, Classic, Light, Graphite, Previous (the old icon), or your own image.", action: { label: "Appearance", settings: "appearance" } },
     ],
   },
   {
