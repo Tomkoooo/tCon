@@ -8,9 +8,7 @@ mod db;
 mod events;
 mod fs;
 mod git;
-mod limits;
 mod net;
-pub mod osc;
 mod pty;
 mod remote;
 mod search;
@@ -19,6 +17,10 @@ mod sessions;
 mod sync;
 mod tasks;
 mod themes;
+
+// Tauri-free core (crates/tcon-core): re-exported under the old module paths.
+use tcon_core::limits;
+pub use tcon_core::osc;
 
 use db::{Db, Profile, RecentPath};
 use pty::{PtyManager, SpawnOptions};

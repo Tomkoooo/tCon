@@ -7,8 +7,8 @@
 //   npm run version:bump -- release         drop the prerelease tag (0.4.0-rc.2 -> 0.4.0)
 //   npm run version:check                   fail if the files disagree
 //
-// Files: package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock,
-// src-tauri/tauri.conf.json, CHANGELOG.md (the "Unreleased" notes move under the new version).
+// Files: package.json, package-lock.json, src-tauri/Cargo.toml, crates/tcon-core/Cargo.toml,
+// Cargo.lock (workspace root: the tcon and tcon-core entries), src-tauri/tauri.conf.json, CHANGELOG.md (the "Unreleased" notes move under the new version).
 // No dependencies; add --dry-run to print what would change.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,7 +23,8 @@ const files = {
   pkg: "package.json",
   lock: "package-lock.json",
   cargo: "src-tauri/Cargo.toml",
-  cargoLock: "src-tauri/Cargo.lock",
+  coreCargo: "crates/tcon-core/Cargo.toml",
+  cargoLock: "Cargo.lock",
   tauri: "src-tauri/tauri.conf.json",
   changelog: "CHANGELOG.md",
 };
@@ -73,7 +74,9 @@ function currentVersions() {
     [files.lock]: lock.version,
     [`${files.lock} (packages[""])`]: lock.packages?.[""]?.version,
     [files.cargo]: /^\[package\][^[]*?^version\s*=\s*"([^"]+)"/m.exec(read(files.cargo))?.[1],
-    [files.cargoLock]: /^name = "tcon"\nversion = "([^"]+)"/m.exec(read(files.cargoLock))?.[1],
+    [files.coreCargo]: /^\[package\][^[]*?^version\s*=\s*"([^"]+)"/m.exec(read(files.coreCargo))?.[1],
+    [`${files.cargoLock} (tcon)`]: /^name = "tcon"\nversion = "([^"]+)"/m.exec(read(files.cargoLock))?.[1],
+    [`${files.cargoLock} (tcon-core)`]: /^name = "tcon-core"\nversion = "([^"]+)"/m.exec(read(files.cargoLock))?.[1],
     [files.tauri]: JSON.parse(read(files.tauri)).version,
   };
 }
@@ -137,7 +140,12 @@ function bump(arg, dry) {
   edits[files.lock] = `${JSON.stringify(lock, null, 2)}\n`;
 
   edits[files.cargo] = replaceOnce(read(files.cargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.cargo);
-  edits[files.cargoLock] = replaceOnce(read(files.cargoLock), /^(name = "tcon"\nversion = ")[^"]+(")/m, `$1${version}$2`, files.cargoLock);
+  edits[files.coreCargo] = replaceOnce(read(files.coreCargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.coreCargo);
+  let cargoLock = read(files.cargoLock);
+  for (const name of ["tcon", "tcon-core"]) {
+    cargoLock = replaceOnce(cargoLock, new RegExp(`^(name = "${name}"\\nversion = ")[^"]+(")`, "m"), `$1${version}$2`, `${files.cargoLock} (${name})`);
+  }
+  edits[files.cargoLock] = cargoLock;
   // tauri.conf.json: textual edit keeps the file's formatting
   edits[files.tauri] = replaceOnce(read(files.tauri), /^(  "version":\s*")[^"]+(")/m, `$1${version}$2`, files.tauri);
   edits[files.changelog] = changelog(read(files.changelog), version, current);

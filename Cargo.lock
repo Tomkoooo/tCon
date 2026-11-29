@@ -5140,6 +5140,21 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "tcon-core",
+ "uuid",
+]
+
+[[package]]
+name = "tcon-core"
+version = "0.3.0-alpha.2"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "dirs 7.0.0",
+ "git2",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
  "uuid",
 ]
 

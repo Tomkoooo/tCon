@@ -41,38 +41,7 @@ pub fn keychain_service(config_dir: Option<&str>) -> String {
 
 // ---------------------------------------------------------------- environment
 
-/// Variable names that look like secrets. tCon never passes these to terminals from its
-/// own settings (the project env editor rejects them too).
-pub fn is_secret_env_name(name: &str) -> bool {
-    let n = name.to_ascii_uppercase();
-    ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"].iter().any(|s| n.contains(s))
-}
-
-/// Inherited variables that belong to tCon's own build/launch (e.g. `npm run tauri dev`,
-/// CI signing) and must not leak into user shells.
-pub fn is_build_env_name(name: &str) -> bool {
-    const EXACT: &[&str] = &[
-        "APPLE_CERTIFICATE",
-        "APPLE_CERTIFICATE_PASSWORD",
-        "APPLE_PASSWORD",
-        "APPLE_API_KEY",
-        "APPLE_API_KEY_PATH",
-        "APPLE_API_ISSUER",
-        "APPLE_SIGNING_IDENTITY",
-        "APPLE_ID",
-        "APPLE_TEAM_ID",
-        "KEYCHAIN_PASSWORD",
-    ];
-    name.starts_with("TAURI_") || name.starts_with("npm_") || name.starts_with("NPM_CONFIG_") || EXACT.contains(&name)
-}
-
-/// Names of variables in tCon's own environment that spawned processes must not inherit.
-pub fn inherited_vars_to_strip() -> Vec<String> {
-    std::env::vars_os()
-        .filter_map(|(k, _)| k.into_string().ok())
-        .filter(|k| is_build_env_name(k))
-        .collect()
-}
+pub use tcon_core::env::{inherited_vars_to_strip, is_secret_env_name};
 
 // ---------------------------------------------------------------- fs guards
 
@@ -666,20 +635,6 @@ mod tests {
         assert_eq!(s, keychain_service(Some("/Users/x/.claude-accounts/abc")));
         // First 8 hex chars of sha256("abc"), matching what Claude Code appends.
         assert_eq!(keychain_service(Some("abc")), "Claude Code-credentials-ba7816bf");
-    }
-
-    #[test]
-    fn env_name_classification() {
-        for n in ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "db_password", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS"] {
-            assert!(is_secret_env_name(n), "{n}");
-        }
-        for n in ["CLAUDE_CONFIG_DIR", "NODE_ENV", "PATH", "ANTHROPIC_MODEL"] {
-            assert!(!is_secret_env_name(n), "{n}");
-        }
-        for n in ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_ENV_DEBUG", "npm_config__authToken", "APPLE_PASSWORD", "APPLE_CERTIFICATE"] {
-            assert!(is_build_env_name(n), "{n}");
-        }
-        assert!(!is_build_env_name("HOME") && !is_build_env_name("CLAUDE_CONFIG_DIR"));
     }
 
     #[test]

@@ -1,0 +1,13 @@
+# Cargo workspace: the desktop app (src-tauri) and its Tauri-free core (crates/tcon-core),
+# which headless hosts can build without WebKit. One Cargo.lock and one target/ for both.
+[workspace]
+members = ["src-tauri", "crates/tcon-core"]
+resolver = "3"
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

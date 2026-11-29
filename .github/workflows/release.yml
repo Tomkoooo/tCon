@@ -159,7 +159,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: src-tauri
           key: ${{ matrix.args }}
 
       - run: npm ci --ignore-scripts
@@ -218,7 +217,7 @@ jobs:
         if: startsWith(matrix.platform, 'macos')
         run: |
           set -euo pipefail
-          app=$(find src-tauri/target -path '*/release/bundle/macos/*.app' -maxdepth 6 -type d | head -n1)
+          app=$(find target -path '*/release/bundle/macos/*.app' -maxdepth 6 -type d | head -n1)
           echo "Checking $app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E 'Signature|Sealed Resources'
