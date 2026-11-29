@@ -8,7 +8,7 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
-- `tcon-host` now runs the agent queue: tasks you queue start by themselves as the board's agent limit, run mode, dependencies and pause allow, also when no window is open (new `queue_pump` command).
+- `tcon-host` now runs the agent queue: tasks you queue start by themselves as the board's agent limit, run mode, dependencies and pause allow, also when no window is open (new `queue_pump` command). When an agent hits a Claude usage limit the host pauses the queue and continues the agent after the reset; after a restart it adopts running agents and resumes interrupted ones if the board is set to resume automatically.
 
 ## [0.4.0-alpha.1] - 2026-11-29
 

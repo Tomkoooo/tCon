@@ -457,6 +457,17 @@ impl Runner {
         Ok(text.trim_end().to_string())
     }
 
+    /// Type `text` and Enter into the agent's terminal.
+    pub fn nudge(&self, root: &str, id: &str, text: &str) -> Result<(), String> {
+        let name = session_name(root, id);
+        if !self.alive(&name) {
+            return Err(format!("{id} has no running tmux session"));
+        }
+        let target = format!("={name}:");
+        self.tmux_ok(&["send-keys", "-t", &target, "-l", text])?;
+        self.tmux_ok(&["send-keys", "-t", &target, "Enter"]).map(|_| ())
+    }
+
     /// Host agents whose tmux session is gone: planners become `idle`, agents with a Claude
     /// session `interrupted` (resumable), others `idle`. Returns the ids it changed.
     pub fn reap(&self, root: &str) -> Vec<String> {

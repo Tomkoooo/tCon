@@ -25,6 +25,7 @@ pub mod error;
 pub mod events;
 pub mod projects;
 pub mod rpc;
+pub mod limits;
 pub mod runner;
 pub mod token;
 
@@ -46,6 +47,8 @@ pub struct AppState {
     pub watchers: Arc<Watchers>,
     pub runner: Runner,
     /// One pump at a time, so two triggers never start the same task twice.
+    pub limits: limits::Limits,
+    asked_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     pump_lock: parking_lot::Mutex<()>,
 }
 
@@ -75,6 +78,8 @@ impl AppState {
             bus,
             watchers,
             runner,
+            limits: limits::Limits::default(),
+            asked_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
         }))
     }
@@ -89,8 +94,36 @@ impl AppState {
         for p in projects::list(&self.work) {
             self.watchers.ensure(&p.root);
             self.runner.reap(&p.root);
+            self.limits.scan(&self.runner, &p.root);
+            self.limits.resume_due(&self.runner, &p.root);
             self.pump(&p.root, false);
         }
+    }
+
+    /// Continue interrupted agents (host restarted, tmux server gone) when the board's
+    /// `resumeInterrupted` is `auto`; with `ask` they stay `interrupted` for a person (or agent)
+    /// to resume, and an `agent.interrupted` event says so once. Each task is tried once per run.
+    pub fn restore(&self, root: &str) -> Vec<String> {
+        use tcon_core::agent::pump::AgentLauncher;
+        let state = tcon_core::tasks::load(root);
+        let asked = self.asked_resume.lock().clone();
+        let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
+        let auto = state.board.settings.resume_interrupted == "auto";
+        let mut resumed = vec![];
+        for id in ids {
+            self.asked_resume.lock().insert(id.clone());
+            if auto {
+                if self.runner.resume(root, &id, None).is_ok() {
+                    resumed.push(id);
+                }
+            } else {
+                let _ = self.bus.send(events::HostEvent {
+                    name: "agent.interrupted",
+                    data: serde_json::json!({ "root": root, "id": id }),
+                });
+            }
+        }
+        resumed
     }
 
     /// Start what the run queue allows in `root` (see `tcon_core::agent::pump`).
@@ -104,6 +137,8 @@ impl AppState {
         for p in projects::list(&self.work) {
             self.watchers.ensure(&p.root);
             self.runner.adopt(&p.root);
+            self.runner.reap(&p.root);
+            self.restore(&p.root);
         }
     }
 }

@@ -85,7 +85,8 @@ The engine emits these on the event stream (desktop: Tauri events, host: SSE):
 | Prompts | Done in Rust (`agent/prompt.rs`) |
 | Scheduler (`scheduler.ts`) | Ported (`agent/schedule.rs`, parity tests). The TS copy stays until the pump moves, because `agent.ts` still calls it |
 | Queue pump, reaper, resume | Done for the host: `agent/pump.rs` (launcher and event-sink traits, tested with a fake) drives `schedule.rs`; `tcon-host` pumps after queue changes and every 30 s, emits `queue.changed`, `waiting.changed`, `agent.state`, `agent.started`, `agent.exited`, reaps and adopts on start. Open: plan streams, desktop still uses `agent.ts`/`scheduler.ts` |
-| Usage limits, reserve, account switch | `limits.rs` parses; the state machine in `usageBudget.ts`/`autoSwitch.ts` is open |
-| Session tracking | `sessions.rs` is in Rust; the tracker in `claudeSessionTracker.ts` is open |
-| Review agent, restore after restart | Open |
+| Usage limits, reserve, account switch | Done for the host: `agent/limit_machine.rs` (hit, pause, resume), `tcon-host/src/limits.rs` (terminal scan, resume). `agent/budget.rs` is the pure port of `usageBudget.ts` and the rotation in `accountRotation.ts`, with tests, but nothing calls it yet: the host has no accounts. `autoSwitch.ts` (switching the active account) is open |
+| Session tracking | `sessions.rs` is in Rust. Host agents get their session id from `--session-id`, so they need no tracker. `claudeSessionTracker.ts` (panes in the desktop) is open |
+| Restore after restart | Done for the host: `agent/restore.rs` and `AppState::restore` (adopt, reap, resume with `resumeInterrupted: auto`). Desktop `store/workspace.ts` is open |
+| Review agent (`review.ts`) | Open |
 | PTY session manager with `EventSink` and ring buffers | Open |

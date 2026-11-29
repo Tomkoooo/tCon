@@ -127,6 +127,17 @@ the host pumps the queue after `tasks_set_queue`, `tasks_save_settings`, `agent_
 `oneShot` starts one task even while the queue is paused. A task that can't start becomes
 `failed` with a log line. Plan streams (approved plans) are not pumped by the host yet.
 
+**Usage limits.** Every 30 s the host looks at the last 15 lines of each running agent's
+terminal for Claude's limit message. On a hit the task becomes `limited`, the queue is paused
+(unless you had paused it) and `agent.limited` is sent. After the reset time plus a minute
+(one hour when the message has no time) the host types "Continue where you left off" into the
+live terminal, or resumes the session, sets `running`, sends `agent.resumed` and unpauses the
+queue if the limit paused it. Not on the host yet: usage reserve and switching accounts.
+
+**Restart.** On start the host adopts live agent sessions, marks vanished ones `interrupted`,
+and, with the board setting `resumeInterrupted: auto`, resumes the ones that have a Claude
+session (once per host run; with `ask` it sends `agent.interrupted` and leaves them).
+
 ## `GET /api/events`
 
 Server-Sent Events. A comment line is sent every 15 s as keep-alive.
