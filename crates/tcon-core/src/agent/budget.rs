@@ -118,22 +118,35 @@ pub fn check_budget(
                 reason: format!("{} usage {pct}% - {keep}% kept in reserve", w.label()),
             };
             // Several windows over budget: wait for the one that resets last.
-            let later = hit.as_ref().is_none_or(|h| {
-                cand.reset_at.unwrap_or(i64::MAX) > h.reset_at.unwrap_or(i64::MAX)
-            });
+            let later = hit
+                .as_ref()
+                .is_none_or(|h| cand.reset_at.unwrap_or(i64::MAX) > h.reset_at.unwrap_or(i64::MAX));
             if later {
                 hit = Some(cand);
             }
         }
     }
-    hit.unwrap_or(BudgetCheck { blocked: false, reset_at: None, reason: String::new(), window: None })
+    hit.unwrap_or(BudgetCheck {
+        blocked: false,
+        reset_at: None,
+        reason: String::new(),
+        window: None,
+    })
 }
 
 /// Board value (-1 = use the global one) -> effective reserve.
 pub fn effective_reserve(board: UsageReserve, global: UsageReserve) -> UsageReserve {
     UsageReserve {
-        session: if board.session < 0 { global.session } else { board.session },
-        weekly: if board.weekly < 0 { global.weekly } else { board.weekly },
+        session: if board.session < 0 {
+            global.session
+        } else {
+            board.session
+        },
+        weekly: if board.weekly < 0 {
+            global.weekly
+        } else {
+            board.weekly
+        },
     }
 }
 
@@ -201,10 +214,21 @@ mod tests {
 
     const NOW: i64 = 1_000_000_000_000;
     fn usage(w: UsageWindow, pct: u8, reset: Option<i64>) -> HashMap<UsageWindow, AccountUsage> {
-        [(w, AccountUsage { percent: Some(pct), reset_at: reset, at: NOW - 60_000 })].into()
+        [(
+            w,
+            AccountUsage {
+                percent: Some(pct),
+                reset_at: reset,
+                at: NOW - 60_000,
+            },
+        )]
+        .into()
     }
     fn lim(reset: Option<i64>) -> AccountLimit {
-        AccountLimit { limited_at: NOW - 1000, reset_at: reset }
+        AccountLimit {
+            limited_at: NOW - 1000,
+            reset_at: reset,
+        }
     }
     fn ids(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
@@ -212,7 +236,10 @@ mod tests {
 
     #[test]
     fn budget_blocks_at_the_reserve_and_not_without_data() {
-        let r = UsageReserve { session: 20, weekly: 0 };
+        let r = UsageReserve {
+            session: 20,
+            weekly: 0,
+        };
         let b = check_budget(r, &usage(UsageWindow::Session, 85, Some(NOW + HOUR)), NOW);
         assert!(b.blocked);
         assert_eq!(b.reset_at, Some(NOW + HOUR));
@@ -227,19 +254,42 @@ mod tests {
 
     #[test]
     fn budget_waits_for_the_window_that_resets_last() {
-        let r = UsageReserve { session: 10, weekly: 10 };
+        let r = UsageReserve {
+            session: 10,
+            weekly: 10,
+        };
         let mut u = usage(UsageWindow::Session, 95, Some(NOW + HOUR));
-        u.insert(UsageWindow::Weekly, AccountUsage { percent: Some(95), reset_at: Some(NOW + 48 * HOUR), at: NOW });
+        u.insert(
+            UsageWindow::Weekly,
+            AccountUsage {
+                percent: Some(95),
+                reset_at: Some(NOW + 48 * HOUR),
+                at: NOW,
+            },
+        );
         let b = check_budget(r, &u, NOW);
         assert_eq!(b.window, Some(UsageWindow::Weekly));
     }
 
     #[test]
     fn reserve_and_resume_fall_back_to_global() {
-        let g = UsageReserve { session: 10, weekly: 5 };
-        let e = effective_reserve(UsageReserve { session: -1, weekly: 0 }, g);
+        let g = UsageReserve {
+            session: 10,
+            weekly: 5,
+        };
+        let e = effective_reserve(
+            UsageReserve {
+                session: -1,
+                weekly: 0,
+            },
+            g,
+        );
         assert_eq!((e.session, e.weekly), (10, 0));
-        assert!(effective_resume("global", true) && !effective_resume("off", true) && effective_resume("on", false));
+        assert!(
+            effective_resume("global", true)
+                && !effective_resume("off", true)
+                && effective_resume("on", false)
+        );
         assert_eq!(resume_delay(NOW - 5, NOW), MIN_WAIT.max(RESET_MARGIN - 5));
         assert_eq!(resume_delay(NOW + HOUR, NOW), HOUR + RESET_MARGIN);
     }
@@ -250,11 +300,17 @@ mod tests {
         let limits: HashMap<String, AccountLimit> =
             [("b".to_string(), lim(Some(NOW + HOUR)))].into();
         let all = |_: &str| true;
-        assert_eq!(next_account(&order, "a", &all, &limits, NOW), Some("c".into()));
+        assert_eq!(
+            next_account(&order, "a", &all, &limits, NOW),
+            Some("c".into())
+        );
         let no_c = |id: &str| id != "c";
         assert_eq!(next_account(&order, "a", &no_c, &limits, NOW), None);
         // unknown `from` starts at index 0 like the TS (b is limited, so c)
-        assert_eq!(next_account(&order, "zzz", &all, &limits, NOW), Some("c".into()));
+        assert_eq!(
+            next_account(&order, "zzz", &all, &limits, NOW),
+            Some("c".into())
+        );
     }
 
     #[test]

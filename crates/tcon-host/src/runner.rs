@@ -465,7 +465,8 @@ impl Runner {
         }
         let target = format!("={name}:");
         self.tmux_ok(&["send-keys", "-t", &target, "-l", text])?;
-        self.tmux_ok(&["send-keys", "-t", &target, "Enter"]).map(|_| ())
+        self.tmux_ok(&["send-keys", "-t", &target, "Enter"])
+            .map(|_| ())
     }
 
     /// Host agents whose tmux session is gone: planners become `idle`, agents with a Claude

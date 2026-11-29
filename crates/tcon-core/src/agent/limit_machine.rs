@@ -85,9 +85,7 @@ impl LimitMachine {
     /// The board's limited agents were resumed. Returns true when the queue should be unpaused
     /// (the limit paused it, the user didn't).
     pub fn on_resumed(&mut self, root: &str) -> bool {
-        self.roots
-            .remove(root)
-            .is_some_and(|s| s.paused_by_limit)
+        self.roots.remove(root).is_some_and(|s| s.paused_by_limit)
     }
 
     pub fn resume_at(&self, root: &str) -> Option<i64> {
@@ -111,7 +109,10 @@ mod tests {
         assert!(p.log.starts_with("Paused - usage limit, resets "));
         assert!(!m.due("/p", NOW + 1000));
         assert!(m.due("/p", p.resume_at));
-        assert!(m.on_resumed("/p"), "the limit paused the queue, so it unpauses it");
+        assert!(
+            m.on_resumed("/p"),
+            "the limit paused the queue, so it unpauses it"
+        );
         assert!(!m.due("/p", p.resume_at + 1));
     }
 
@@ -136,8 +137,14 @@ mod tests {
     #[test]
     fn reset_in_the_past_still_waits_the_minimum_and_no_reset_uses_the_cooldown() {
         let mut m = LimitMachine::default();
-        assert_eq!(m.on_hit("/a", false, Some(NOW / 1000 - 500), NOW).resume_at, NOW + MIN_WAIT);
-        assert_eq!(m.on_hit("/b", false, None, NOW).resume_at, NOW + NO_RESET_COOLDOWN);
+        assert_eq!(
+            m.on_hit("/a", false, Some(NOW / 1000 - 500), NOW).resume_at,
+            NOW + MIN_WAIT
+        );
+        assert_eq!(
+            m.on_hit("/b", false, None, NOW).resume_at,
+            NOW + NO_RESET_COOLDOWN
+        );
         assert!(m.on_hit("/b", false, None, NOW).log == "Paused - usage limit");
     }
 

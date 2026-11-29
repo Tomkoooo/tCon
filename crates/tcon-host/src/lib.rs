@@ -23,9 +23,9 @@ use tower_http::services::{ServeDir, ServeFile};
 pub mod auth;
 pub mod error;
 pub mod events;
+pub mod limits;
 pub mod projects;
 pub mod rpc;
-pub mod limits;
 pub mod runner;
 pub mod token;
 

@@ -100,7 +100,11 @@ pub fn sched_input(state: &BoardState, live: &HashSet<String>, one_shot: bool) -
         running: running_ids(state, live),
         max_agents: (s.max_agents as usize).max(1),
         run_mode: RunMode::parse(&s.run_mode),
-        batch_size: if s.batch_size == 0 { 2 } else { s.batch_size as usize },
+        batch_size: if s.batch_size == 0 {
+            2
+        } else {
+            s.batch_size as usize
+        },
         batch: state.board.batch.clone(),
         paused: s.paused,
         one_shot,
@@ -128,7 +132,10 @@ pub fn pump(
         let r = schedule(&input);
         if last_waiting.as_ref() != Some(&r.waiting) {
             if last_waiting.is_some() || !r.waiting.is_empty() {
-                sink.emit("waiting.changed", json!({ "root": root, "waiting": r.waiting }));
+                sink.emit(
+                    "waiting.changed",
+                    json!({ "root": root, "waiting": r.waiting }),
+                );
             }
             last_waiting = Some(r.waiting.clone());
         }
@@ -144,7 +151,10 @@ pub fn pump(
             .cloned()
             .collect();
         if tasks::set_queue(root, rest.clone(), r.batch.clone()).is_ok() {
-            sink.emit("queue.changed", json!({ "root": root, "queue": rest, "batch": r.batch }));
+            sink.emit(
+                "queue.changed",
+                json!({ "root": root, "queue": rest, "batch": r.batch }),
+            );
         }
         let mut progressed = false;
         for id in &r.start {
@@ -241,24 +251,44 @@ mod tests {
         s.max_agents = max;
         tasks::save_settings(root, s).unwrap();
         let ids: Vec<String> = (0..n)
-            .map(|i| tasks::create(root, &format!("t{i}"), "", "todo").unwrap().id)
+            .map(|i| {
+                tasks::create(root, &format!("t{i}"), "", "todo")
+                    .unwrap()
+                    .id
+            })
             .collect();
         for id in &ids {
-            tasks::update(root, id, TaskPatch { agent: Some("queued".into()), ..Default::default() }).unwrap();
+            tasks::update(
+                root,
+                id,
+                TaskPatch {
+                    agent: Some("queued".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         }
         tasks::set_queue(root, ids.clone(), None).unwrap();
         ids
     }
 
     fn agent_of(root: &str, id: &str) -> String {
-        tasks::load(root).tasks.into_iter().find(|t| t.id == id).unwrap().agent
+        tasks::load(root)
+            .tasks
+            .into_iter()
+            .find(|t| t.id == id)
+            .unwrap()
+            .agent
     }
 
     #[test]
     fn starts_up_to_max_agents_and_keeps_the_rest_queued() {
         let root = project();
         let ids = queue_n(&root, 3, 2);
-        let fake = Fake { live: Mutex::default(), fail: HashSet::new() };
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        };
         let rec = Rec(Mutex::default());
         let r = pump(&root, &fake, &rec, false);
         assert_eq!(r.started, ids[..2].to_vec());
@@ -267,8 +297,19 @@ mod tests {
         assert!(rec.0.lock().contains(&"queue.changed".to_string()));
         // A slot frees up: the next pump starts the last one.
         fake.live.lock().remove(&ids[0]);
-        tasks::update(&root, &ids[0], TaskPatch { agent: Some("done".into()), ..Default::default() }).unwrap();
-        assert_eq!(pump(&root, &fake, &rec, false).started, vec![ids[2].clone()]);
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                agent: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            pump(&root, &fake, &rec, false).started,
+            vec![ids[2].clone()]
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -279,9 +320,15 @@ mod tests {
         let mut s = tasks::load(&root).board.settings;
         s.paused = true;
         tasks::save_settings(&root, s).unwrap();
-        let fake = Fake { live: Mutex::default(), fail: HashSet::new() };
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        };
         assert!(pump(&root, &fake, &NullSink, false).started.is_empty());
-        assert_eq!(pump(&root, &fake, &NullSink, true).started, vec![ids[0].clone()]);
+        assert_eq!(
+            pump(&root, &fake, &NullSink, true).started,
+            vec![ids[0].clone()]
+        );
         assert_eq!(agent_of(&root, &ids[1]), "queued");
         let _ = fs::remove_dir_all(&root);
     }
@@ -290,13 +337,36 @@ mod tests {
     fn dependencies_wait_and_report_why() {
         let root = project();
         let ids = queue_n(&root, 2, 2);
-        tasks::update(&root, &ids[1], TaskPatch { depends: Some(vec![ids[0].clone()]), ..Default::default() }).unwrap();
+        tasks::update(
+            &root,
+            &ids[1],
+            TaskPatch {
+                depends: Some(vec![ids[0].clone()]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         // Make the dependency not startable: take it out of the queue but leave it in todo.
-        tasks::update(&root, &ids[0], TaskPatch { agent: Some("idle".into()), ..Default::default() }).unwrap();
-        let fake = Fake { live: Mutex::default(), fail: HashSet::new() };
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                agent: Some("idle".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        };
         let r = pump(&root, &fake, &NullSink, false);
         assert!(r.started.is_empty());
-        assert!(r.waiting[&ids[1]].starts_with("Waits for"), "{:?}", r.waiting);
+        assert!(
+            r.waiting[&ids[1]].starts_with("Waits for"),
+            "{:?}",
+            r.waiting
+        );
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -304,7 +374,10 @@ mod tests {
     fn a_failed_start_marks_the_task_failed_and_the_queue_goes_on() {
         let root = project();
         let ids = queue_n(&root, 2, 1);
-        let fake = Fake { live: Mutex::default(), fail: [ids[0].clone()].into() };
+        let fake = Fake {
+            live: Mutex::default(),
+            fail: [ids[0].clone()].into(),
+        };
         let r = pump(&root, &fake, &NullSink, false);
         assert_eq!(r.failed.len(), 1);
         assert_eq!(agent_of(&root, &ids[0]), "failed");

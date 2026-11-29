@@ -534,7 +534,12 @@ async fn queue_pump_starts_up_to_max_agents_in_tmux() {
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
     let mut settings = st["board"]["settings"].clone();
     settings["maxAgents"] = json!(2);
-    rpc(&e.st, "tasks_save_settings", json!({ "root": r, "settings": settings })).await;
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings }),
+    )
+    .await;
     let mut rx = e.st.bus.subscribe();
     for id in ["T-1", "T-2", "T-3"] {
         rpc(
@@ -603,11 +608,22 @@ async fn usage_limit_pauses_the_queue_and_resumes_after_the_reset() {
     }
     Arc::get_mut(&mut e.st).unwrap().runner.claude = p.to_string_lossy().into_owned();
     let r = e.proj.clone();
-    rpc(&e.st, "task_create", json!({ "root": r, "title": "limited", "status": "todo" })).await;
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "limited", "status": "todo" }),
+    )
+    .await;
     let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     let task = |st: &Value| -> Value {
-        st["tasks"].as_array().unwrap().iter().find(|t| t["id"] == "T-1").unwrap().clone()
+        st["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "T-1")
+            .unwrap()
+            .clone()
     };
     let mut hit = vec![];
     for _ in 0..40 {
@@ -620,13 +636,21 @@ async fn usage_limit_pauses_the_queue_and_resumes_after_the_reset() {
     assert_eq!(hit, vec!["T-1".to_string()]);
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
     assert_eq!(task(&st)["agent"], "limited");
-    assert_eq!(st["board"]["settings"]["paused"], true, "the limit pauses the queue");
+    assert_eq!(
+        st["board"]["settings"]["paused"], true,
+        "the limit pauses the queue"
+    );
 
     // Not due yet.
     assert!(e.st.limits.resume_due(&e.st.runner, &r).is_empty());
     // Two hours later: the live agent is nudged and the queue is unpaused.
-    e.st.limits.skew_ms.store(2 * 3600 * 1000, std::sync::atomic::Ordering::Relaxed);
-    assert_eq!(e.st.limits.resume_due(&e.st.runner, &r), vec!["T-1".to_string()]);
+    e.st.limits
+        .skew_ms
+        .store(2 * 3600 * 1000, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        e.st.limits.resume_due(&e.st.runner, &r),
+        vec!["T-1".to_string()]
+    );
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
     assert_eq!(task(&st)["agent"], "running");
     assert_eq!(st["board"]["settings"]["paused"], false);
@@ -647,26 +671,49 @@ async fn restart_adopts_live_agents_and_resumes_interrupted_ones() {
     Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
     let r = e.proj.clone();
     for _ in 0..3 {
-        rpc(&e.st, "task_create", json!({ "root": r, "title": "x", "status": "todo" })).await;
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": "x", "status": "todo" }),
+        )
+        .await;
     }
     // T-1 runs and survives the "restart", T-2 died with its session id, T-3 died without one.
     rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
     let sid = "0b0b0b0b-1111-4222-8333-444444444444";
     rpc(&e.st, "task_update", json!({ "root": r, "id": "T-2", "patch": { "agent": "running", "session": sid, "paneId": "tmux:tcon-demo-T-2" } })).await;
     rpc(&e.st, "task_update", json!({ "root": r, "id": "T-3", "patch": { "agent": "running", "paneId": "tmux:tcon-demo-T-3" } })).await;
-    rpc(&e.st, "task_update", json!({ "root": r, "id": "T-1", "patch": { "paneId": "" } })).await;
+    rpc(
+        &e.st,
+        "task_update",
+        json!({ "root": r, "id": "T-1", "patch": { "paneId": "" } }),
+    )
+    .await;
 
     // "ask": nothing is resumed on its own.
     e.st.adopt_all();
     let agent_of = |st: &Value, id: &str| -> String {
-        st["tasks"].as_array().unwrap().iter().find(|t| t["id"] == id).unwrap()["agent"]
+        st["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap()["agent"]
             .as_str()
             .unwrap()
             .to_string()
     };
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
     assert_eq!(agent_of(&st, "T-1"), "running");
-    assert_eq!(st["tasks"].as_array().unwrap().iter().find(|t| t["id"] == "T-1").unwrap()["paneId"], "tmux:tcon-demo-T-1");
+    assert_eq!(
+        st["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "T-1")
+            .unwrap()["paneId"],
+        "tmux:tcon-demo-T-1"
+    );
     assert_eq!(agent_of(&st, "T-2"), "interrupted");
     assert_eq!(agent_of(&st, "T-3"), "idle");
     assert!(!e.st.runner.alive("tcon-demo-T-2"));
@@ -674,7 +721,12 @@ async fn restart_adopts_live_agents_and_resumes_interrupted_ones() {
     // "auto": a second restart resumes the one with a session.
     let mut settings = st["board"]["settings"].clone();
     settings["resumeInterrupted"] = json!("auto");
-    rpc(&e.st, "tasks_save_settings", json!({ "root": r, "settings": settings })).await;
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings }),
+    )
+    .await;
     assert_eq!(e.st.restore(&r), vec!["T-2".to_string()]);
     assert!(e.st.runner.alive("tcon-demo-T-2"));
     assert!(e.st.restore(&r).is_empty(), "tried once per run");

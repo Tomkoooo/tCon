@@ -7,7 +7,11 @@ use crate::tasks::BoardState;
 
 /// Ids of `interrupted` tasks with a valid Claude session id and no live terminal that were not
 /// offered yet (`asked`, so each is tried once per run: a session that dies again isn't looped).
-pub fn restorable(state: &BoardState, alive: &HashSet<String>, asked: &HashSet<String>) -> Vec<String> {
+pub fn restorable(
+    state: &BoardState,
+    alive: &HashSet<String>,
+    asked: &HashSet<String>,
+) -> Vec<String> {
     state
         .tasks
         .iter()
@@ -37,7 +41,12 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn task(id: &str, agent: &str, session: &str) -> Task {
-        Task { id: id.into(), agent: agent.into(), session: session.into(), ..Default::default() }
+        Task {
+            id: id.into(),
+            agent: agent.into(),
+            session: session.into(),
+            ..Default::default()
+        }
     }
 
     #[test]

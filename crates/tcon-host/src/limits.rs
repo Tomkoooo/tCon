@@ -37,14 +37,25 @@ impl Limits {
         let mut hit_ids = vec![];
         let state = tasks::load(root);
         for t in &state.tasks {
-            if !matches!(t.agent.as_str(), "running" | "blocked") || !t.pane_id.starts_with(crate::runner::PANE_PREFIX) {
+            if !matches!(t.agent.as_str(), "running" | "blocked")
+                || !t.pane_id.starts_with(crate::runner::PANE_PREFIX)
+            {
                 continue;
             }
-            if self.quiet.lock().get(&format!("{root}#{}", t.id)).is_some_and(|&u| u > now) {
+            if self
+                .quiet
+                .lock()
+                .get(&format!("{root}#{}", t.id))
+                .is_some_and(|&u| u > now)
+            {
                 continue;
             }
-            let Ok(text) = runner.tail(root, &t.id, SCAN_LINES) else { continue };
-            let Some(hit) = detect(&text, Local::now()) else { continue };
+            let Ok(text) = runner.tail(root, &t.id, SCAN_LINES) else {
+                continue;
+            };
+            let Some(hit) = detect(&text, Local::now()) else {
+                continue;
+            };
             let paused = tasks::load(root).board.settings.paused;
             let plan = self.machine.lock().on_hit(root, paused, hit.reset_at, now);
             let patch = TaskPatch {
@@ -87,7 +98,11 @@ impl Limits {
             let name = crate::runner::session_name(root, &t.id);
             let ok = if runner.alive(&name) {
                 runner
-                    .nudge(root, &t.id, &format!("Continue where you left off on task {}.", t.id))
+                    .nudge(
+                        root,
+                        &t.id,
+                        &format!("Continue where you left off on task {}.", t.id),
+                    )
                     .is_ok()
                     && tasks::update(
                         root,
@@ -103,7 +118,9 @@ impl Limits {
                 runner.resume(root, &t.id, None).is_ok()
             };
             if ok {
-                self.quiet.lock().insert(format!("{root}#{}", t.id), now + QUIET_MS);
+                self.quiet
+                    .lock()
+                    .insert(format!("{root}#{}", t.id), now + QUIET_MS);
                 let _ = runner.bus.send(HostEvent {
                     name: "agent.resumed",
                     data: json!({ "root": root, "id": t.id }),
