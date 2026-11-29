@@ -1,7 +1,7 @@
 //! File system: listing, reading/writing text, project dir creation, watching.
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -108,28 +108,7 @@ pub(crate) fn read_text_sync(path: &str) -> Result<FileContent, String> {
     Ok(FileContent { content: String::from_utf8_lossy(&buf).into_owned(), is_binary: false, too_large: false, size })
 }
 
-pub(crate) fn write_text_sync(path: &str, content: &str) -> Result<(), String> {
-    // Write through symlinks to the real file so the link itself is preserved.
-    let target: PathBuf = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-    let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let fname = target.file_name().ok_or("invalid file path")?.to_string_lossy().into_owned();
-    let nanos = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let tmp = dir.join(format!(".{fname}.tcon-tmp-{}-{nanos}", std::process::id()));
-    let res = (|| -> std::io::Result<()> {
-        let mut f = fs::File::create(&tmp)?;
-        f.write_all(content.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        if let Ok(m) = fs::metadata(&target) {
-            fs::set_permissions(&tmp, m.permissions())?;
-        }
-        fs::rename(&tmp, &target)
-    })();
-    if res.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    res.map_err(e2s)
-}
+pub(crate) use tcon_core::fsutil::write_text_sync;
 
 pub(crate) fn create_project_dir_sync(path: &str, git_init: bool) -> Result<(), String> {
     fs::create_dir_all(path).map_err(e2s)?;

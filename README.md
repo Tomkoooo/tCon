@@ -192,7 +192,7 @@ Checks run in CI on every branch and pull request:
 ```bash
 npx tsc --noEmit
 npm test
-cd src-tauri && cargo test
+cargo test --workspace
 ```
 
 ### Releases

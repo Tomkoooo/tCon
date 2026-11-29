@@ -62,17 +62,41 @@ jobs:
           toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
       # NOTE: `cargo fmt --check` is intentionally not run yet: the code base is not
-      # rustfmt-clean. Run `cargo fmt` in src-tauri once, then add the check here.
+      # rustfmt-clean. Run `cargo fmt` once, then add the check here.
       # NOTE: clippy runs without `-D warnings` until existing warnings are fixed.
       - name: Clippy
-        working-directory: src-tauri
-        run: cargo clippy --all-targets
+        run: cargo clippy --workspace --all-targets
       - name: Test
-        working-directory: src-tauri
-        run: cargo test
+        run: cargo test --workspace
+
+  # The core crate alone, on a runner without WebKit/GTK: proves it stays Tauri-free
+  # (a tauri dependency would fail to build here) and gives fast feedback.
+  core:
+    name: Core crate (no Tauri)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: core
+      - name: No tauri in the dependency tree
+        run: |
+          if cargo tree -p tcon-core -e normal,build --prefix none | grep -E '^(tauri|wry|webkit2gtk|gtk) '; then
+            echo "tcon-core must not depend on Tauri/WebKit"; exit 1
+          fi
+      - name: Clippy
+        run: cargo clippy -p tcon-core --all-targets
+      - name: Test
+        run: cargo test -p tcon-core
 
   macos-build:
     name: macOS build smoke test
@@ -92,8 +116,6 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
       - run: npm ci --ignore-scripts
       - run: npm run tauri build -- --no-bundle
 
@@ -118,5 +140,4 @@ jobs:
         with:
           tool: cargo-audit
       - name: cargo audit
-        working-directory: src-tauri
         run: cargo audit

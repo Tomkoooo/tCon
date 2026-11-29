@@ -1,0 +1,17 @@
+//! tCon's Tauri-free core: the code a headless host (container, phone bridge) needs, without
+//! WebKit. The desktop app (`src-tauri`) wraps these functions in `#[tauri::command]`s.
+//!
+//! - [`tasks`]: the per-project task board in `.tcon/`.
+//! - [`sessions`]: Claude Code session ids per pane, and copying transcripts between accounts.
+//! - [`agent_worktree`]: git worktrees for task agents.
+//! - [`osc`], [`limits`]: parsing terminal output (program status, usage-limit messages).
+//! - [`process`], [`env`], [`fsutil`], [`ansi`]: helpers the above share with the app.
+pub mod agent_worktree;
+pub mod ansi;
+pub mod env;
+pub mod fsutil;
+pub mod limits;
+pub mod osc;
+pub mod process;
+pub mod sessions;
+pub mod tasks;
