@@ -1,17 +1,26 @@
 # tCon devbox
 
-A container image that is a dev box (git, gh, Node, Rust, Claude CLI, tmux, Tauri build libs) and the future
-tCon host. It starts a web terminal ([ttyd](https://github.com/tsl0922/ttyd)) and exposes it **only** to your
-[Tailscale](https://tailscale.com) tailnet with `tailscale serve`. There are no published ports and no Docker socket.
+A container image that is a dev box (git, gh, Node, Rust, Claude CLI, tmux, Tauri build libs) and the tCon host.
+It runs `tcon-host` (board API + the phone web app) and a web terminal ([ttyd](https://github.com/tsl0922/ttyd)), and
+exposes them **only** to your [Tailscale](https://tailscale.com) tailnet with `tailscale serve`.
+There are no published ports and no Docker socket.
 
 ```
-phone / laptop --(tailnet, HTTPS)--> tailscale serve :443 --> ttyd 127.0.0.1:7681 --> tmux session "main"
+phone / laptop --(tailnet, HTTPS)--> tailscale serve :443
+    /      --> tcon-host 127.0.0.1:8787  (web app + /api, bearer token)
+    /term  --> ttyd      127.0.0.1:7681  (basic auth) --> tcon-attach --> tmux
 ```
+
+- `/` is the phone web app (add it to the home screen). Sign in with the token from `tcon-host token`.
+- `/term/` is the terminal: without arguments the shared tmux session `main`; `/term/?arg=tcon-<project>-<task>`
+  attaches to an agent's session (the app's "Open terminal" button does this). `tcon-attach` refuses any other name.
+- Without a `tcon-host` binary the box behaves as before: ttyd on `/`.
 
 ## What is in the image
 
 - Debian bookworm, non-root user `tcon` (uid 1000), `HOME=/home/tcon`, work dir `/work`.
 - git, gh, tmux, ripgrep, jq, sqlite3, build-essential, tini, the Tauri Linux libs from CI (so `cargo test` in `src-tauri` works).
+- `tcon-host` (in `/usr/local/bin`) and the web app (`/usr/local/share/tcon-web`), built from the repository at `TCON_REF`.
 - Node 22 and ttyd (checksum verified), Rust (pinned, with clippy), Claude CLI (installed in `~/.local`, updates itself), Tailscale.
 - `tcon-cleanup [days] [root]`: removes `src-tauri/target` of git worktrees older than 7 days and prints disk usage.
 
@@ -19,7 +28,7 @@ phone / laptop --(tailnet, HTTPS)--> tailscale serve :443 --> ttyd 127.0.0.1:768
 
 ```sh
 uname -m   # on the server: x86_64 -> linux/amd64, aarch64 -> linux/arm64
-docker buildx build --platform linux/amd64 -t <registry>/tcon-devbox:0.1 --push deploy/devbox
+docker buildx build --platform linux/amd64 --build-arg TCON_REF=<tag> -t <registry>/tcon-devbox:0.2 --push deploy/devbox
 docker builder prune -f   # remove the build cache afterwards
 ```
 
@@ -71,6 +80,32 @@ echo .tcon >> /work/tCon/.git/info/exclude
 Back the board up every few minutes from a tmux window, for example
 `while true; do (cd /work/tcon-boards && git add -A && git commit -qm "board $(date +%F-%H%M)"; git pull --rebase -q && git push -q); sleep 300; done`.
 
+## tcon-host: start, supervise, update
+
+The entrypoint starts `tcon-host serve --bind 127.0.0.1:8787 --work /work --web <dir>` in a restart loop (3 s pause), so a
+crash comes back by itself. Agents run in tmux sessions and survive a host restart; after a container restart the host
+marks the lost ones `interrupted` and the card has a **Resume** button.
+The binary and web app are picked in this order: `~/bin/tcon-host` and `~/share/tcon-web` (home volume, survive restarts),
+then the copies baked into the image. Get the sign-in token with `tcon-host token`.
+
+Update without rebuilding the image (from the terminal on the phone, in a tmux window; one cargo build at a time):
+
+```sh
+cd /work/tCon && git pull --ff-only          # or: git switch --detach <tag>
+cargo build --release -p tcon-host
+npm ci --ignore-scripts && npm run build:pwa
+mkdir -p ~/bin ~/share
+install -m 0755 target/release/tcon-host ~/bin/tcon-host.new && mv ~/bin/tcon-host.new ~/bin/tcon-host
+rm -rf ~/share/tcon-web.new && cp -r dist-pwa ~/share/tcon-web.new && rm -rf ~/share/tcon-web && mv ~/share/tcon-web.new ~/share/tcon-web
+pkill -x tcon-host    # the loop starts the new one in 3 s; the web app is served from disk, reload the page
+```
+
+Delete `~/bin/tcon-host` and `~/share/tcon-web` to go back to the image's copies.
+Until the image has a `tcon-host`, start it by hand in a tmux window named `host`:
+`tmux new-window -d -n host 'while true; do ~/bin/tcon-host serve --work /work --web ~/share/tcon-web; sleep 3; done'`,
+then `tailscale --socket=/tmp/tailscaled.sock serve --bg --https=443 --set-path=/ http://127.0.0.1:8787`
+(the terminal route needs the new entrypoint: ttyd must run with `-b /term -a`).
+
 ## Working from the phone
 
 - Open the URL, "Add to Home Screen".
@@ -80,6 +115,9 @@ Back the board up every few minutes from a tmux window, for example
 
 ## Checks
 
+- On cellular with Tailscale on: open the installed app, see the boards, start an agent, "Open terminal", approve a prompt, stop it.
+- `sironic-infra stack restart tcon-devbox --container devbox`: the host comes back, the running card shows `interrupted`, Resume works.
+- `/term/?arg=foo` and `/term/?arg=tcon-x;ls` end with "refusing this session name".
 - Without `TTYD_CREDENTIAL` the container exits with a clear message.
 - The URL does not answer without Tailscale (try the tailnet name and the LAN IP with Tailscale off).
 - After a redeploy the logins and `/work` are still there.

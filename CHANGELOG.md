@@ -16,6 +16,7 @@ Each release's section becomes its GitHub release notes.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 - A container image for running tCon's agent tools (Claude, git, Rust, Node) on a server, reachable over Tailscale from a phone. See `deploy/devbox/README.md`.
 - **Claude integration panel** (Settings → Claude integration): the tcon-tasks skill version for every Claude account (✓ current, ⚠ old, ✗ missing), with **Update all**, **Check now** and **Repair links** for accounts whose shared folders (skills, CLAUDE.md, settings…) aren't linked to `~/.claude`. It also lists leftover account folders you can remove, and copies the skill into a project's `.claude/skills` for cloud sessions. The status bar shows "Skill update" when something needs attention; the command palette has **tCon: Update Claude Integration**.
+- The devbox image now runs `tcon-host` and the phone web app behind `tailscale serve` (app on `/`, terminal on `/term`), restarts the host if it dies, and lets the app's "Open terminal" attach to an agent's tmux session. The host and web app can be updated from the box without rebuilding the image.
 
 ### Changed
 - Agents start with much shorter prompts and read only the protocol file for their job (work, plan, review) instead of the whole protocol, saving input tokens on every launch. Reinstall the skill from the board menu to get the new files.
