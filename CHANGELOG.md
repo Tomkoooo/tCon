@@ -13,6 +13,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Changed
 - Agents start with much shorter prompts and read only the protocol file for their job (work, plan, review) instead of the whole protocol, saving input tokens on every launch. Reinstall the skill from the board menu to get the new files.
+- The Help page (F1) is up to date: a new **What's new** section, and help for usage reserve and the 5-hour usage chip, phased plans, the review agent, worktrees per task, adding tasks to the queue, pinned web apps, bookmark folders, the agent banner, offline pause, the tCon Brand theme and the app icon choices, with the correct setting names.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 - The Classic, Light and Graphite app icon variants, the menu bar (tray) icon and the window favicon now use the new logo too.
 
