@@ -5,6 +5,9 @@ import { MODEL_SETTING, modelLabel, normalizeModel } from "../claudeModel";
 import { ClaudeMark, Icon } from "./icons";
 import { AgentStatusItem } from "./tasks/AgentStatus";
 import { useRemote } from "../remote/bridge";
+import "../remote/hosts.css";
+import { STATE_LABEL, useHostOf } from "../remote/hosts";
+import { splitRemotePath } from "../remote/paths";
 
 export function StatusBar() {
   const project = useWorkspace((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : null));
@@ -25,6 +28,7 @@ export function StatusBar() {
   const override = project?.claudeModel ? normalizeModel(project.claudeModel) : null;
   const model = override ?? globalModel;
   const remote = useRemote((s) => s.status);
+  const remoteHost = useHostOf(project?.rootPath);
   const remoteConnected = remote?.connected.length ?? 0;
   const remotePending = remote?.pending.length ?? 0;
 
@@ -32,7 +36,13 @@ export function StatusBar() {
     <div className="statusbar">
       {project && (
         <>
-          <span className="sb-item path" title={project.rootPath}>{project.rootPath.replace(/^\/Users\/[^/]+/, "~")}</span>
+          <span className="sb-item path" title={project.rootPath}>{(splitRemotePath(project.rootPath)?.path ?? project.rootPath).replace(/^\/Users\/[^/]+/, "~")}</span>
+          {remoteHost && (
+            <button className="sb-item clickable" title={`Remote host ${remoteHost.name}: ${STATE_LABEL[remoteHost.state]}${remoteHost.error ? ` (${remoteHost.error})` : ""}`} onClick={() => setModal({ kind: "profiles", section: "remote-hosts" })}>
+              <span className={`host-dot ${remoteHost.state}`} />
+              {remoteHost.name}{remoteHost.state === "online" ? (remoteHost.latencyMs != null ? ` · ${remoteHost.latencyMs} ms` : "") : ` · ${STATE_LABEL[remoteHost.state]}`}
+            </button>
+          )}
           {git?.isRepo && (
             <button className="sb-item clickable" title="Source Control (⇧⌘G)" onClick={() => updateProject(project.id, { sidebarOpen: true, sidebarTab: "git" })}>
               <Icon name="branch" size={12} />

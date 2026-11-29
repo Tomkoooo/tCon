@@ -6,6 +6,7 @@
 // transport with `setTransport`, and the rest of the UI doesn't change.
 import { Channel as TauriChannel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen, type Event, type UnlistenFn } from "@tauri-apps/api/event";
+import { hasRemotePath } from "./remote/paths";
 
 export type { Event, UnlistenFn };
 
@@ -18,9 +19,13 @@ export interface Transport {
   listen<T>(event: string, cb: (e: Event<T>) => void): Promise<UnlistenFn>;
 }
 
-/** Desktop transport: Tauri IPC. */
+/**
+ * Desktop transport: Tauri IPC. A call that names a folder on another tCon (`tcon-remote://…`,
+ * src/remote/paths.ts) goes to the Rust remote client, which runs it on that host (T-44).
+ * The webview never opens a network connection itself.
+ */
 export const tauriTransport: Transport = {
-  invoke: (cmd, args) => tauriInvoke(cmd, args),
+  invoke: (cmd, args) => (args && hasRemotePath(args) ? tauriInvoke("remote_call", { cmd, args }) : tauriInvoke(cmd, args)),
   listen: (event, cb) => tauriListen(event, cb),
 };
 

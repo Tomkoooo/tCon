@@ -106,7 +106,7 @@ lines. Rotation is T-42's job (keep it simple: rotate at ~5 MB, keep 3 files).
 - [x] No request is processed before `Authenticator::verify`; the only unsigned message is a pairing
   request, which needs the one-time secret and is rate limited. Unauthenticated sockets are dropped
   after 30 s (pairing: after the approval window), five failed messages close a socket, 16 sockets at most,
-  64 KB per message.
+  512 KiB per message (large enough to save a source file from a remote workspace).
 - [x] The device store is persisted after every accepted request (done in `verify`).
 - [x] Per-request audit entries including denials (`pane.write`/`pane.resize` excluded: keystrokes).
   Log rotation is not done yet.

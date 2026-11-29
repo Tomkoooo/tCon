@@ -32,6 +32,9 @@ pub const REMOTE_COMMANDS: &[&str] = &[
     "git_diff",
     "git_commit_details",
     "git_commit_diff",
+    // Writes. Same power as a terminal (a file or a git hook can run code), so `terminal` scope only.
+    "fs_write_text",
+    "git_op",
 ];
 
 /// Names that must never be remote, even if someone adds them to the list by mistake.
@@ -41,7 +44,7 @@ const NEVER_REMOTE: &[&str] = &[
     "claude_auth_status", "claude_auth_logout", "account_prepare_dir", "security_audit",
     "security_fix_permissions", "security_keychain_acl", "config_init", "config_read", "config_write",
     "background_apply", "chrome_link_native_hosts", "browser_import", "browser_import_sources",
-    "git_op", "fs_write_text", "fs_create_project_dir",
+    "fs_create_project_dir",
     // Host mode itself: pairing, devices, listener settings, keep-awake. Desktop UI only.
     "remote_apply", "remote_status", "remote_pair_start", "remote_pair_cancel", "remote_pair_pending",
     "remote_pair_confirm", "remote_pair_reject", "remote_devices", "remote_revoke", "remote_disconnect_all",
@@ -59,6 +62,7 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
     }
     Some(match cmd {
         "task_create" | "task_update" => Scope::Tasks,
+        "fs_write_text" | "git_op" => Scope::Terminal,
         _ => Scope::View,
     })
 }
@@ -159,6 +163,16 @@ impl RemotePatch {
     }
 }
 #[derive(Deserialize)]
+struct WriteArgs {
+    path: String,
+    content: String,
+}
+#[derive(Deserialize)]
+struct GitOpArgs {
+    path: String,
+    op: crate::cli::GitOp,
+}
+#[derive(Deserialize)]
 struct CommitArgs {
     root: String,
     id: String,
@@ -245,6 +259,16 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
             check(&a.root)?;
             out(git::git_commit_details(a.root, a.id).await)
         }
+        "fs_write_text" => {
+            let a: WriteArgs = arg(&args)?;
+            check(&a.path)?;
+            out(fs::fs_write_text(a.path, a.content).await)
+        }
+        "git_op" => {
+            let a: GitOpArgs = arg(&args)?;
+            check(&a.path)?;
+            out(crate::cli::git_op(a.path, a.op).await)
+        }
         "git_commit_diff" => {
             let a: CommitArgs = arg(&args)?;
             check(&a.root)?;
@@ -255,11 +279,11 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Command names registered in `generate_handler!` (same parsing as build.rs).
-    fn registered() -> Vec<String> {
+    pub(crate) fn registered() -> Vec<String> {
         let lib = include_str!("../lib.rs");
         let start = lib.find("generate_handler![").expect("generate_handler!");
         let body = &lib[start + "generate_handler![".len()..];
@@ -304,6 +328,8 @@ mod tests {
         }
         assert_eq!(scope_for("task_update"), Some(Scope::Tasks));
         assert_eq!(scope_for("git_status"), Some(Scope::View));
+        assert_eq!(scope_for("fs_write_text"), Some(Scope::Terminal));
+        assert_eq!(scope_for("git_op"), Some(Scope::Terminal));
         assert_eq!(scope_for("pty_write"), None);
     }
 

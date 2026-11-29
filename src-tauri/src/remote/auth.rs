@@ -671,6 +671,24 @@ impl DeviceKey {
         Self { key: SigningKey::from_bytes(&random::<32>()), counter: 0 }
     }
 
+    /// Rebuild a stored key (the desktop client keeps it in `~/.tcon/remote/hosts.json`).
+    pub fn from_secret(secret_b64: &str, counter: u64) -> Result<Self, AuthError> {
+        Ok(Self { key: SigningKey::from_bytes(&decode32(secret_b64, "device key")?), counter })
+    }
+
+    pub fn secret_b64(&self) -> String {
+        B64.encode(self.key.to_bytes())
+    }
+
+    pub fn counter(&self) -> u64 {
+        self.counter
+    }
+
+    /// Never go backwards: a restarted client continues above anything the host has seen.
+    pub fn raise_counter(&mut self, at_least: u64) {
+        self.counter = self.counter.max(at_least);
+    }
+
     pub fn public(&self) -> [u8; 32] {
         self.key.verifying_key().to_bytes()
     }

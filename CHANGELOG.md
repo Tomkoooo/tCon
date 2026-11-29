@@ -9,9 +9,11 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **Host mode (alpha): control this tCon from another device.** Turn it on in Settings → Remote (off by default). The listener is built into the app, so there is nothing else to run. Pair a device once with a one-time link and approve it on this computer, choosing what it may do: look at boards (View), also create and queue tasks (Tasks), or also type into terminals (Terminal, needs a code). Terminals are shared with the desktop: a device sees the current screen, is view-only until it takes control, and a slow connection never slows a terminal down. Reachable from this computer or your Tailscale network; the status bar shows who is connected, **Disconnect all** drops every device, and everything a device does is logged in `~/.tcon/remote-audit.log`. Optionally keeps the computer awake while agents work (not with the lid closed). Phone and web clients come next.
+- **Remote workspace (alpha): open a project that lives on another tCon.** In Settings → Remote hosts, enter the other computer's address and its pairing link, approve this device there, then pick **Open project…**. The project opens as a tab marked with the host's name and a status dot; the file tree, editor, source control, search and the board work as if it were local, and the status bar shows the connection and its latency. Saving files and git changes need the Terminal access level on the host. If the connection drops it reconnects by itself, and Claude sessions on the host keep running. Not available yet: new terminals on the host, the built-in browser reaching the host's `localhost`, dropping files into remote terminals.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed
+- Host mode: a device with Terminal access may now save files and run git operations in the host's projects, and messages up to 512 KiB are accepted.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed

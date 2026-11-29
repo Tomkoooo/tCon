@@ -5,6 +5,8 @@ import { Sidebar } from "./sidebar/Sidebar";
 import { ActivityBar } from "./workbench/ActivityBar";
 import { EditorArea } from "./workbench/EditorArea";
 import { TerminalPanel } from "./workbench/TerminalPanel";
+import { RemoteProjectPanel } from "./RemoteProjectPanel";
+import { isRemotePath } from "../remote/paths";
 import { dragResize } from "./workbench/drag";
 import "./workbench/workbench.css";
 
@@ -18,6 +20,7 @@ export function ProjectView({ project }: { project: Project }) {
 
   const editors = hasEditors(project);
   const editorVisible = editors && !project.panelMaximized;
+  const remote = isRemotePath(project.rootPath);
   const panelVisible = !project.panelHidden || !editors;
   const pos = project.panelPosition;
   const vertical = pos === "bottom" || pos === "top";
@@ -70,7 +73,7 @@ export function ProjectView({ project }: { project: Project }) {
           style={{ display: panelVisible ? undefined : "none", flex: editorVisible ? `0 0 ${project.panelSize}%` : "1 1 0" }}
           onMouseDown={() => setFocusArea(project.id, "terminal")}
         >
-          <TerminalPanel project={project} />
+          {remote ? <RemoteProjectPanel project={project} /> : <TerminalPanel project={project} />}
         </div>
       </div>
     </div>

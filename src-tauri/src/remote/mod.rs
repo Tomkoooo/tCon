@@ -5,6 +5,7 @@
 //! * `session`: the protocol and every rule, without a socket (tested without one).
 //! * `server`: the axum listener (`/ws` + the app's web assets), Host/Origin checks, limits.
 //! * `panes`: the tap on every terminal's output (replay buffer, bounded fan-out).
+//! * `client`: the other direction (T-44): open a project that lives on another tCon.
 //! * `keepawake`: hold the computer awake while agents run.
 //!
 //! This file is the glue to the desktop app: the listener's lifecycle and the Tauri commands the
@@ -14,6 +15,7 @@
 // The reference client (`DeviceKey`) and a few store helpers serve tests and the relay/PWA work (T-43/T-45).
 #[allow(dead_code)]
 pub mod auth;
+pub mod client;
 pub mod commands;
 pub mod keepawake;
 pub mod panes;

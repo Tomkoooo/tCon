@@ -33,7 +33,7 @@ few". Rules:
 
 1. A new command is desktop-only until someone adds it to `REMOTE_COMMANDS` *and* a `dispatch` arm.
 2. Never remote: credentials and auth (`claude_auth_*`, `account_*`), `setting_*`, the updater, app
-   icon, clipboard, dialogs, security fixes, theme/config file access, `git_op`, anything that writes
+   icon, clipboard, dialogs, security fixes, theme/config file access, anything that writes
    outside a project.
 3. `dispatch` repeats the filesystem policy (`security::check_fs_access`) for every path a client sends.
 4. Tests in `remote/commands.rs` fail when an allowlisted name isn't in `generate_handler!`, appears in the
@@ -59,3 +59,7 @@ as commands. Status events (`pane-status`, `pane-cwd`, `pane-exit`, …) are ord
 
 - New command: register it in `generate_handler!` (desktop). Remote? Allowlist it and add a dispatch arm.
 - New event: emit it with `events::emit` / `emit_to_main`; listen with `listen` from `src/transport.ts`.
+
+## Desktop client (T-44)
+
+A desktop can also be the client: `tcon-remote://` folders route through `remote_call` to the host's `/ws`. See `docs/remote-client.md`.

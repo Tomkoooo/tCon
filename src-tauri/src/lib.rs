@@ -171,6 +171,7 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(Db::open(&dir)?);
+            app.manage(remote::client::ClientState::new(app.handle()));
             app.set_menu(build_menu(app.handle())?)?;
             background::setup(app.handle())?;
             // Custom menu items (tCon Help, Check for Updates…) are forwarded to the frontend as "menu-command".
@@ -299,6 +300,20 @@ pub fn run() {
             remote::remote_revoke,
             remote::remote_disconnect_all,
             remote::keepawake_set,
+            remote::client::remote_call,
+            remote::client::remote_hosts,
+            remote::client::remote_host_pair,
+            remote::client::remote_host_pair_cancel,
+            remote::client::remote_host_connect,
+            remote::client::remote_host_disconnect,
+            remote::client::remote_host_forget,
+            remote::client::remote_host_projects,
+            remote::client::remote_pane_list,
+            remote::client::remote_pane_attach,
+            remote::client::remote_pane_detach,
+            remote::client::remote_pane_control,
+            remote::client::remote_pane_write,
+            remote::client::remote_pane_resize,
         ])))
         .build(context)
         .expect("error while building tauri application")
@@ -306,6 +321,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 tasks::mark_closing();
                 remote::shutdown(app);
+                remote::client::shutdown(app);
                 app.state::<PtyManager>().kill_all();
             }
             // Dock icon clicked while the main window is hidden.

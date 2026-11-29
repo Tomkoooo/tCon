@@ -16,6 +16,7 @@ import { AppearanceSection, KeybindingsSection, TerminalSection, openConfigInEdi
 import { SecuritySection } from "./SecuritySettings";
 import { BackgroundSection } from "./BackgroundSettings";
 import { RemoteSection } from "./RemoteSettings";
+import { RemoteHostsSection } from "./RemoteHostsSettings";
 import { SettingRow, SettingsGroup, SettingsSearch, SettingsSection, useSetting } from "./settingsKit";
 import { USAGE_SHOW_WEEKLY_SETTING, usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING } from "../autoSwitch";
@@ -35,6 +36,7 @@ const SECTIONS = [
   { id: "browser", label: "Browser", icon: "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c1.8 1.8 2.7 4 2.7 6.5S9.8 12.7 8 14.5C6.2 12.7 5.3 10.5 5.3 8S6.2 3.3 8 1.5z" },
   { id: "background", label: "Quick panel & background", icon: "M2.5 3.5h11v9h-11zM5 6.5h6M5 9.5h3.5" },
   { id: "remote", label: "Remote", icon: "M2 3.5h8v6H2zM4.5 12h3M11.5 6h2.5v7.5h-4V6z" },
+  { id: "remote-hosts", label: "Remote hosts", icon: "M2 3h12v7H2zM5.5 13h5M8 10v3M6 6.5l1.5 1.5L10 5.5" },
   { id: "keyboard", label: "Keyboard Shortcuts", icon: "M1.5 4h13v8h-13zM4 6.5h1m2 0h1m2 0h1M4 9.5h8" },
   { id: "security", label: "Security", icon: "M8 1.5l5 2v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4zM5.8 8l1.6 1.6 2.9-3" },
   { id: "updates", label: "Updates", icon: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" },
@@ -105,6 +107,7 @@ export function ProfilesModal() {
             {show("browser") && <BrowserSection />}
             {show("background") && <BackgroundSection />}
             {show("remote") && <RemoteSection />}
+            {show("remote-hosts") && <RemoteHostsSection />}
             {show("keyboard") && <KeybindingsSection />}
             {show("security") && <SecuritySection />}
             {show("updates") && <UpdatesSection />}

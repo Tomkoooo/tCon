@@ -26,7 +26,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::{broadcast, mpsc};
 
 /// Largest accepted message (a request or a chunk of typed input).
-pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+pub const MAX_MESSAGE_BYTES: usize = 512 * 1024;
 /// Failed authentications before the connection is dropped.
 pub const MAX_AUTH_FAILURES: u32 = 5;
 /// Events a device receives. Everything else the desktop emits stays on the desktop.

@@ -67,6 +67,7 @@ export const COMMANDS: Command[] = [
   { id: "tcon.newProject", title: "Open Project…", run: () => ws().setModal({ kind: "newProject" }) },
   { id: "tcon.refresh", title: "Refresh Files and Git Status", run: () => refreshWorkspace(proj()?.rootPath) },
   { id: "tcon.openSettings", title: "Settings", run: () => ws().setModal({ kind: "profiles" }) },
+  { id: "tcon.connectRemoteHost", title: "Remote: Connect to Host…", run: () => ws().setModal({ kind: "profiles", section: "remote-hosts" }) },
   { id: "tcon.manageAccounts", title: "Manage Claude Accounts…", run: () => ws().setModal({ kind: "profiles", section: "accounts" }) },
   { id: "tcon.openSettingsJson", title: "Open Settings (JSON)", run: () => void openConfigFile("settings.json") },
   { id: "tcon.openKeybindingsJson", title: "Open Keyboard Shortcuts (JSON)", run: () => void openConfigFile("keybindings.json") },

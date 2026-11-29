@@ -8,6 +8,8 @@ import { AccountChip } from "./AccountChip";
 import { confirmProjectEditors } from "./editor/editorActions";
 import { Icon } from "./icons";
 import { halfOf, insertIndex, startTabDrag } from "./workbench/tabDrag";
+import "../remote/hosts.css";
+import { STATE_LABEL, useHostOf } from "../remote/hosts";
 import { addToFolder, FolderButtons, folderMenuItems } from "./ProjectFolders";
 
 function useNow(intervalMs: number) {
@@ -77,6 +79,7 @@ function Tab({ project }: { project: Project }) {
   const status = projectStatus(project, statuses);
   const profile = profiles.find((p) => p.id === project.profileId);
   const badge = project.accountLabel || profile?.name;
+  const host = useHostOf(project.rootPath);
   const paneCount = Object.keys(project.panes).length;
   const attention = Object.keys(project.panes).filter((id) => statuses[id]?.state === "blocked").length;
 
@@ -169,6 +172,12 @@ function Tab({ project }: { project: Project }) {
           <span className="tab-count attn" title={`${attention} terminals need you`}>{attention}</span>
         ) : paneCount > 1 && <span className="tab-count" title={`${paneCount} terminals`}>{paneCount}</span>}
         {git?.dirty && <span className="tab-dirty" title="Uncommitted changes" />}
+        {host && (
+          <span className="tab-badge remote" title={`On ${host.name}: ${STATE_LABEL[host.state]}`}>
+            <span className={`host-dot ${host.state}`} />
+            {host.name}
+          </span>
+        )}
         {badge && (
           <span className="tab-badge" style={{ ["--badge-color" as string]: profile?.color }}>
             {badge}
