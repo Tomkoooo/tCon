@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes.
 ### Changed
 - Agents start with much shorter prompts and read only the protocol file for their job (work, plan, review) instead of the whole protocol, saving input tokens on every launch. Reinstall the skill from the board menu to get the new files.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
+- The Classic, Light and Graphite app icon variants, the menu bar (tray) icon and the window favicon now use the new logo too.
 
 ### Fixed
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
