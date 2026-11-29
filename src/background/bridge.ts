@@ -3,8 +3,7 @@
 // tray's project list fresh and asks once about launching at login.
 import { useEffect } from "react";
 import { create } from "zustand";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen } from "../transport";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { useWorkspace } from "../store/workspace";

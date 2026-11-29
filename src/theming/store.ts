@@ -2,7 +2,7 @@
 // (VS Code formats). Changes made in the UI are written back to those files; edits made in
 // the files (in tCon's editor or anywhere else) are picked up live through the fs watcher.
 import { create } from "zustand";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { api } from "../api";
 import type { FsChangedEvent } from "../types";
 import { terminals } from "../terminal/registry";

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter};
+use crate::events::{self, Sink};
 
 struct Session {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -18,7 +18,7 @@ struct Session {
 
 #[derive(Default)]
 pub struct PtyManager {
-    sessions: Mutex<HashMap<String, Session>>,
+    sessions: Arc<Mutex<HashMap<String, Session>>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -125,7 +125,7 @@ fn write_startup_script(cmd: &str, pane_id: &str) -> std::io::Result<std::path::
 }
 
 impl PtyManager {
-    pub fn spawn(&self, app: AppHandle, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
+    pub fn spawn(&self, sink: Sink, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
         let pty = native_pty_system();
         let pair = pty.openpty(PtySize { rows: opts.rows.max(2), cols: opts.cols.max(2), pixel_width: 0, pixel_height: 0 })?;
 
@@ -166,6 +166,7 @@ impl PtyManager {
             let _ = w.write_all(format!("{line}\r").as_bytes());
         }
 
+        let sessions = self.sessions.clone();
         let pane_id = opts.pane_id.clone();
         let w2 = writer.clone();
         let child2 = child.clone();
@@ -189,22 +190,22 @@ impl PtyManager {
                                     let _ = w.flush();
                                 }
                                 OscEvent::Status(status) => {
-                                    let _ = app.emit("pane-status", StatusEvent { pane_id: pane_id.clone(), status });
+                                    let _ = events::emit(&*sink, "pane-status", &StatusEvent { pane_id: pane_id.clone(), status });
                                 }
                                 OscEvent::Cwd(cwd) => {
-                                    let _ = app.emit("pane-cwd", CwdEvent { pane_id: pane_id.clone(), cwd });
+                                    let _ = events::emit(&*sink, "pane-cwd", &CwdEvent { pane_id: pane_id.clone(), cwd });
                                 }
                             }
                         }
                         let scan = limits.feed(&out);
                         if let Some(usage) = scan.usage {
-                            let _ = app.emit_to("main", "pane-usage", UsageEvent { pane_id: pane_id.clone(), usage });
+                            let _ = events::emit_to_main(&*sink, "pane-usage", &UsageEvent { pane_id: pane_id.clone(), usage });
                         }
                         if let Some(hit) = scan.hit {
-                            let _ = app.emit_to("main", "pane-limit", LimitEvent { pane_id: pane_id.clone(), hit });
+                            let _ = events::emit_to_main(&*sink, "pane-limit", &LimitEvent { pane_id: pane_id.clone(), hit });
                         }
                         for url in dev_urls.feed(&out) {
-                            let _ = app.emit_to("main", "dev-server", DevServerEvent { pane_id: pane_id.clone(), url });
+                            let _ = events::emit_to_main(&*sink, "dev-server", &DevServerEvent { pane_id: pane_id.clone(), url });
                         }
                         if !out.is_empty() && on_data.send(InvokeResponseBody::Raw(out)).is_err() {
                             break;
@@ -213,9 +214,9 @@ impl PtyManager {
                 }
             }
             let code = child2.lock().wait().ok().map(|s| s.exit_code());
-            let mut current = true;
-            if let Some(state) = tauri::Manager::try_state::<PtyManager>(&app) {
-                let mut sessions = state.sessions.lock();
+            let current;
+            {
+                let mut sessions = sessions.lock();
                 // Only remove if the map still holds *this* session (not a respawn).
                 current = sessions.get(&pane_id).is_some_and(|s| Arc::ptr_eq(&s.child, &child2));
                 if current {
@@ -224,7 +225,7 @@ impl PtyManager {
             }
             // A replaced (respawned) session exiting must not mark the pane as exited.
             if current {
-                let _ = app.emit("pane-exit", ExitEvent { pane_id: pane_id.clone(), code });
+                let _ = events::emit(&*sink, "pane-exit", &ExitEvent { pane_id: pane_id.clone(), code });
             }
         })?;
 

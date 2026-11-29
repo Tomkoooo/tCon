@@ -1,7 +1,7 @@
 // Runtime app icon from the "app.icon" setting: "default", a built-in variant id, or an absolute
 // path to an image. macOS swaps the Dock icon of the running app; other platforms set the window
 // icon. The .app bundle (Finder) icon is never changed.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 import defaultSvg from "../../assets/icons/tcon_icon.svg";
 import previousSvg from "../../assets/icons/previous.svg";
 import classicSvg from "../../assets/icons/classic.svg";

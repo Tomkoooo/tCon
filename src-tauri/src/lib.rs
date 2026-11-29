@@ -5,12 +5,14 @@ mod browser;
 mod cli;
 mod clipboard;
 mod db;
+mod events;
 mod fs;
 mod git;
 mod limits;
 mod net;
 pub mod osc;
 mod pty;
+mod remote;
 mod search;
 mod security;
 mod sessions;
@@ -30,7 +32,7 @@ fn e<E: std::fmt::Display>(err: E) -> String {
 
 #[tauri::command]
 fn pty_spawn(app: tauri::AppHandle, state: State<'_, PtyManager>, opts: SpawnOptions, on_data: Channel) -> Result<(), String> {
-    state.spawn(app, opts, on_data).map_err(e)
+    state.spawn(events::TauriSink::new(app), opts, on_data).map_err(e)
 }
 
 #[tauri::command]

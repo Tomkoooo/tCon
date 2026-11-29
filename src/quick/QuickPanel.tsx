@@ -7,8 +7,7 @@
 // Rust code as the main window (fresh read-modify-write under one lock), so both windows can
 // add tasks at the same time without clobbering each other.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke, listen } from "../transport";
 import type { BoardState, Task } from "../tasks/types";
 import { BUILTIN_THEMES } from "../theming/builtin";
 import { computeTokens } from "../theming/tokens";

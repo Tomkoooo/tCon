@@ -1,5 +1,5 @@
 // Typed wrappers around the browser commands (src-tauri/src/browser).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 
 export type BrowserEngine = "builtin" | "chrome";
 export type ChromeFamily = "chrome" | "canary" | "chromium" | "brave" | "edge" | "arc" | "other";
