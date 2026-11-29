@@ -1,0 +1,306 @@
+//! HTTP-level tests against a temp work folder. tmux tests only run when tmux is installed.
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tcon_host::{AppState, Options, router};
+use tower::ServiceExt;
+
+const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
+
+struct Env {
+    dir: PathBuf,
+    work: PathBuf,
+    proj: String,
+    st: Arc<AppState>,
+}
+
+impl Drop for Env {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn env(claude: &str, socket: Option<String>) -> Env {
+    let dir = std::env::temp_dir().join(format!("tcon-host-test-{}", uuid::Uuid::new_v4()));
+    let work = dir.join("work");
+    let proj = work.join("demo");
+    fs::create_dir_all(proj.join(".tcon")).unwrap();
+    fs::create_dir_all(work.join("no-board")).unwrap();
+    let st = AppState::new(Options {
+        work: work.clone(),
+        token: TOKEN.into(),
+        allow_origins: vec!["http://localhost:5173".into()],
+        tmux_socket: socket,
+        claude: claude.into(),
+        home: dir.join("home"),
+    })
+    .unwrap();
+    let proj = proj.canonicalize().unwrap().to_string_lossy().into_owned();
+    Env { work: work.canonicalize().unwrap(), dir, proj, st }
+}
+
+async fn call(st: &Arc<AppState>, req: Request<Body>) -> (StatusCode, Value) {
+    let res = router(st.clone(), None).oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+fn rpc_req(cmd: &str, args: Value) -> Request<Body> {
+    Request::post(format!("/api/rpc/{cmd}"))
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .header("content-type", "application/json")
+        .body(Body::from(args.to_string()))
+        .unwrap()
+}
+
+async fn rpc(st: &Arc<AppState>, cmd: &str, args: Value) -> (StatusCode, Value) {
+    call(st, rpc_req(cmd, args)).await
+}
+
+#[tokio::test]
+async fn rpc_round_trip_on_a_temp_board() {
+    let e = env("claude", None);
+    let (s, v) = call(&e.st, Request::get("/api/projects").header("authorization", format!("Bearer {TOKEN}")).body(Body::empty()).unwrap()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v, json!([{ "name": "demo", "root": e.proj }]));
+
+    let (s, v) = rpc(&e.st, "tasks_init", json!({ "root": e.proj })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["initialized"], true);
+
+    let (s, t) = rpc(&e.st, "task_create", json!({ "root": e.proj, "title": "Hello", "description": "from the phone", "status": "todo" })).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert_eq!(t["id"], "T-1");
+
+    let (s, t) = rpc(&e.st, "task_update", json!({ "root": e.proj, "id": "T-1", "patch": { "priority": "high", "log": "Edited remotely" } })).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert_eq!(t["priority"], "high");
+
+    let (s, st) = rpc(&e.st, "task_move", json!({ "root": e.proj, "id": "T-1", "column": "review", "index": 0 })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(st["columns"]["review"], json!(["T-1"]));
+
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": e.proj })).await;
+    assert_eq!(st["tasks"][0]["status"], "review");
+    assert!(st["tasks"][0]["sections"].as_str().unwrap().contains("Edited remotely"));
+
+    let (s, b) = rpc(&e.st, "tasks_set_queue", json!({ "root": e.proj, "queue": ["T-1", "T-9"] })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(b["runQueue"], json!(["T-1"]));
+
+    let (s, r) = rpc(&e.st, "task_bulk", json!({ "root": e.proj, "ops": [{ "id": "T-1", "column": "done" }] })).await;
+    assert_eq!(s, StatusCode::OK, "{r}");
+    assert_eq!(r["state"]["columns"]["done"], json!(["T-1"]));
+
+    let (s, v) = rpc(&e.st, "task_delete", json!({ "root": e.proj, "id": "T-1" })).await;
+    assert_eq!((s, v), (StatusCode::OK, Value::Null));
+
+    // Errors: unknown command, missing args, a root outside the work folder.
+    let (s, v) = rpc(&e.st, "fs_read", json!({ "root": e.proj })).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert!(v["error"].as_str().unwrap().contains("unknown command"));
+    let (s, v) = rpc(&e.st, "task_update", json!({ "root": e.proj })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    let outside = e.dir.to_string_lossy().into_owned();
+    let (s, _) = rpc(&e.st, "tasks_load", json!({ "root": outside })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let sneaky = format!("{}/../..", e.proj);
+    let (s, _) = rpc(&e.st, "tasks_init", json!({ "root": sneaky })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = rpc(&e.st, "tasks_load", json!({ "root": e.work.to_string_lossy() })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn auth_rejects_missing_or_wrong_token_and_foreign_origin() {
+    let e = env("claude", None);
+    let load = |auth: Option<&str>, origin: Option<&str>| {
+        let mut b = Request::post("/api/rpc/tasks_load").header("host", "box:8787");
+        if let Some(a) = auth {
+            b = b.header("authorization", a);
+        }
+        if let Some(o) = origin {
+            b = b.header("origin", o);
+        }
+        b.body(Body::from(json!({ "root": e.proj }).to_string())).unwrap()
+    };
+    let good = format!("Bearer {TOKEN}");
+    assert_eq!(call(&e.st, load(None, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&e.st, load(Some("Bearer nope"), None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&e.st, load(Some(TOKEN), None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(call(&e.st, load(Some(&good), Some("https://evil.example"))).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&e.st, load(Some(&good), Some("http://box:8787"))).await.0, StatusCode::OK);
+    assert_eq!(call(&e.st, load(Some(&good), Some("http://localhost:5173"))).await.0, StatusCode::OK);
+    assert_eq!(call(&e.st, load(Some(&good), None)).await.0, StatusCode::OK);
+    // Unknown /api paths still need the token.
+    assert_eq!(call(&e.st, Request::get("/api/nope").body(Body::empty()).unwrap()).await.0, StatusCode::UNAUTHORIZED);
+
+    // The events stream takes ?token= (EventSource can't send headers).
+    let res = router(e.st.clone(), None).oneshot(Request::get(format!("/api/events?token={TOKEN}")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "text/event-stream");
+    let res = router(e.st.clone(), None).oneshot(Request::get(format!("/api/rpc/tasks_load?token={TOKEN}")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+    // Failed logins: after the limit, even the right token is refused for a while.
+    for _ in 0..10 {
+        call(&e.st, load(Some("Bearer nope"), None)).await;
+    }
+    assert_eq!(call(&e.st, load(Some(&good), None)).await.0, StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn reaper_marks_vanished_tmux_agents_interrupted() {
+    // A socket nobody uses: no session from this test exists there.
+    let e = env("claude", Some(format!("tcon-test-{}", uuid::Uuid::new_v4().simple())));
+    let r = &e.proj;
+    let patch = |pane: &str, agent: &str, session: &str| json!({ "agent": agent, "paneId": pane, "session": session });
+    for (title, p) in [
+        ("host agent", patch("tmux:tcon-demo-T-1", "running", "0f8fad5b-d9cb-469f-a165-70867728950e")),
+        ("desktop agent", patch("pane-123", "running", "0f8fad5b-d9cb-469f-a165-70867728950e")),
+        ("host planner", patch("tmux:tcon-demo-T-3", "planning", "")),
+        ("finished", patch("tmux:tcon-demo-T-4", "done", "0f8fad5b-d9cb-469f-a165-70867728950e")),
+    ] {
+        let (_, t) = rpc(&e.st, "task_create", json!({ "root": r, "title": title, "status": "todo" })).await;
+        rpc(&e.st, "task_update", json!({ "root": r, "id": t["id"], "patch": p })).await;
+    }
+    let mut rx = e.st.bus.subscribe();
+    let mut changed = e.st.runner.reap(r);
+    changed.sort();
+    assert_eq!(changed, vec!["T-1".to_string(), "T-3".to_string()]);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let agent = |id: &str| st["tasks"].as_array().unwrap().iter().find(|t| t["id"] == id).unwrap()["agent"].as_str().unwrap().to_string();
+    assert_eq!(agent("T-1"), "interrupted");
+    assert_eq!(agent("T-2"), "running"); // not the host's: left alone
+    assert_eq!(agent("T-3"), "idle");
+    assert_eq!(agent("T-4"), "done");
+    let evs: Vec<Value> = std::iter::from_fn(|| rx.try_recv().ok()).filter(|e| e.name == "agent").map(|e| e.data).collect();
+    assert_eq!(evs.len(), 2);
+    assert!(evs.contains(&json!({ "root": r, "id": "T-1", "state": "interrupted" })));
+}
+
+#[tokio::test]
+async fn watcher_sends_board_changed() {
+    let e = env("claude", None);
+    e.st.sweep();
+    let mut rx = e.st.bus.subscribe();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    rpc(&e.st, "task_create", json!({ "root": e.proj, "title": "x", "status": "inbox" })).await;
+    let ev = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let ev = rx.recv().await.unwrap();
+            if ev.name == "board-changed" {
+                return ev;
+            }
+        }
+    })
+    .await
+    .expect("no board-changed event");
+    assert_eq!(ev.data["root"], e.proj);
+}
+
+fn has_tmux() -> bool {
+    std::process::Command::new("tmux").arg("-V").output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// A stand-in for `claude`: prints its arguments and waits.
+fn fake_claude(dir: &Path) -> String {
+    let p = dir.join("fake-claude");
+    fs::write(&p, "#!/bin/sh\necho \"FAKE CLAUDE $*\"\nexec sleep 600\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    p.to_string_lossy().into_owned()
+}
+
+#[tokio::test]
+async fn tmux_start_tail_stop_resume() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    Arc::get_mut(&mut e.st).unwrap().runner.stop_grace = Duration::from_millis(500);
+    let r = e.proj.clone();
+    rpc(&e.st, "task_create", json!({ "root": r, "title": "Dummy it's", "status": "todo" })).await;
+    // T-10 exists so a prefix match on "tcon-demo-T-1" would hit the wrong session.
+    for _ in 0..9 {
+        rpc(&e.st, "task_create", json!({ "root": r, "title": "filler", "status": "inbox" })).await;
+    }
+
+    let (s, info) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{info}");
+    assert_eq!(info["tmux"], "tcon-demo-T-1");
+    assert_eq!(info["alive"], true);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let t = &st["tasks"][0];
+    assert_eq!((t["agent"].as_str(), t["status"].as_str(), t["paneId"].as_str()), (Some("running"), Some("in-progress"), Some("tmux:tcon-demo-T-1")));
+    assert_eq!(t["session"], info["session"]);
+
+    let (s, _) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "a second start must fail");
+    let (s, v) = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-10" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "T-10 has no session: {v}");
+
+    let mut text = String::new();
+    for _ in 0..40 {
+        text = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-1", "lines": 50 })).await.1["text"].as_str().unwrap_or("").to_string();
+        if text.contains("FAKE CLAUDE") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(text.contains("FAKE CLAUDE --session-id"), "{text}");
+    assert!(text.contains("Work on tCon task T-1 (\"Dummy it's\")"), "{text}");
+
+    let (_, status) = rpc(&e.st, "agent_status", json!({ "root": r })).await;
+    assert_eq!(status.as_array().unwrap().len(), 1);
+    assert_eq!(e.st.runner.reap(&r), Vec::<String>::new(), "a live agent is not reaped");
+
+    let (s, t) = rpc(&e.st, "agent_stop", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    assert_eq!(t["agent"], "idle");
+    let mut gone = false;
+    for _ in 0..40 {
+        if !e.st.runner.alive("tcon-demo-T-1") {
+            gone = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(gone, "the tmux session should be gone after stop");
+
+    let (s, info) = rpc(&e.st, "agent_resume", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{info}");
+    let mut text = String::new();
+    for _ in 0..40 {
+        text = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-1" })).await.1["text"].as_str().unwrap_or("").to_string();
+        if text.contains("FAKE CLAUDE") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(text.contains("--resume"), "{text}");
+
+    // Host restart: a task that lost its pane is adopted again.
+    rpc(&e.st, "task_update", json!({ "root": r, "id": "T-1", "patch": { "agent": "interrupted", "paneId": "" } })).await;
+    assert_eq!(e.st.runner.adopt(&r), vec!["T-1".to_string()]);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(st["tasks"][0]["agent"], "running");
+
+    // Killing the session makes the reaper mark it interrupted.
+    let _ = std::process::Command::new("tmux").args(["-L", &socket, "kill-server"]).output();
+    assert_eq!(e.st.runner.reap(&r), vec!["T-1".to_string()]);
+}

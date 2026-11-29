@@ -70,10 +70,10 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
-  # The core crate alone, on a runner without WebKit/GTK: proves it stays Tauri-free
-  # (a tauri dependency would fail to build here) and gives fast feedback.
+  # The core crate and the headless host alone, on a runner without WebKit/GTK: proves they
+  # stay Tauri-free (a tauri dependency would fail to build here) and gives fast feedback.
   core:
-    name: Core crate (no Tauri)
+    name: Core crate and host (no Tauri)
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -90,13 +90,16 @@ jobs:
           key: core
       - name: No tauri in the dependency tree
         run: |
-          if cargo tree -p tcon-core -e normal,build --prefix none | grep -E '^(tauri|wry|webkit2gtk|gtk) '; then
-            echo "tcon-core must not depend on Tauri/WebKit"; exit 1
-          fi
+          for p in tcon-core tcon-host; do
+            if cargo tree -p $p -e normal,build --prefix none | grep -E '^(tauri|wry|webkit2gtk|gtk) '; then
+              echo "$p must not depend on Tauri/WebKit"; exit 1
+            fi
+          done
       - name: Clippy
-        run: cargo clippy -p tcon-core --all-targets
+        run: cargo clippy -p tcon-core -p tcon-host --all-targets
+      # The host's tmux tests run here: ubuntu-latest ships tmux.
       - name: Test
-        run: cargo test -p tcon-core
+        run: cargo test -p tcon-core -p tcon-host
 
   macos-build:
     name: macOS build smoke test

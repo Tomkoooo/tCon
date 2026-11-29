@@ -9,6 +9,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 - **Sync (settings, keybindings, project list, profile names)** in Settings → Sync: export an encrypted text with a passphrase and import it on another device. No server or account; Claude sessions, credentials and profile environment values are never included.
+- **Headless host (experimental).** `tcon-host serve` runs without the desktop app (for example in a container) and lets other devices work your boards over HTTP: list projects, create, edit and move cards, and start, stop and resume Claude agents, which run in tmux sessions and keep going when nobody is connected. Changes are pushed live as Server-Sent Events. Access needs the token from `tcon-host token`; keep the server on localhost or Tailscale. See `docs/host-api.md`.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 - A container image for running tCon's agent tools (Claude, git, Rust, Node) on a server, reachable over Tailscale from a phone. See `deploy/devbox/README.md`.
 
