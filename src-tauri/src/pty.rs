@@ -341,11 +341,14 @@ impl PtyManager {
         let sessions = self.sessions.lock();
         let s = sessions.get(pane_id)?;
         // Unix: the terminal's foreground process group; Windows has none, use the shell itself.
-        let pid = s
+        #[cfg(unix)]
+        let group = s
             .master
             .process_group_leader()
-            .and_then(|p| u32::try_from(p).ok())
-            .or_else(|| s.child.lock().process_id())?;
+            .and_then(|p| u32::try_from(p).ok());
+        #[cfg(not(unix))]
+        let group: Option<u32> = None;
+        let pid = group.or_else(|| s.child.lock().process_id())?;
         platform::process_name(pid)
     }
 }
