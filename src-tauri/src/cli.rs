@@ -312,7 +312,10 @@ fn prepare_account_dir_in(home: &Path, dir: &Path) -> Result<(), String> {
 /// `~/.claude-accounts/<name>` only (no nesting, no hidden names).
 fn check_account_dir(home: &Path, dir: &Path) -> Result<(), String> {
     let accounts = home.join(".claude-accounts");
-    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     if dir.parent() != Some(accounts.as_path()) || name.is_empty() || name.starts_with('.') {
         return Err(format!("account dirs must live in {}", accounts.display()));
     }
@@ -354,12 +357,19 @@ fn link_issues_in(home: &Path, dir: &Path) -> Vec<LinkIssue> {
             Err(_) if src_ok => "missing",
             Err(_) => continue,
             Ok(m) if m.file_type().is_symlink() => {
-                if !src.exists() || same_file(&dst, &src) { continue } else { "wrongTarget" }
+                if !src.exists() || same_file(&dst, &src) {
+                    continue;
+                } else {
+                    "wrongTarget"
+                }
             }
             Ok(_) if src_ok => "notLinked",
             Ok(_) => continue,
         };
-        out.push(LinkIssue { item: item.to_string(), problem: problem.into() });
+        out.push(LinkIssue {
+            item: item.to_string(),
+            problem: problem.into(),
+        });
     }
     out
 }
@@ -371,7 +381,10 @@ pub fn account_check_links(dirs: Vec<String>) -> Result<Vec<AccountLinks>, Strin
     Ok(dirs
         .into_iter()
         .filter(|d| check_account_dir(&home, Path::new(d)).is_ok() && Path::new(d).is_dir())
-        .map(|d| AccountLinks { issues: link_issues_in(&home, Path::new(&d)), dir: d })
+        .map(|d| AccountLinks {
+            issues: link_issues_in(&home, Path::new(&d)),
+            dir: d,
+        })
         .collect())
 }
 
@@ -414,23 +427,36 @@ pub struct OrphanDir {
 }
 
 fn is_known(dir: &Path, known: &[String]) -> bool {
-    known.iter().any(|k| Path::new(k.trim_end_matches('/')) == dir || same_file(Path::new(k), dir))
+    known
+        .iter()
+        .any(|k| Path::new(k.trim_end_matches('/')) == dir || same_file(Path::new(k), dir))
 }
 
 fn has_credentials(dir: &Path) -> bool {
     std::fs::read_dir(dir)
-        .map(|rd| rd.flatten().any(|e| crate::security::is_credential_file(&e.file_name().to_string_lossy())))
+        .map(|rd| {
+            rd.flatten()
+                .any(|e| crate::security::is_credential_file(&e.file_name().to_string_lossy()))
+        })
         .unwrap_or(false)
 }
 
 fn orphans_in(home: &Path, known: &[String]) -> Vec<OrphanDir> {
-    let Ok(rd) = std::fs::read_dir(home.join(".claude-accounts")) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(home.join(".claude-accounts")) else {
+        return Vec::new();
+    };
     let mut out: Vec<OrphanDir> = rd
         .flatten()
-        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && !e.file_name().to_string_lossy().starts_with('.'))
+        .filter(|e| {
+            e.file_type().map(|t| t.is_dir()).unwrap_or(false)
+                && !e.file_name().to_string_lossy().starts_with('.')
+        })
         .map(|e| e.path())
         .filter(|p| !is_known(p, known))
-        .map(|p| OrphanDir { has_credentials: has_credentials(&p), dir: p.to_string_lossy().into_owned() })
+        .map(|p| OrphanDir {
+            has_credentials: has_credentials(&p),
+            dir: p.to_string_lossy().into_owned(),
+        })
         .collect();
     out.sort_by(|a, b| a.dir.cmp(&b.dir));
     out
@@ -554,7 +580,12 @@ mod tests {
         std::os::unix::fs::symlink(home.join("elsewhere"), dir.join("commands")).unwrap();
 
         let issues = link_issues_in(&home, &dir);
-        let find = |i: &str| issues.iter().find(|x| x.item == i).map(|x| x.problem.as_str());
+        let find = |i: &str| {
+            issues
+                .iter()
+                .find(|x| x.item == i)
+                .map(|x| x.problem.as_str())
+        };
         assert_eq!(find("skills"), Some("notLinked"));
         assert_eq!(find("CLAUDE.md"), Some("notLinked"));
         assert_eq!(find("commands"), Some("wrongTarget"));
@@ -565,10 +596,21 @@ mod tests {
         assert_eq!(backups.len(), 2);
         assert!(link_issues_in(&home, &dir).is_empty());
         assert!(base.join("skills").is_dir());
-        assert!(std::fs::symlink_metadata(dir.join("skills")).unwrap().file_type().is_symlink());
-        assert_eq!(std::fs::read_to_string(dir.join("CLAUDE.md")).unwrap(), "shared");
+        assert!(
+            std::fs::symlink_metadata(dir.join("skills"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("CLAUDE.md")).unwrap(),
+            "shared"
+        );
         assert!(home.join("elsewhere").is_dir()); // the wrong target itself is untouched
-        let bak = backups.iter().find(|b| b.contains("skills.tcon-backup-")).unwrap();
+        let bak = backups
+            .iter()
+            .find(|b| b.contains("skills.tcon-backup-"))
+            .unwrap();
         assert!(Path::new(bak).join("mine").is_dir());
         assert!(repair_links_in(&home, &home.join("elsewhere")).is_err());
         std::fs::remove_dir_all(&home).ok();
@@ -589,7 +631,19 @@ mod tests {
         let known = vec![acc.join("known").to_string_lossy().into_owned()];
 
         let o = orphans_in(&home, &known);
-        let names: Vec<(String, bool)> = o.iter().map(|x| (Path::new(&x.dir).file_name().unwrap().to_string_lossy().into_owned(), x.has_credentials)).collect();
+        let names: Vec<(String, bool)> = o
+            .iter()
+            .map(|x| {
+                (
+                    Path::new(&x.dir)
+                        .file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned(),
+                    x.has_credentials,
+                )
+            })
+            .collect();
         assert_eq!(names, vec![("creds".into(), true), ("gone".into(), false)]);
 
         assert!(remove_orphan_in(&home, &acc.join("known"), &known).is_err());

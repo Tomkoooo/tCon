@@ -61,7 +61,13 @@ const ACTIVE_AGENT = new Set(["running", "blocked", "queued", "planning", "inter
  *  in Review (its work landed) is fair game. */
 export function busyBranches(tasks: TaskLike[]): string[] {
   return tasks
-    .filter((t) => t.branch.startsWith("tcon/") && (ACTIVE_AGENT.has(t.agent) || (t.status !== "review" && t.status !== "done") || (!!prOf(t) && t.status !== "done")))
+    .filter(
+      (t) =>
+        t.branch.startsWith("tcon/") &&
+        (ACTIVE_AGENT.has(t.agent) ||
+          (t.status !== "review" && t.status !== "done") ||
+          (!!prOf(t) && t.status !== "done")),
+    )
     .map((t) => t.branch);
 }
 

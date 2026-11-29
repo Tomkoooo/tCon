@@ -1,7 +1,6 @@
 // Settings → Security: where each account's Claude login lives and how well it is protected.
 // Read-only checks plus a one-click chmod; tCon never reads or moves the secrets themselves.
 import { useEffect, useState } from "react";
-import { invoke } from "../transport";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import type { AccountAudit, KeychainAcl } from "../types";

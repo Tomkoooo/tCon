@@ -370,7 +370,9 @@ pub fn fs_watch(
 ) -> Result<(), String> {
     crate::security::check_fs_access(&root)?;
     let sink = crate::events::TauriSink::new(app);
-    state.watch_with(&root, move |payload| crate::events::emit(&*sink, "fs-changed", &payload))
+    state.watch_with(&root, move |payload| {
+        crate::events::emit(&*sink, "fs-changed", &payload)
+    })
 }
 #[tauri::command]
 pub fn fs_unwatch(state: tauri::State<'_, Watchers>, root: String) -> Result<(), String> {

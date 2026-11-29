@@ -36,7 +36,12 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
     if (!keep || !u || !usageCurrent(u, now) || u.percent === null || now - u.at > MAX_AGE[w]) continue;
     if (u.percent >= 100 - keep) {
       const seen = u.at ? ` (seen ${formatReset(u.at, now)})` : "";
-      const cand: BudgetCheck = { blocked: true, resetAt: u.resetAt, window: w, reason: `${LABEL[w]} usage ${u.percent}%${seen} — ${keep}% kept in reserve` };
+      const cand: BudgetCheck = {
+        blocked: true,
+        resetAt: u.resetAt,
+        window: w,
+        reason: `${LABEL[w]} usage ${u.percent}%${seen} — ${keep}% kept in reserve`,
+      };
       // Several windows over budget: wait for the one that resets last.
       if (!hit || (cand.resetAt ?? Infinity) > (hit.resetAt ?? Infinity)) hit = cand;
     }

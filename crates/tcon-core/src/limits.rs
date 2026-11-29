@@ -65,9 +65,21 @@ impl LimitScanner {
         // Cheap pre-check (the tail is short), also catching a word split across reads.
         let relevant = buf.to_ascii_lowercase().contains("limit");
         let now_dt = Local::now();
-        let plain = if relevant { plain_text(&buf) } else { String::new() };
-        let hit = if relevant { detect(&plain, now_dt) } else { None };
-        let usage = if relevant && hit.is_none() { detect_usage(&plain, now_dt) } else { None };
+        let plain = if relevant {
+            plain_text(&buf)
+        } else {
+            String::new()
+        };
+        let hit = if relevant {
+            detect(&plain, now_dt)
+        } else {
+            None
+        };
+        let usage = if relevant && hit.is_none() {
+            detect_usage(&plain, now_dt)
+        } else {
+            None
+        };
         // Keep the end for messages split across reads.
         let cut = buf.len().saturating_sub(TAIL);
         let cut = (cut..buf.len())
@@ -114,8 +126,15 @@ fn segments(text: &str) -> Vec<String> {
                 continue;
             }
             // "246 +  text": a line of a file or diff being shown, not a notice.
-            let numbered = line_marker(prev) || seg.split_once("  ").is_some_and(|(head, _)| line_marker(head));
-            if !numbered && seg.len() >= 10 && seg.len() <= MAX_LINE && seg.to_ascii_lowercase().contains("limit") {
+            let numbered = line_marker(prev)
+                || seg
+                    .split_once("  ")
+                    .is_some_and(|(head, _)| line_marker(head));
+            if !numbered
+                && seg.len() >= 10
+                && seg.len() <= MAX_LINE
+                && seg.to_ascii_lowercase().contains("limit")
+            {
                 out.push(seg.to_string());
             }
             prev = seg;
@@ -148,14 +167,25 @@ fn limit_name(name: &str) -> bool {
     let words: Vec<&str> = name.split_whitespace().collect();
     !words.is_empty()
         && words.len() <= 3
-        && words.iter().all(|w| ["5-hour", "5h", "weekly", "week", "session", "usage", "opus", "sonnet", "claude", "ai", "daily", "all", "models"].contains(w))
+        && words.iter().all(|w| {
+            [
+                "5-hour", "5h", "weekly", "week", "session", "usage", "opus", "sonnet", "claude",
+                "ai", "daily", "all", "models",
+            ]
+            .contains(w)
+        })
 }
 
 /// "5-hour limit reached ∙ resets 3pm", "You've hit your weekly limit", "Claude AI usage limit
 /// reached|1735689600" → the limit's window.
 fn hit_phrase(lower: &str) -> Option<&'static str> {
     let l = lower.replace('’', "'");
-    for p in ["you've hit your ", "you have hit your ", "you've reached your ", "you have reached your "] {
+    for p in [
+        "you've hit your ",
+        "you have hit your ",
+        "you've reached your ",
+        "you have reached your ",
+    ] {
         if let Some(rest) = l.strip_prefix(p) {
             let (name, _) = rest.split_once(" limit")?;
             return limit_name(name).then(|| window_of(name));
@@ -191,7 +221,12 @@ pub fn detect_usage(text: &str, now: DateTime<Local>) -> Option<UsageNote> {
             return None;
         }
         let (window, percent) = usage_phrase(&seg.to_ascii_lowercase())?;
-        Some(UsageNote { reset_at: reset_time(&seg, now), percent, window, message: seg })
+        Some(UsageNote {
+            reset_at: reset_time(&seg, now),
+            percent,
+            window,
+            message: seg,
+        })
     })
 }
 
@@ -202,7 +237,11 @@ pub fn detect(text: &str, now: DateTime<Local>) -> Option<LimitHit> {
             return None;
         }
         let window = hit_phrase(&seg.to_ascii_lowercase())?;
-        Some(LimitHit { reset_at: reset_time(&seg, now), window, message: seg })
+        Some(LimitHit {
+            reset_at: reset_time(&seg, now),
+            window,
+            message: seg,
+        })
     })
 }
 
@@ -428,20 +467,64 @@ mod tests {
     #[test]
     fn reports_the_window() {
         let now = at(13, 0);
-        assert_eq!(detect("⎿ Weekly limit reached ∙ resets Dec 1 at 1pm", now).unwrap().window, "weekly");
-        assert_eq!(detect("⎿ Opus weekly limit reached ∙ resets Dec 1 at 1pm", now).unwrap().window, "weekly");
-        assert_eq!(detect("5-hour limit reached ∙ resets 3pm", now).unwrap().window, "session");
-        assert_eq!(detect("You've hit your weekly limit · resets Dec 1 at 1pm", now).unwrap().window, "weekly");
-        assert_eq!(detect("You’ve hit your session limit · resets 3pm", now).unwrap().window, "session");
-        assert_eq!(detect_usage("You've used 92% of your weekly limit · resets Dec 1", now).unwrap().window, "weekly");
-        assert_eq!(detect_usage("Approaching weekly limit", now).unwrap().window, "weekly");
-        assert_eq!(detect_usage("Approaching usage limit · resets at 10pm", now).unwrap().window, "session");
+        assert_eq!(
+            detect("⎿ Weekly limit reached ∙ resets Dec 1 at 1pm", now)
+                .unwrap()
+                .window,
+            "weekly"
+        );
+        assert_eq!(
+            detect("⎿ Opus weekly limit reached ∙ resets Dec 1 at 1pm", now)
+                .unwrap()
+                .window,
+            "weekly"
+        );
+        assert_eq!(
+            detect("5-hour limit reached ∙ resets 3pm", now)
+                .unwrap()
+                .window,
+            "session"
+        );
+        assert_eq!(
+            detect("You've hit your weekly limit · resets Dec 1 at 1pm", now)
+                .unwrap()
+                .window,
+            "weekly"
+        );
+        assert_eq!(
+            detect("You’ve hit your session limit · resets 3pm", now)
+                .unwrap()
+                .window,
+            "session"
+        );
+        assert_eq!(
+            detect_usage("You've used 92% of your weekly limit · resets Dec 1", now)
+                .unwrap()
+                .window,
+            "weekly"
+        );
+        assert_eq!(
+            detect_usage("Approaching weekly limit", now)
+                .unwrap()
+                .window,
+            "weekly"
+        );
+        assert_eq!(
+            detect_usage("Approaching usage limit · resets at 10pm", now)
+                .unwrap()
+                .window,
+            "session"
+        );
     }
 
     #[test]
     fn finds_notices_in_a_footer_column() {
         let now = at(13, 0);
-        let u = detect_usage("  ? for shortcuts                         Approaching usage limit · resets at 10pm\n", now).unwrap();
+        let u = detect_usage(
+            "  ? for shortcuts                         Approaching usage limit · resets at 10pm\n",
+            now,
+        )
+        .unwrap();
         assert!(u.message.starts_with("Approaching usage limit"));
         let mut s = LimitScanner::default();
         let u = s.feed(b"\x1b[2K? for shortcuts\x1b[30CYou've used 85% of your 5-hour limit \xe2\x88\x99 resets 3pm\r\n").usage.unwrap();

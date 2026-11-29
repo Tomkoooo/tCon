@@ -39,7 +39,8 @@ export const sessionsApi = {
   copy: (fromConfig: string | null, toConfig: string | null, cwd: string, sessionId: string) =>
     invoke<boolean>("claude_copy_session", { fromConfig, toConfig, cwd, sessionId }),
   /** Does that config dir hold a non-empty transcript for the session? (null = default dir) */
-  exists: (config: string | null, cwd: string, sessionId: string) => invoke<boolean>("claude_session_exists", { config, cwd, sessionId }),
+  exists: (config: string | null, cwd: string, sessionId: string) =>
+    invoke<boolean>("claude_session_exists", { config, cwd, sessionId }),
   /** How the session's last turn ended: stopped by a usage limit, still going, or no transcript. */
   limitState: (configDir: string | null, sessionId: string) =>
     invoke<"limited" | "working" | "unknown">("claude_session_limit_state", { configDir, sessionId }),

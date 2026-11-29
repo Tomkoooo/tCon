@@ -1,20 +1,55 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_AUTO_REVIEWS, isPrOpen, openReviewCard, prState, reviewCandidates, reviewCapped } from "../src/tasks/reviewSelect.ts";
+import {
+  MAX_AUTO_REVIEWS,
+  isPrOpen,
+  openReviewCard,
+  prState,
+  reviewCandidates,
+  reviewCapped,
+} from "../src/tasks/reviewSelect.ts";
 import type { BoardState, Task } from "../src/tasks/types.ts";
 
 const task = (id: string, over: Partial<Task> = {}): Task => ({
-  id, title: id, status: "review", priority: "none", labels: [], created: "", updated: "", agent: "done", branch: `tcon/${id}`,
-  commits: [], paneId: "", depends: [], worktree: "", session: "", extra: [], description: "", sections: "", ...over,
+  id,
+  title: id,
+  status: "review",
+  priority: "none",
+  labels: [],
+  created: "",
+  updated: "",
+  agent: "done",
+  branch: `tcon/${id}`,
+  commits: [],
+  paneId: "",
+  depends: [],
+  worktree: "",
+  session: "",
+  extra: [],
+  description: "",
+  sections: "",
+  ...over,
 });
 const card = (id: string, tasks: string[], over: Partial<Task> = {}): Task =>
-  task(id, { labels: ["review-agent"], branch: "tcon/integration-1", status: "in-progress", agent: "running", description: `Tasks: ${tasks.join(", ")}\nIntegration branch: tcon/integration-1`, ...over });
+  task(id, {
+    labels: ["review-agent"],
+    branch: "tcon/integration-1",
+    status: "in-progress",
+    agent: "running",
+    description: `Tasks: ${tasks.join(", ")}\nIntegration branch: tcon/integration-1`,
+    ...over,
+  });
 const board = (tasks: Task[]) => ({ tasks }) as unknown as BoardState;
 const ids = (ts: Task[]) => ts.map((t) => t.id);
 
 test("fresh Review tasks with a task branch are candidates", () => {
-  const b = board([task("T-1"), task("T-2", { branch: "main" }), task("T-3", { agent: "running" }), task("T-4", { status: "todo" })]);
+  const b = board([
+    task("T-1"),
+    task("T-2", { branch: "main" }),
+    task("T-3", { agent: "running" }),
+    task("T-4", { status: "todo" }),
+  ]);
   assert.deepEqual(ids(reviewCandidates(b, { auto: true })), ["T-1"]);
 });
 

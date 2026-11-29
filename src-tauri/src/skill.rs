@@ -26,7 +26,11 @@ pub fn skill_hash() -> String {
         h.update(name.as_bytes());
         h.update(body.as_bytes());
     }
-    h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
+    h.finalize()
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The on-demand files next to SKILL.md (work.md, triage.md, …) that agents read per job.
@@ -35,7 +39,8 @@ fn extra_files() -> impl Iterator<Item = &'static (&'static str, &'static str)> 
 }
 
 fn extras_current(dir: &Path) -> bool {
-    extra_files().all(|(name, body)| fs::read_to_string(dir.join(name)).ok().as_deref() == Some(*body))
+    extra_files()
+        .all(|(name, body)| fs::read_to_string(dir.join(name)).ok().as_deref() == Some(*body))
 }
 
 fn write_extras(dir: &Path) -> Result<(), String> {
@@ -53,7 +58,10 @@ pub fn skill_text() -> String {
 fn skill_text_for(version: &str, hash: &str) -> String {
     let meta = format!("metadata:\n  version: \"{version}\"\n  hash: \"{hash}\"\n");
     // Insert before the closing `---` of the frontmatter.
-    match SKILL_MD.strip_prefix("---\n").and_then(|rest| rest.find("\n---\n")) {
+    match SKILL_MD
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---\n"))
+    {
         Some(i) => {
             let at = 4 + i + 1;
             format!("{}{}{}", &SKILL_MD[..at], meta, &SKILL_MD[at..])
@@ -67,7 +75,11 @@ pub fn installed_version(text: &str) -> Option<String> {
     let fm = text.strip_prefix("---\n")?;
     let end = fm.find("\n---").unwrap_or(fm.len());
     fm[..end].lines().find_map(|l| {
-        let v = l.trim().strip_prefix("version:")?.trim().trim_matches(|c| c == '"' || c == '\'');
+        let v = l
+            .trim()
+            .strip_prefix("version:")?
+            .trim()
+            .trim_matches(|c| c == '"' || c == '\'');
         (!v.is_empty()).then(|| v.to_string())
     })
 }
@@ -82,7 +94,10 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
             Some((c, p)) => (c, Some(p)),
             None => (v, None),
         };
-        (core.split('.').map(|n| n.parse().unwrap_or(0)).collect(), pre)
+        (
+            core.split('.').map(|n| n.parse().unwrap_or(0)).collect(),
+            pre,
+        )
     }
     let (ca, pa) = split(a);
     let (cb, pb) = split(b);
@@ -143,7 +158,9 @@ fn state_of(current: Option<&str>, want: &str) -> (&'static str, Option<String>)
         Some(text) if text == want => ("current", installed_version(text)),
         Some(text) => {
             let v = installed_version(text);
-            let newer = v.as_deref().is_some_and(|v| compare_versions(v, APP_VERSION) == Ordering::Greater);
+            let newer = v
+                .as_deref()
+                .is_some_and(|v| compare_versions(v, APP_VERSION) == Ordering::Greater);
             (if newer { "newer" } else { "outdated" }, v)
         }
     }
@@ -166,7 +183,13 @@ pub fn sync(config_dirs: &[String], write: bool, install_missing: bool) -> Vec<S
         let path = skills.join(SKILL_NAME).join("SKILL.md");
         if let Some(&i) = owners.get(&key) {
             let o = out[i].clone();
-            out.push(SkillStatus { config_dir: d.into(), path: path.to_string_lossy().into(), linked_to: Some(o.config_dir.clone()), updated: false, ..o });
+            out.push(SkillStatus {
+                config_dir: d.into(),
+                path: path.to_string_lossy().into(),
+                linked_to: Some(o.config_dir.clone()),
+                updated: false,
+                ..o
+            });
             continue;
         }
         let cur = fs::read_to_string(&path).ok();
@@ -179,7 +202,9 @@ pub fn sync(config_dirs: &[String], write: bool, install_missing: bool) -> Vec<S
         let mut updated = false;
         let mut error = None;
         if write && (state == "outdated" || (state == "missing" && install_missing)) {
-            let res = fs::create_dir_all(path.parent().unwrap_or(&skills)).map_err(|e| e.to_string()).and_then(|_| write_text_sync(&path.to_string_lossy(), &want))
+            let res = fs::create_dir_all(path.parent().unwrap_or(&skills))
+                .map_err(|e| e.to_string())
+                .and_then(|_| write_text_sync(&path.to_string_lossy(), &want))
                 .and_then(|_| write_extras(&dir));
             match res {
                 Ok(()) => {
@@ -191,7 +216,15 @@ pub fn sync(config_dirs: &[String], write: bool, install_missing: bool) -> Vec<S
             }
         }
         owners.insert(fs::canonicalize(&skills).unwrap_or(key), out.len());
-        out.push(SkillStatus { config_dir: d.into(), path: path.to_string_lossy().into(), state: state.into(), version, linked_to: None, updated, error });
+        out.push(SkillStatus {
+            config_dir: d.into(),
+            path: path.to_string_lossy().into(),
+            state: state.into(),
+            version,
+            linked_to: None,
+            updated,
+            error,
+        });
     }
     out
 }
@@ -202,7 +235,11 @@ pub fn install_into_repo(root: &str) -> Result<String, String> {
     if !root.is_dir() {
         return Err(format!("not a folder: {}", root.display()));
     }
-    let p = root.join(".claude").join("skills").join(SKILL_NAME).join("SKILL.md");
+    let p = root
+        .join(".claude")
+        .join("skills")
+        .join(SKILL_NAME)
+        .join("SKILL.md");
     fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
     write_text_sync(&p.to_string_lossy(), &skill_text())?;
     write_extras(p.parent().unwrap())?;
@@ -211,20 +248,39 @@ pub fn install_into_repo(root: &str) -> Result<String, String> {
 
 // ---------------- tauri commands ----------------
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Read-only status of the skill in each config dir.
 #[tauri::command]
 pub async fn skill_status(config_dirs: Vec<String>) -> Result<SkillReport, String> {
-    blocking(move || Ok(SkillReport { app_version: APP_VERSION.into(), statuses: sync(&config_dirs, false, false) })).await
+    blocking(move || {
+        Ok(SkillReport {
+            app_version: APP_VERSION.into(),
+            statuses: sync(&config_dirs, false, false),
+        })
+    })
+    .await
 }
 
 /// Update outdated copies (and install missing ones when `install_missing`).
 #[tauri::command]
-pub async fn skill_sync(config_dirs: Vec<String>, install_missing: bool) -> Result<SkillReport, String> {
-    blocking(move || Ok(SkillReport { app_version: APP_VERSION.into(), statuses: sync(&config_dirs, true, install_missing) })).await
+pub async fn skill_sync(
+    config_dirs: Vec<String>,
+    install_missing: bool,
+) -> Result<SkillReport, String> {
+    blocking(move || {
+        Ok(SkillReport {
+            app_version: APP_VERSION.into(),
+            statuses: sync(&config_dirs, true, install_missing),
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -256,7 +312,10 @@ mod tests {
         assert!(t.contains(&format!("  hash: \"{}\"\n---\n", skill_hash())));
         assert!(t.ends_with(SKILL_MD.split_once("\n---\n").unwrap().1));
         assert_eq!(installed_version(SKILL_MD), None);
-        assert_eq!(installed_version("---\nname: x\nversion: 1.2.3\n---\nbody version: 9"), Some("1.2.3".into()));
+        assert_eq!(
+            installed_version("---\nname: x\nversion: 1.2.3\n---\nbody version: 9"),
+            Some("1.2.3".into())
+        );
     }
 
     #[test]
@@ -274,7 +333,12 @@ mod tests {
     #[test]
     fn sync_replaces_old_keeps_newer_installs_missing_when_enabled() {
         let root = tmp("sync");
-        let (old, newer, missing, legacy) = (root.join("old"), root.join("newer"), root.join("missing"), root.join("legacy"));
+        let (old, newer, missing, legacy) = (
+            root.join("old"),
+            root.join("newer"),
+            root.join("missing"),
+            root.join("legacy"),
+        );
         let at = |d: &Path| d.join("skills/tcon-tasks/SKILL.md");
         for d in [&old, &newer, &legacy] {
             fs::create_dir_all(at(d).parent().unwrap()).unwrap();
@@ -283,14 +347,20 @@ mod tests {
         let newer_text = skill_text_for("99.0.0", "y");
         fs::write(at(&newer), &newer_text).unwrap();
         fs::write(at(&legacy), SKILL_MD).unwrap(); // installed before versions existed
-        let dirs: Vec<String> = [&old, &newer, &missing, &legacy].iter().map(|d| s(d)).collect();
+        let dirs: Vec<String> = [&old, &newer, &missing, &legacy]
+            .iter()
+            .map(|d| s(d))
+            .collect();
 
         let st = sync(&dirs, false, false);
         let states: Vec<&str> = st.iter().map(|x| x.state.as_str()).collect();
         assert_eq!(states, ["outdated", "newer", "missing", "outdated"]);
         assert_eq!(st[0].version.as_deref(), Some("0.0.1"));
         assert!(!st.iter().any(|x| x.updated));
-        assert_eq!(fs::read_to_string(at(&old)).unwrap(), skill_text_for("0.0.1", "x"));
+        assert_eq!(
+            fs::read_to_string(at(&old)).unwrap(),
+            skill_text_for("0.0.1", "x")
+        );
 
         // Installing missing copies is opt-in.
         let st = sync(&dirs, true, false);
@@ -322,7 +392,12 @@ mod tests {
         assert!(st[0].updated && !st[1].updated);
         assert_eq!(st[1].linked_to.as_deref(), Some(s(&base).as_str()));
         assert_eq!(st[1].state, "current");
-        assert!(fs::symlink_metadata(acct.join("skills")).unwrap().file_type().is_symlink());
+        assert!(
+            fs::symlink_metadata(acct.join("skills"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         let _ = fs::remove_dir_all(root);
     }
 

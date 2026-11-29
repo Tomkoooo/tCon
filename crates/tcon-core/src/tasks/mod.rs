@@ -45,7 +45,11 @@ pub(crate) fn board_path(root: &str) -> PathBuf {
     tcon_dir(root).join("board.json")
 }
 pub(crate) fn task_path(root: &str, id: &str) -> Result<PathBuf, String> {
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err(format!("invalid task id: {id}"));
     }
     Ok(tasks_dir(root).join(format!("{id}.md")))
@@ -55,7 +59,11 @@ pub(crate) fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 pub(crate) fn log_line(msg: &str) -> String {
-    format!("- {} — {}", chrono::Local::now().format("%Y-%m-%d %H:%M"), msg.trim())
+    format!(
+        "- {} — {}",
+        chrono::Local::now().format("%Y-%m-%d %H:%M"),
+        msg.trim()
+    )
 }
 
 pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
@@ -65,13 +73,16 @@ pub(crate) fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
     write_text_sync(&path.to_string_lossy(), content)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("tcon-tasks-{name}-{}-{}", std::process::id(), uuid::Uuid::new_v4()));
+        let d = std::env::temp_dir().join(format!(
+            "tcon-tasks-{name}-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
         fs::create_dir_all(&d).unwrap();
         d
     }
@@ -159,7 +170,10 @@ mod tests {
     fn append_log_inserts_into_section() {
         let s = "## Plan\nx\n\n## Progress log\n- a\n\n## Verification\nok";
         let out = append_log(s, "- b");
-        assert_eq!(out, "## Plan\nx\n\n## Progress log\n- a\n- b\n\n## Verification\nok");
+        assert_eq!(
+            out,
+            "## Plan\nx\n\n## Progress log\n- a\n- b\n\n## Verification\nok"
+        );
         let out = append_log("## Plan\n\n## Verification\n", "- c");
         assert!(out.contains("## Progress log\n- c\n"));
         assert!(out.find("Progress log").unwrap() < out.find("Verification").unwrap());
@@ -169,7 +183,12 @@ mod tests {
     #[test]
     fn board_ordering_reconciles() {
         let mut board = Board::default();
-        let mk = |id: &str, status: &str, created: &str| Task { id: id.into(), status: status.into(), created: created.into(), ..Default::default() };
+        let mk = |id: &str, status: &str, created: &str| Task {
+            id: id.into(),
+            status: status.into(),
+            created: created.into(),
+            ..Default::default()
+        };
         let tasks = vec![
             mk("T-1", "todo", "2026-01-01"),
             mk("T-2", "todo", "2026-01-02"),
@@ -178,7 +197,10 @@ mod tests {
             mk("T-5", "done", "2026-01-05"),
         ];
         // Stored order lists T-3 first, a stale id, and T-5 in the wrong column.
-        board.order.insert("todo".into(), vec!["T-3".into(), "T-gone".into(), "T-5".into()]);
+        board.order.insert(
+            "todo".into(),
+            vec!["T-3".into(), "T-gone".into(), "T-5".into()],
+        );
         let o = reconcile(&board, &tasks);
         assert_eq!(o["todo"], vec!["T-3", "T-1", "T-2"]);
         assert_eq!(o["inbox"], vec!["T-4"]); // unknown status → first column
@@ -203,7 +225,10 @@ mod tests {
         assert_eq!(b.id, "T-2");
         assert!(root.join(".tcon/PROTOCOL.md").exists());
         for (name, body) in SKILL_FILES {
-            assert_eq!(fs::read_to_string(root.join(".tcon/protocol").join(name)).unwrap(), *body);
+            assert_eq!(
+                fs::read_to_string(root.join(".tcon/protocol").join(name)).unwrap(),
+                *body
+            );
         }
 
         let st = move_task(&r, "T-1", "todo", 0).unwrap();
@@ -212,14 +237,49 @@ mod tests {
         assert_eq!(t1.status, "todo");
         assert!(t1.sections.contains("Moved to Todo"));
 
-        let u = update(&r, "T-2", TaskPatch { agent: Some("running".into()), log: Some("Started".into()), ..Default::default() }).unwrap();
+        let u = update(
+            &r,
+            "T-2",
+            TaskPatch {
+                agent: Some("running".into()),
+                log: Some("Started".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(u.agent, "running");
         assert!(u.sections.contains("— Started"));
         assert_eq!(u.description, "");
 
-        let keyed = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("plan".into(), "p1".into()), ("stream".into(), "a".into()), ("bogus".into(), "x".into())]), ..Default::default() }).unwrap();
-        assert_eq!(keyed.extra, vec![("plan".to_string(), "p1".to_string()), ("stream".to_string(), "a".to_string())]);
-        let cleared = update(&r, "T-2", TaskPatch { plan_keys: Some(vec![("stream".into(), "".into())]), ..Default::default() }).unwrap();
+        let keyed = update(
+            &r,
+            "T-2",
+            TaskPatch {
+                plan_keys: Some(vec![
+                    ("plan".into(), "p1".into()),
+                    ("stream".into(), "a".into()),
+                    ("bogus".into(), "x".into()),
+                ]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            keyed.extra,
+            vec![
+                ("plan".to_string(), "p1".to_string()),
+                ("stream".to_string(), "a".to_string())
+            ]
+        );
+        let cleared = update(
+            &r,
+            "T-2",
+            TaskPatch {
+                plan_keys: Some(vec![("stream".into(), "".into())]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(cleared.extra.len(), 1);
 
         delete(&r, "T-1").unwrap();
@@ -243,13 +303,19 @@ mod tests {
         assert_eq!(s.matches(".tcon/").count(), 1);
         assert!(s.starts_with("# git ls-files --others\n*.log\n"));
         set_exclude_in(&p, false).unwrap();
-        assert_eq!(fs::read_to_string(&p).unwrap(), "# git ls-files --others\n*.log\n");
+        assert_eq!(
+            fs::read_to_string(&p).unwrap(),
+            "# git ls-files --others\n*.log\n"
+        );
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn settings_migrate_and_normalize() {
-        let b: Board = serde_json::from_str(r#"{"settings":{"askOnTodo":true,"maxAgents":40,"runMode":"weird"}}"#).unwrap();
+        let b: Board = serde_json::from_str(
+            r#"{"settings":{"askOnTodo":true,"maxAgents":40,"runMode":"weird"}}"#,
+        )
+        .unwrap();
         let s = b.settings.normalize();
         assert_eq!(s.auto_pickup, "ask");
         assert_eq!(s.max_agents, 16);
@@ -257,7 +323,9 @@ mod tests {
         assert_eq!(s.pickup_position, "end");
         let json = serde_json::to_string(&s).unwrap();
         assert!(!json.contains("askOnTodo"));
-        let b: Board = serde_json::from_str(r#"{"settings":{"askOnTodo":false,"autoPickup":"auto"}}"#).unwrap();
+        let b: Board =
+            serde_json::from_str(r#"{"settings":{"askOnTodo":false,"autoPickup":"auto"}}"#)
+                .unwrap();
         assert_eq!(b.settings.normalize().auto_pickup, "auto");
     }
 
@@ -267,7 +335,12 @@ mod tests {
         let r = root.to_string_lossy().to_string();
         create(&r, "A", "", "todo").unwrap();
         create(&r, "B", "", "todo").unwrap();
-        let b = set_queue(&r, vec!["T-2".into(), "T-9".into(), "T-1".into(), "T-2".into()], Some(vec!["T-1".into()])).unwrap();
+        let b = set_queue(
+            &r,
+            vec!["T-2".into(), "T-9".into(), "T-1".into(), "T-2".into()],
+            Some(vec!["T-1".into()]),
+        )
+        .unwrap();
         assert_eq!(b.run_queue, vec!["T-2", "T-1"]);
         assert_eq!(b.batch, vec!["T-1"]);
         assert_eq!(load(&r).board.run_queue, vec!["T-2", "T-1"]);
@@ -283,15 +356,38 @@ mod tests {
         }
         set_queue(&r, vec!["T-3".into()], None).unwrap();
         let ops = vec![
-            BulkOp { id: "T-1".into(), patch: Some(TaskPatch { priority: Some("high".into()), ..Default::default() }), column: Some("todo".into()), ..Default::default() },
-            BulkOp { id: "T-2".into(), column: Some("todo".into()), ..Default::default() },
-            BulkOp { id: "T-3".into(), delete: true, ..Default::default() },
-            BulkOp { id: "T-9".into(), column: Some("todo".into()), ..Default::default() },
+            BulkOp {
+                id: "T-1".into(),
+                patch: Some(TaskPatch {
+                    priority: Some("high".into()),
+                    ..Default::default()
+                }),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-2".into(),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-3".into(),
+                delete: true,
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-9".into(),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
         ];
         let (st, failed) = bulk(&r, ops).unwrap();
         assert_eq!(st.columns["todo"], vec!["T-1", "T-2"]);
         assert!(st.columns["inbox"].is_empty());
-        assert_eq!(st.tasks.iter().find(|t| t.id == "T-1").unwrap().priority, "high");
+        assert_eq!(
+            st.tasks.iter().find(|t| t.id == "T-1").unwrap().priority,
+            "high"
+        );
         assert_eq!(st.tasks.len(), 2);
         assert!(st.board.run_queue.is_empty());
         assert_eq!(failed.len(), 1);
@@ -314,12 +410,18 @@ mod tests {
         let pa = a.join("skills/tcon-tasks/SKILL.md");
         fs::create_dir_all(pa.parent().unwrap()).unwrap();
         fs::write(&pa, "old").unwrap();
-        let dirs = vec![a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned()];
+        let dirs = vec![
+            a.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        ];
         let out = refresh_skill(&dirs).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(fs::read_to_string(&pa).unwrap(), SKILL_MD);
         for (name, body) in SKILL_FILES {
-            assert_eq!(fs::read_to_string(a.join("skills/tcon-tasks").join(name)).unwrap(), *body);
+            assert_eq!(
+                fs::read_to_string(a.join("skills/tcon-tasks").join(name)).unwrap(),
+                *body
+            );
         }
         assert!(!b.join("skills").exists());
         assert!(refresh_skill(&dirs).unwrap().is_empty());

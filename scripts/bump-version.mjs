@@ -142,12 +142,32 @@ function bump(arg, dry) {
   if (lock.packages?.[""]) lock.packages[""].version = version;
   edits[files.lock] = `${JSON.stringify(lock, null, 2)}\n`;
 
-  edits[files.cargo] = replaceOnce(read(files.cargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.cargo);
-  edits[files.coreCargo] = replaceOnce(read(files.coreCargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.coreCargo);
-  edits[files.hostCargo] = replaceOnce(read(files.hostCargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.hostCargo);
+  edits[files.cargo] = replaceOnce(
+    read(files.cargo),
+    /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m,
+    `$1${version}$2`,
+    files.cargo,
+  );
+  edits[files.coreCargo] = replaceOnce(
+    read(files.coreCargo),
+    /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m,
+    `$1${version}$2`,
+    files.coreCargo,
+  );
+  edits[files.hostCargo] = replaceOnce(
+    read(files.hostCargo),
+    /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m,
+    `$1${version}$2`,
+    files.hostCargo,
+  );
   let cargoLock = read(files.cargoLock);
   for (const name of ["tcon", "tcon-core", "tcon-host"]) {
-    cargoLock = replaceOnce(cargoLock, new RegExp(`^(name = "${name}"\\nversion = ")[^"]+(")`, "m"), `$1${version}$2`, `${files.cargoLock} (${name})`);
+    cargoLock = replaceOnce(
+      cargoLock,
+      new RegExp(`^(name = "${name}"\\nversion = ")[^"]+(")`, "m"),
+      `$1${version}$2`,
+      `${files.cargoLock} (${name})`,
+    );
   }
   edits[files.cargoLock] = cargoLock;
   // tauri.conf.json: textual edit keeps the file's formatting

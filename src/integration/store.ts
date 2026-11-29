@@ -35,7 +35,11 @@ async function configDirs(): Promise<string[]> {
   const home = await api.homeDir();
   return [`${home}/.claude`, ...accountDirs()];
 }
-const accountDirs = () => useAccounts.getState().accounts.map((a) => a.configDir).filter((d): d is string => !!d);
+const accountDirs = () =>
+  useAccounts
+    .getState()
+    .accounts.map((a) => a.configDir)
+    .filter((d): d is string => !!d);
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -83,7 +87,8 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
       set({ appVersion: report.appVersion, skills: report.statuses, error: null });
       const updated = report.statuses.filter((s) => s.updated).length;
       const failed = report.statuses.filter((s) => s.error);
-      if (failed.length) return `Couldn't update the tcon-tasks skill in ${failed.map((f) => f.configDir).join(", ")}: ${failed[0].error}`;
+      if (failed.length)
+        return `Couldn't update the tcon-tasks skill in ${failed.map((f) => f.configDir).join(", ")}: ${failed[0].error}`;
       return updated ? `Updated the tcon-tasks skill to ${report.appVersion} (${plural(updated, "location")}).` : "";
     } catch (e) {
       set({ error: String(e) });

@@ -2,7 +2,24 @@
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "./transport";
 import type {
-  AccountLinks, AuthStatus, FileContent, FsEntry, FsOpItem, FsOpResult, GitBranch, GitCommit, GitCommitDetails, GitOp, GitStatus, GitWorktree, OrphanDir, Profile, RecentPath, SkillReport,
+  AccountAudit,
+  AccountLinks,
+  AuthStatus,
+  FileContent,
+  FsEntry,
+  FsOpItem,
+  FsOpResult,
+  GitBranch,
+  GitCommit,
+  GitCommitDetails,
+  GitOp,
+  GitStatus,
+  GitWorktree,
+  KeychainAcl,
+  OrphanDir,
+  Profile,
+  RecentPath,
+  SkillReport,
 } from "./types";
 
 export interface SpawnOptions {
@@ -15,6 +32,10 @@ export interface SpawnOptions {
 }
 
 export const api = {
+  // Security
+  securityAudit: (configDirs: (string | null)[]) => invoke<AccountAudit[]>("security_audit", { configDirs }),
+  securityFixPermissions: (configDirs: (string | null)[]) => invoke<number>("security_fix_permissions", { configDirs }),
+  securityKeychainAcl: () => invoke<KeychainAcl[]>("security_keychain_acl"),
   // PTY
   ptySpawn: (opts: SpawnOptions, onData: (data: Uint8Array) => void) => {
     const ch = new Channel<ArrayBuffer>();
@@ -39,7 +60,10 @@ export const api = {
   homeDir: () => invoke<string>("home_dir"),
   syncExport: (passphrase: string) => invoke<string>("sync_export", { passphrase }),
   syncImport: (text: string, passphrase: string) =>
-    invoke<{ settings: boolean; keybindings: boolean; projectsAdded: number; profilesAdded: number }>("sync_import", { text, passphrase }),
+    invoke<{ settings: boolean; keybindings: boolean; projectsAdded: number; profilesAdded: number }>("sync_import", {
+      text,
+      passphrase,
+    }),
   /** Full paths of files copied in Finder (macOS; empty otherwise). */
   clipboardFilePaths: () => invoke<string[]>("clipboard_file_paths"),
 
@@ -66,7 +90,8 @@ export const api = {
 
   // tcon-tasks skill (src-tauri/src/skill.rs)
   skillStatus: (configDirs: string[]) => invoke<SkillReport>("skill_status", { configDirs }),
-  skillSync: (configDirs: string[], installMissing: boolean) => invoke<SkillReport>("skill_sync", { configDirs, installMissing }),
+  skillSync: (configDirs: string[], installMissing: boolean) =>
+    invoke<SkillReport>("skill_sync", { configDirs, installMissing }),
   /** Copy the skill into <root>/.claude/skills (for cloud sessions on that repo); returns the path. */
   skillInstallRepo: (root: string) => invoke<string>("skill_install_repo", { root }),
 
@@ -79,10 +104,6 @@ export const api = {
   configRead: (name: string) => invoke<string>("config_read", { name }),
   configWrite: (name: string, content: string) => invoke<void>("config_write", { name, content }),
 
-  // Security
-  securityAudit: (configDirs: (string | null)[]) => invoke<AccountAudit[]>("security_audit", { configDirs }),
-  securityFixPermissions: (configDirs: (string | null)[]) => invoke<number>("security_fix_permissions", { configDirs }),
-  securityKeychainAcl: () => invoke<KeychainAcl[]>("security_keychain_acl"),
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),

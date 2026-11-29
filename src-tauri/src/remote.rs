@@ -34,11 +34,27 @@ pub const REMOTE_COMMANDS: &[&str] = &[
 
 /// Names that must never be remote, even if someone adds them to the list by mistake.
 const NEVER_REMOTE: &[&str] = &[
-    "setting_get", "setting_set", "app_set_icon", "app_icon_preview", "clipboard_file_paths",
-    "claude_auth_status", "claude_auth_logout", "account_prepare_dir", "security_audit",
-    "security_fix_permissions", "security_keychain_acl", "config_init", "config_read", "config_write",
-    "background_apply", "chrome_link_native_hosts", "browser_import", "browser_import_sources",
-    "git_op", "fs_write_text", "fs_create_project_dir",
+    "setting_get",
+    "setting_set",
+    "app_set_icon",
+    "app_icon_preview",
+    "clipboard_file_paths",
+    "claude_auth_status",
+    "claude_auth_logout",
+    "account_prepare_dir",
+    "security_audit",
+    "security_fix_permissions",
+    "security_keychain_acl",
+    "config_init",
+    "config_read",
+    "config_write",
+    "background_apply",
+    "chrome_link_native_hosts",
+    "browser_import",
+    "browser_import_sources",
+    "git_op",
+    "fs_write_text",
+    "fs_create_project_dir",
 ];
 
 pub fn is_remote_command(cmd: &str) -> bool {
@@ -184,7 +200,10 @@ mod tests {
     fn allowlist_is_registered_and_safe() {
         let reg = registered();
         for c in REMOTE_COMMANDS {
-            assert!(reg.iter().any(|r| r == c), "{c} is not in generate_handler!");
+            assert!(
+                reg.iter().any(|r| r == c),
+                "{c} is not in generate_handler!"
+            );
             assert!(!NEVER_REMOTE.contains(c), "{c} must never be remote");
         }
         for c in NEVER_REMOTE {
@@ -193,7 +212,11 @@ mod tests {
         let mut sorted = REMOTE_COMMANDS.to_vec();
         sorted.sort();
         sorted.dedup();
-        assert_eq!(sorted.len(), REMOTE_COMMANDS.len(), "duplicate in REMOTE_COMMANDS");
+        assert_eq!(
+            sorted.len(),
+            REMOTE_COMMANDS.len(),
+            "duplicate in REMOTE_COMMANDS"
+        );
     }
 
     #[test]
@@ -215,10 +238,18 @@ mod tests {
     #[test]
     fn dispatch_runs_a_command_and_enforces_fs_policy() {
         let dir = std::env::temp_dir();
-        let v = run(dispatch("fs_list_dir", serde_json::json!({"path": dir.to_string_lossy(), "showHidden": false}))).unwrap();
+        let v = run(dispatch(
+            "fs_list_dir",
+            serde_json::json!({"path": dir.to_string_lossy(), "showHidden": false}),
+        ))
+        .unwrap();
         assert!(v.is_array());
         let ssh = dirs::home_dir().unwrap().join(".ssh");
-        let err = run(dispatch("project_files", serde_json::json!({"root": ssh.to_string_lossy()}))).unwrap_err();
+        let err = run(dispatch(
+            "project_files",
+            serde_json::json!({"root": ssh.to_string_lossy()}),
+        ))
+        .unwrap_err();
         assert!(err.contains("credentials"), "{err}");
     }
 

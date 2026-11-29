@@ -17,7 +17,11 @@ pub fn one_line(s: &str) -> String {
 }
 
 fn trim_root(p: &str) -> &str {
-    if p.len() > 1 { p.trim_end_matches('/') } else { p }
+    if p.len() > 1 {
+        p.trim_end_matches('/')
+    } else {
+        p
+    }
 }
 
 fn proto(root: &str, file: &str) -> String {
@@ -48,8 +52,16 @@ pub fn build_prompt(task: &Task, root: &str, wt: Option<&WorktreeInfo>) -> Strin
 /// Triage prompt for one or more tasks: plan only, no code changes, no commits.
 pub fn build_plan_prompt(tasks: &[Task], root: &str) -> String {
     let root = trim_root(root);
-    let list = tasks.iter().map(|t| format!("{} (\"{}\")", t.id, one_line(&t.title))).collect::<Vec<_>>().join(", ");
-    let batch = if tasks.len() > 1 { " Several agents will work these at once: plan them as one batch." } else { "" };
+    let list = tasks
+        .iter()
+        .map(|t| format!("{} (\"{}\")", t.id, one_line(&t.title)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let batch = if tasks.len() > 1 {
+        " Several agents will work these at once: plan them as one batch."
+    } else {
+        ""
+    };
     one_line(&format!(
         r#"
     Triage and plan (no code changes, no commits) these tCon tasks in {root}: {list}; task files are {root}/.tcon/tasks/<id>.md.
@@ -98,8 +110,20 @@ mod tests {
         let cases: Vec<Case> = serde_json::from_str(include_str!("prompt_fixture.json")).unwrap();
         assert!(cases.len() >= 5);
         for c in cases {
-            let tasks: Vec<Task> = c.tasks.iter().map(|t| Task { id: t.id.clone(), title: t.title.clone(), ..Default::default() }).collect();
-            let wt = c.wt.map(|w| WorktreeInfo { path: w.path, branch: w.branch, base: w.base });
+            let tasks: Vec<Task> = c
+                .tasks
+                .iter()
+                .map(|t| Task {
+                    id: t.id.clone(),
+                    title: t.title.clone(),
+                    ..Default::default()
+                })
+                .collect();
+            let wt = c.wt.map(|w| WorktreeInfo {
+                path: w.path,
+                branch: w.branch,
+                base: w.base,
+            });
             let got = match c.kind.as_str() {
                 "work" => build_prompt(&tasks[0], &c.root, wt.as_ref()),
                 "plan" => build_plan_prompt(&tasks, &c.root),

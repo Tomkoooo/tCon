@@ -1,7 +1,10 @@
 // Cross-project dashboard logic: KPIs and the "needs attention" list. Pure (no store, no IPC),
 // so it can be unit tested (tests/overview.test.ts). The data comes from `tasks_overview`.
 
-export interface OverviewLog { at: string; msg: string }
+export interface OverviewLog {
+  at: string;
+  msg: string;
+}
 
 export interface OverviewTask {
   id: string;
@@ -27,9 +30,18 @@ export interface ProjectOverview {
 }
 
 /** A project as the dashboard knows it (open or only in the recent list). */
-export interface DashProject { root: string; name: string; color: string | null; open: boolean }
+export interface DashProject {
+  root: string;
+  name: string;
+  color: string | null;
+  open: boolean;
+}
 
-export interface Thresholds { staleDays: number; reviewDays: number; inboxDays: number }
+export interface Thresholds {
+  staleDays: number;
+  reviewDays: number;
+  inboxDays: number;
+}
 export const DEFAULT_THRESHOLDS: Thresholds = { staleDays: 3, reviewDays: 3, inboxDays: 7 };
 
 export type Severity = "high" | "medium" | "low";
@@ -135,18 +147,25 @@ const SEVERITY_RANK: Record<Severity, number> = { high: 0, medium: 1, low: 2 };
 const ACTIVE_AGENT = new Set(["running", "planning", "blocked"]);
 
 /** The one thing wrong with a task (most severe first), or null. */
-export function attentionOf(t: OverviewTask, th: Thresholds, now: number): Omit<Attention, "root" | "project" | "taskId" | "title"> | null {
+export function attentionOf(
+  t: OverviewTask,
+  th: Thresholds,
+  now: number,
+): Omit<Attention, "root" | "project" | "taskId" | "title"> | null {
   if (t.status === "done") return null;
   const stuck = STUCK[t.agent];
-  if (stuck) return { kind: "stuck", severity: stuck.severity, reason: stuck.label, age: Math.max(0, now - lastActivity(t)) };
+  if (stuck)
+    return { kind: "stuck", severity: stuck.severity, reason: stuck.label, age: Math.max(0, now - lastActivity(t)) };
   if (t.status === "in-progress") {
     const age = now - lastActivity(t);
-    if (age > th.staleDays * DAY) return { kind: "stale", severity: "medium", reason: `in progress, no activity for ${days(age)}`, age };
+    if (age > th.staleDays * DAY)
+      return { kind: "stale", severity: "medium", reason: `in progress, no activity for ${days(age)}`, age };
   }
   if (t.status === "review") {
     const at = reviewTime(t);
     const age = now - (Number.isNaN(at) ? lastActivity(t) : at);
-    if (age > th.reviewDays * DAY) return { kind: "review", severity: "low", reason: `waiting for review for ${days(age)}`, age };
+    if (age > th.reviewDays * DAY)
+      return { kind: "review", severity: "low", reason: `waiting for review for ${days(age)}`, age };
   }
   if (t.status === "inbox") {
     const c = iso(t.created);
@@ -195,10 +214,19 @@ export function buildOverview(data: ProjectOverview[], projects: DashProject[], 
         if (week >= 0 && week < WEEKS) throughput[week]++;
         const c = iso(t.created);
         // Only an explicit "ready for review" line gives a trustworthy cycle time.
-        if (!Number.isNaN(c) && t.log.some((l) => READY.test(l.msg)) && rt >= c && now - rt <= WEEKS * 7 * DAY) cycles.push(rt - c);
+        if (!Number.isNaN(c) && t.log.some((l) => READY.test(l.msg)) && rt >= c && now - rt <= WEEKS * 7 * DAY)
+          cycles.push(rt - c);
       }
     }
-    const cols = d.columns.length ? d.columns : [["inbox", "Inbox"], ["todo", "Todo"], ["in-progress", "In progress"], ["review", "Review"], ["done", "Done"]] as [string, string][];
+    const cols = d.columns.length
+      ? d.columns
+      : ([
+          ["inbox", "Inbox"],
+          ["todo", "Todo"],
+          ["in-progress", "In progress"],
+          ["review", "Review"],
+          ["done", "Done"],
+        ] as [string, string][]);
     totals.open += d.tasks.filter((t) => t.status !== "done").length;
     totals.inProgress += counts.get("in-progress") ?? 0;
     totals.review += counts.get("review") ?? 0;
@@ -210,18 +238,40 @@ export function buildOverview(data: ProjectOverview[], projects: DashProject[], 
     active += act;
     capacity += d.maxAgents;
     stats.push({
-      root: d.root, name, color: p?.color ?? null, open: p?.open ?? false,
+      root: d.root,
+      name,
+      color: p?.color ?? null,
+      open: p?.open ?? false,
       columns: cols.map(([id, title]) => ({ id, title, count: counts.get(id) ?? 0 })),
-      total: d.tasks.length, openTasks: d.tasks.filter((t) => t.status !== "done").length,
-      active: act, maxAgents: d.maxAgents, paused: d.paused, pauseReason, queued: d.queued, attention: flagged,
+      total: d.tasks.length,
+      openTasks: d.tasks.filter((t) => t.status !== "done").length,
+      active: act,
+      maxAgents: d.maxAgents,
+      paused: d.paused,
+      pauseReason,
+      queued: d.queued,
+      attention: flagged,
     });
   }
 
-  attention.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.age - a.age || a.taskId.localeCompare(b.taskId, undefined, { numeric: true }));
+  attention.sort(
+    (a, b) =>
+      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+      b.age - a.age ||
+      a.taskId.localeCompare(b.taskId, undefined, { numeric: true }),
+  );
   // Projects with the most to look at first, then by open work.
   stats.sort((a, b) => b.attention - a.attention || b.openTasks - a.openTasks || a.name.localeCompare(b.name));
   const med = median(cycles);
-  return { projects: stats, attention, totals, wip: { active, capacity }, throughput, cycleHours: med === null ? null : med / 3_600_000, paused };
+  return {
+    projects: stats,
+    attention,
+    totals,
+    wip: { active, capacity },
+    throughput,
+    cycleHours: med === null ? null : med / 3_600_000,
+    paused,
+  };
 }
 
 /** "3.5 h", "2.1 days" */

@@ -1,7 +1,7 @@
 //! Tauri commands for the task board; the logic is in `tcon_core::tasks`.
 use tcon_core::tasks::{
-    bulk, create, delete, init, load, move_task, save_settings, set_queue, update, Board, BoardSettings,
-    BoardState, BulkOp, BulkResult, Task, TaskPatch,
+    Board, BoardSettings, BoardState, BulkOp, BulkResult, Task, TaskPatch, bulk, create, delete,
+    init, load, move_task, save_settings, set_queue, update,
 };
 
 pub use tcon_core::tasks::{mark_closing, read_board, read_tasks, tcon_dir};
@@ -72,4 +72,3 @@ pub async fn tasks_set_queue(
 ) -> Result<Board, String> {
     blocking(move || set_queue(&root, queue, batch)).await
 }
-

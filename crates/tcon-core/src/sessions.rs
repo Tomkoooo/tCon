@@ -18,25 +18,36 @@ fn sessions_dir(home: &Path) -> PathBuf {
 }
 
 fn valid_pane_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Claude session ids are UUIDs.
 pub fn valid_session_id(id: &str) -> bool {
-    id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') && id.matches('-').count() == 4
+    id.len() == 36
+        && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        && id.matches('-').count() == 4
 }
 
 /// How Claude Code names a project folder: every character that isn't ASCII alphanumeric
 /// becomes `-` (`/Users/me/my app` → `-Users-me-my-app`).
 pub fn encode_project_dir(cwd: &str) -> String {
-    cwd.trim_end_matches('/').chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+    cwd.trim_end_matches('/')
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 pub fn read_pane_sessions(home: &Path, pane_ids: &[String]) -> HashMap<String, String> {
     let dir = sessions_dir(home);
     let mut out = HashMap::new();
     for id in pane_ids.iter().filter(|i| valid_pane_id(i)) {
-        let Ok(text) = fs::read_to_string(dir.join(format!("{id}.json"))) else { continue };
+        let Ok(text) = fs::read_to_string(dir.join(format!("{id}.json"))) else {
+            continue;
+        };
         let v = serde_json::from_str::<serde_json::Value>(&text).ok();
         // A hook record whose transcript is empty (a failed resume) must not replace the
         // pane's previous, real session id.
@@ -47,7 +58,11 @@ pub fn read_pane_sessions(home: &Path, pane_ids: &[String]) -> HashMap<String, S
         if empty {
             continue;
         }
-        let sid = v.and_then(|v| v.get("session_id").and_then(|s| s.as_str()).map(str::to_string));
+        let sid = v.and_then(|v| {
+            v.get("session_id")
+                .and_then(|s| s.as_str())
+                .map(str::to_string)
+        });
         if let Some(sid) = sid.filter(|s| valid_session_id(s)) {
             out.insert(id.clone(), sid);
         }
@@ -122,14 +137,23 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Does `config` hold a non-empty transcript of `session_id` for `cwd`?
 pub fn session_exists(config: &Path, cwd: &str, session_id: &str) -> bool {
     valid_session_id(session_id)
-        && len(&config.join("projects").join(encode_project_dir(cwd)).join(format!("{session_id}.jsonl"))).is_some_and(|l| l > 0)
+        && len(&config
+            .join("projects")
+            .join(encode_project_dir(cwd))
+            .join(format!("{session_id}.jsonl")))
+        .is_some_and(|l| l > 0)
 }
 
 /// Copy the transcript of `session_id` (and its side folder, if any) for `cwd` from one
 /// Claude config dir to another. Returns true when the target config holds a non-empty
 /// transcript afterwards (also when it already did, e.g. through a shared `projects`
 /// symlink), false when the source has no such session. Never truncates an existing copy.
-pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id: &str) -> Result<bool, String> {
+pub fn copy_session(
+    from_config: &Path,
+    to_config: &Path,
+    cwd: &str,
+    session_id: &str,
+) -> Result<bool, String> {
     if !valid_session_id(session_id) {
         return Err(format!("invalid session id: {session_id}"));
     }
@@ -151,7 +175,8 @@ pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id:
         return Ok(len(&file).is_some_and(|l| l > 0));
     }
     // Never overwrite a newer copy (the session may already continue on that account).
-    let newer = target.metadata().and_then(|m| m.modified()).ok() > file.metadata().and_then(|m| m.modified()).ok();
+    let newer = target.metadata().and_then(|m| m.modified()).ok()
+        > file.metadata().and_then(|m| m.modified()).ok();
     if !newer {
         copy_file_safe(&file, &target).map_err(|e| e.to_string())?;
     }
@@ -169,14 +194,22 @@ const TRANSCRIPT_TAIL: u64 = 64 * 1024;
 /// The transcript file of `session_id` in any project folder of this config dir.
 fn find_transcript(config: &Path, session_id: &str) -> Option<PathBuf> {
     let name = format!("{session_id}.jsonl");
-    fs::read_dir(config.join("projects")).ok()?.flatten().map(|e| e.path().join(&name)).find(|p| p.is_file())
+    fs::read_dir(config.join("projects"))
+        .ok()?
+        .flatten()
+        .map(|e| e.path().join(&name))
+        .find(|p| p.is_file())
 }
 
 fn entry_text(v: &serde_json::Value) -> String {
     let content = &v["message"]["content"];
     match content {
         serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Array(parts) => parts.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(" "),
+        serde_json::Value::Array(parts) => parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .collect::<Vec<_>>()
+            .join(" "),
         _ => String::new(),
     }
 }
@@ -188,8 +221,12 @@ pub fn session_limit_state(config: &Path, session_id: &str) -> &'static str {
     if !valid_session_id(session_id) {
         return "unknown";
     }
-    let Some(path) = find_transcript(config, session_id) else { return "unknown" };
-    let Ok(mut f) = fs::File::open(&path) else { return "unknown" };
+    let Some(path) = find_transcript(config, session_id) else {
+        return "unknown";
+    };
+    let Ok(mut f) = fs::File::open(&path) else {
+        return "unknown";
+    };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     let start = len.saturating_sub(TRANSCRIPT_TAIL);
     let mut buf = Vec::new();
@@ -199,14 +236,21 @@ pub fn session_limit_state(config: &Path, session_id: &str) -> &'static str {
     let text = String::from_utf8_lossy(&buf);
     // The first line may be cut off when we started mid-file; it simply fails to parse.
     for line in text.lines().rev() {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+            continue;
+        };
         let kind = v["type"].as_str().unwrap_or("");
         if kind != "assistant" && kind != "user" {
             continue;
         }
-        let api_error = v["isApiErrorMessage"].as_bool().unwrap_or(false) || v["error"].as_str() == Some("rate_limit");
+        let api_error = v["isApiErrorMessage"].as_bool().unwrap_or(false)
+            || v["error"].as_str() == Some("rate_limit");
         let lower = entry_text(&v).to_ascii_lowercase();
-        return if kind == "assistant" && api_error && lower.contains("limit") { "limited" } else { "working" };
+        return if kind == "assistant" && api_error && lower.contains("limit") {
+            "limited"
+        } else {
+            "working"
+        };
     }
     "unknown"
 }
@@ -231,7 +275,10 @@ mod tests {
 
     #[test]
     fn encodes_like_claude() {
-        assert_eq!(encode_project_dir("/Users/tomko/programing/tCon"), "-Users-tomko-programing-tCon");
+        assert_eq!(
+            encode_project_dir("/Users/tomko/programing/tCon"),
+            "-Users-tomko-programing-tCon"
+        );
         assert_eq!(encode_project_dir("/a/my app.v2/"), "-a-my-app-v2");
     }
 
@@ -239,9 +286,20 @@ mod tests {
     fn reads_pane_sessions() {
         let home = std::env::temp_dir().join(format!("tcon-sess-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(sessions_dir(&home)).unwrap();
-        fs::write(sessions_dir(&home).join("p1.json"), format!(r#"{{"session_id":"{SID}","source":"startup"}}"#)).unwrap();
-        fs::write(sessions_dir(&home).join("p2.json"), r#"{"session_id":"../../etc"}"#).unwrap();
-        let m = read_pane_sessions(&home, &["p1".into(), "p2".into(), "../x".into(), "p3".into()]);
+        fs::write(
+            sessions_dir(&home).join("p1.json"),
+            format!(r#"{{"session_id":"{SID}","source":"startup"}}"#),
+        )
+        .unwrap();
+        fs::write(
+            sessions_dir(&home).join("p2.json"),
+            r#"{"session_id":"../../etc"}"#,
+        )
+        .unwrap();
+        let m = read_pane_sessions(
+            &home,
+            &["p1".into(), "p2".into(), "../x".into(), "p3".into()],
+        );
         assert_eq!(m.len(), 1);
         assert_eq!(m["p1"], SID);
         forget_panes(&home, &["p1".into()]);
@@ -276,12 +334,17 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let file = dir.join(format!("{SID}.jsonl"));
         assert_eq!(session_limit_state(&base, SID), "unknown");
-        let user = r#"{"type":"user","message":{"role":"user","content":"check the usage limit logic"}}"#;
+        let user =
+            r#"{"type":"user","message":{"role":"user","content":"check the usage limit logic"}}"#;
         let tool = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"5-hour limit reached ∙ resets 3pm is matched by detect()"}]}}"#;
         let limited = r#"{"type":"assistant","isApiErrorMessage":true,"message":{"content":[{"type":"text","text":"5-hour limit reached ∙ resets 3pm"}]}}"#;
         fs::write(&file, format!("{user}\n{tool}\n")).unwrap();
         assert_eq!(session_limit_state(&base, SID), "working");
-        fs::write(&file, format!("{user}\n{limited}\n{{\"type\":\"system\"}}\n")).unwrap();
+        fs::write(
+            &file,
+            format!("{user}\n{limited}\n{{\"type\":\"system\"}}\n"),
+        )
+        .unwrap();
         assert_eq!(session_limit_state(&base, SID), "limited");
         fs::write(&file, format!("{limited}\n{user}\n")).unwrap();
         assert_eq!(session_limit_state(&base, SID), "working");
@@ -302,8 +365,14 @@ mod tests {
         fs::create_dir_all(&b).unwrap();
         std::os::unix::fs::symlink(a.join("projects"), b.join("projects")).unwrap();
         assert!(copy_session(&a, &b, "/w/proj", SID).unwrap());
-        assert_eq!(fs::read_to_string(src.join(format!("{SID}.jsonl"))).unwrap(), "{\"a\":1}\n");
-        assert_eq!(fs::read_to_string(src.join(SID).join("todo.json")).unwrap(), "[1]");
+        assert_eq!(
+            fs::read_to_string(src.join(format!("{SID}.jsonl"))).unwrap(),
+            "{\"a\":1}\n"
+        );
+        assert_eq!(
+            fs::read_to_string(src.join(SID).join("todo.json")).unwrap(),
+            "[1]"
+        );
         assert!(session_exists(&b, "/w/proj", SID));
         let _ = fs::remove_dir_all(base);
     }
@@ -315,7 +384,11 @@ mod tests {
         let enc = encode_project_dir("/w/proj");
         fs::create_dir_all(a.join("projects").join(&enc)).unwrap();
         fs::create_dir_all(b.join("projects").join(&enc)).unwrap();
-        fs::write(a.join("projects").join(&enc).join(format!("{SID}.jsonl")), "").unwrap();
+        fs::write(
+            a.join("projects").join(&enc).join(format!("{SID}.jsonl")),
+            "",
+        )
+        .unwrap();
         let t = b.join("projects").join(&enc).join(format!("{SID}.jsonl"));
         fs::write(&t, "real\n").unwrap();
         assert!(copy_session(&a, &b, "/w/proj", SID).unwrap());
@@ -330,7 +403,10 @@ mod tests {
         fs::create_dir_all(sessions_dir(&home)).unwrap();
         let t = home.join("t.jsonl");
         fs::write(&t, "").unwrap();
-        let rec = format!(r#"{{"session_id":"{SID}","transcript_path":{:?}}}"#, t.to_string_lossy());
+        let rec = format!(
+            r#"{{"session_id":"{SID}","transcript_path":{:?}}}"#,
+            t.to_string_lossy()
+        );
         fs::write(sessions_dir(&home).join("p1.json"), rec).unwrap();
         assert!(read_pane_sessions(&home, &["p1".into()]).is_empty());
         fs::write(&t, "x").unwrap();

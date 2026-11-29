@@ -40,13 +40,18 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
 
   useEffect(() => {
     void refresh();
-    void tasksApi.ciWarning(root).then(setCi).catch(() => setCi(null));
+    void tasksApi
+      .ciWarning(root)
+      .then(setCi)
+      .catch(() => setCi(null));
   }, [root, refresh]);
 
   const busyList = busyBranches(state?.tasks ?? []);
   const taskOf = (branch: string) => state?.tasks.find((t) => t.branch === branch);
   const total = (rows ?? []).reduce((n, r) => n + r.sizeKb, 0);
-  const cleanable = (rows ?? []).filter((r) => r.merged && !r.dirty && !r.current && !busyList.includes(r.branch) && (r.registered || !r.path));
+  const cleanable = (rows ?? []).filter(
+    (r) => r.merged && !r.dirty && !r.current && !busyList.includes(r.branch) && (r.registered || !r.path),
+  );
 
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
@@ -62,18 +67,34 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
 
   const removeRow = (r: WorktreeEntry, force: boolean) =>
     run(async () => {
-      const msg = !r.registered && r.path ? await tasksApi.worktreeRemoveLeftover(root, r.path) : await tasksApi.worktreeRemove(root, r.path, r.branch, force);
+      const msg =
+        !r.registered && r.path
+          ? await tasksApi.worktreeRemoveLeftover(root, r.path)
+          : await tasksApi.worktreeRemove(root, r.path, r.branch, force);
       const t = taskOf(r.branch);
-      if (t && r.registered) await useTasks.getState().update(root, t.id, { worktree: "", log: `Worktree removed (${force ? "discarded" : "merged"}) from Branches & Worktrees` });
+      if (t && r.registered)
+        await useTasks.getState().update(root, t.id, {
+          worktree: "",
+          log: `Worktree removed (${force ? "discarded" : "merged"}) from Branches & Worktrees`,
+        });
       useTasks.getState().setNotice(msg);
       setConfirm(null);
     });
 
   const name = projectForRoot(root)?.name ?? root;
   return (
-    <Modal title="Branches & worktrees" subtitle={`${name} · tCon task branches (tcon/*) and their worktrees`} onClose={onClose} className="wide">
+    <Modal
+      title="Branches & worktrees"
+      subtitle={`${name} · tCon task branches (tcon/*) and their worktrees`}
+      onClose={onClose}
+      className="wide"
+    >
       <div className="modal-body">
-        {ci && <div className="tk-clean-warn"><Icon name="help" size={12} /> {ci}</div>}
+        {ci && (
+          <div className="tk-clean-warn">
+            <Icon name="help" size={12} /> {ci}
+          </div>
+        )}
         {error && <div className="tkb-error">{error}</div>}
         {!rows ? (
           <div className="tk-clean-dim">Fetching and checking branches…</div>
@@ -87,13 +108,38 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
               return (
                 <div key={`${r.branch}|${r.path}`} className="tk-clean-row">
                   <div className="tk-clean-main">
-                    <span className="tk-clean-branch"><Icon name="branch" size={12} />{r.branch}</span>
-                    {t && <span className="tk-clean-dim" title={t.title}>{t.id} · {t.status}</span>}
+                    <span className="tk-clean-branch">
+                      <Icon name="branch" size={12} />
+                      {r.branch}
+                    </span>
+                    {t && (
+                      <span className="tk-clean-dim" title={t.title}>
+                        {t.id} · {t.status}
+                      </span>
+                    )}
                     <span className="tk-clean-badges">
-                      {r.merged ? <Badge tone="ok" title={`Merged into ${r.merged}`}>merged</Badge> : <Badge tone="warn">not merged</Badge>}
-                      {r.dirty && <Badge tone="warn" title="The worktree has uncommitted changes">uncommitted</Badge>}
-                      {inUse && <Badge tone="accent" title="A task still works on it, or it's checked out">in use</Badge>}
-                      {!r.registered && r.path && <Badge tone="warn" title="A folder git no longer knows as a worktree">leftover folder</Badge>}
+                      {r.merged ? (
+                        <Badge tone="ok" title={`Merged into ${r.merged}`}>
+                          merged
+                        </Badge>
+                      ) : (
+                        <Badge tone="warn">not merged</Badge>
+                      )}
+                      {r.dirty && (
+                        <Badge tone="warn" title="The worktree has uncommitted changes">
+                          uncommitted
+                        </Badge>
+                      )}
+                      {inUse && (
+                        <Badge tone="accent" title="A task still works on it, or it's checked out">
+                          in use
+                        </Badge>
+                      )}
+                      {!r.registered && r.path && (
+                        <Badge tone="warn" title="A folder git no longer knows as a worktree">
+                          leftover folder
+                        </Badge>
+                      )}
                       {r.local && <Badge title="Local branch">local</Badge>}
                       {r.remote && <Badge title="The branch exists on origin">origin</Badge>}
                     </span>
@@ -105,8 +151,16 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
                       <button
                         className="btn small ghost"
                         disabled={busy}
-                        title={r.merged && !r.dirty ? "Remove the worktree, the local branch and the merged branch on origin" : "Discard: asks you to type the branch name"}
-                        onClick={() => (r.merged && !r.dirty && (r.registered || !r.path) ? void removeRow(r, false) : setConfirm({ row: r, typed: "" }))}
+                        title={
+                          r.merged && !r.dirty
+                            ? "Remove the worktree, the local branch and the merged branch on origin"
+                            : "Discard: asks you to type the branch name"
+                        }
+                        onClick={() =>
+                          r.merged && !r.dirty && (r.registered || !r.path)
+                            ? void removeRow(r, false)
+                            : setConfirm({ row: r, typed: "" })
+                        }
                       >
                         Remove…
                       </button>
@@ -116,11 +170,25 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
                     <div className="tk-clean-confirm">
                       <span>
                         {r.registered || !r.path ? "This discards work that isn't merged" : "This deletes the folder"}
-                        {r.dirty ? " and uncommitted changes" : ""}. The branch on origin is kept. Type <code>{r.branch}</code> to confirm.
+                        {r.dirty ? " and uncommitted changes" : ""}. The branch on origin is kept. Type{" "}
+                        <code>{r.branch}</code> to confirm.
                       </span>
-                      <input autoFocus value={confirm.typed} onChange={(e) => setConfirm({ row: r, typed: e.target.value })} aria-label="Branch name" />
-                      <button className="btn small danger" disabled={busy || confirm.typed !== r.branch} onClick={() => void removeRow(r, true)}>Remove</button>
-                      <button className="btn small ghost" onClick={() => setConfirm(null)}>Cancel</button>
+                      <input
+                        autoFocus
+                        value={confirm.typed}
+                        onChange={(e) => setConfirm({ row: r, typed: e.target.value })}
+                        aria-label="Branch name"
+                      />
+                      <button
+                        className="btn small danger"
+                        disabled={busy || confirm.typed !== r.branch}
+                        onClick={() => void removeRow(r, true)}
+                      >
+                        Remove
+                      </button>
+                      <button className="btn small ghost" onClick={() => setConfirm(null)}>
+                        Cancel
+                      </button>
                     </div>
                   )}
                 </div>
@@ -132,8 +200,12 @@ export function CleanupModal({ root, onClose }: { root: string; onClose(): void 
       <div className="modal-foot">
         <Toggle checked={auto} onChange={setAuto} label="Clean up merged work automatically" />
         <span className="spacer" />
-        <span className="tk-clean-dim">{rows ? `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · ${formatKb(total)}` : ""}</span>
-        <button className="btn" disabled={busy} onClick={() => void run(async () => {})}>Refresh</button>
+        <span className="tk-clean-dim">
+          {rows ? `${rows.length} entr${rows.length === 1 ? "y" : "ies"} · ${formatKb(total)}` : ""}
+        </span>
+        <button className="btn" disabled={busy} onClick={() => void run(async () => {})}>
+          Refresh
+        </button>
         <button
           className="btn primary"
           disabled={busy || !cleanable.length}

@@ -17,7 +17,10 @@ export const usePlans = create<{ byRoot: Record<string, LoadedPlan[]> }>(() => (
 
 /** Next free plan id: p1, p2, … (ids of existing plan files count, valid or not). */
 export function nextPlanId(existing: string[]): string {
-  const used = existing.map((id) => /^p(\d+)$/.exec(id)?.[1]).filter(Boolean).map(Number);
+  const used = existing
+    .map((id) => /^p(\d+)$/.exec(id)?.[1])
+    .filter(Boolean)
+    .map(Number);
   return `p${Math.max(0, ...used) + 1}`;
 }
 
@@ -57,7 +60,11 @@ export async function approvePlan(root: string, id: string): Promise<boolean> {
         if (!t || t.status === "done") continue;
         const idle = !t.agent || t.agent === "idle";
         await store.update(root, taskId, {
-          planKeys: [["plan", plan.id], ["phase", String(r.phase.id)], ["stream", r.stream.id]],
+          planKeys: [
+            ["plan", plan.id],
+            ["phase", String(r.phase.id)],
+            ["stream", r.stream.id],
+          ],
           ...(t.status === "inbox" ? { status: "todo" } : {}),
           ...(idle ? { agent: "queued" } : {}),
           log: `Plan ${plan.id} approved: stream ${r.stream.id} (${r.branch}), phase ${r.phase.id}`,

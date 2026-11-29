@@ -26,7 +26,10 @@ export async function openTaskPr(root: string, task: Task) {
     const url = await tasksApi.worktreePr(root, task.branch, `${task.id}: ${task.title}`);
     const pr = /^https:\/\//.test(url) ? url : "";
     // landing.ts watches it: merged → Done + worktree and branches removed; closed → blocked.
-    await useTasks.getState().update(root, task.id, { pr, log: url ? `Pull request: ${url} (tCon cleans up when it merges)` : "Pull request opened" });
+    await useTasks.getState().update(root, task.id, {
+      pr,
+      log: url ? `Pull request: ${url} (tCon cleans up when it merges)` : "Pull request opened",
+    });
     if (/^https:\/\//.test(url)) void openUrl(url);
   } catch (e) {
     note(String(e), true);

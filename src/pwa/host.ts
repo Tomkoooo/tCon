@@ -29,7 +29,11 @@ export function forgetToken() {
 }
 const token = () => getToken() ?? memToken;
 
-export interface Toast { id: number; text: string; bad: boolean }
+export interface Toast {
+  id: number;
+  text: string;
+  bad: boolean;
+}
 
 interface HostUi {
   conn: ConnState;

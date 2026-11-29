@@ -89,7 +89,8 @@ export function reviewCapped(state: BoardState): Task[] {
 
 /** A review card that's still running, waiting for fixes, verified but not landed, or waiting
  *  for its pull request. Auto mode starts no second integration meanwhile. */
-export const openReviewCard = (state: BoardState) => state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+export const openReviewCard = (state: BoardState) =>
+  state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
 
 /** `gh pr view --json state` output → "open" | "merged" | "closed" | null (unknown). */
 export function prState(raw: string): "open" | "merged" | "closed" | null {

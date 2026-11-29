@@ -1,7 +1,8 @@
 //! Tauri commands for task agent worktrees; the logic is in `tcon_core::agent_worktree`.
 use tcon_core::agent_worktree::{
-    add, branch_pr_state, ci_warning, clean_merged, integrate_land, integrate_prepare, list, merge, open_pr, pr_state, remove, remove_leftover, sync_base,
-    AgentWorktree, CleanReport, Integration, PrState, WorktreeEntry,
+    AgentWorktree, CleanReport, Integration, PrState, WorktreeEntry, add, branch_pr_state,
+    ci_warning, clean_merged, integrate_land, integrate_prepare, list, merge, open_pr, pr_state,
+    remove, remove_leftover, sync_base,
 };
 
 async fn blocking<T: Send + 'static>(
@@ -23,18 +24,41 @@ pub async fn task_worktree_add(
 }
 
 #[tauri::command]
-pub async fn task_worktree_remove(root: String, path: String, branch: String, force: bool, merged_pr: Option<bool>, via: Option<String>) -> Result<String, String> {
-    blocking(move || remove(&root, &path, &branch, force, merged_pr.unwrap_or(false), via.as_deref().filter(|v| !v.is_empty()))).await
+pub async fn task_worktree_remove(
+    root: String,
+    path: String,
+    branch: String,
+    force: bool,
+    merged_pr: Option<bool>,
+    via: Option<String>,
+) -> Result<String, String> {
+    blocking(move || {
+        remove(
+            &root,
+            &path,
+            &branch,
+            force,
+            merged_pr.unwrap_or(false),
+            via.as_deref().filter(|v| !v.is_empty()),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn task_worktree_list(root: String, sizes: Option<bool>) -> Result<Vec<WorktreeEntry>, String> {
+pub async fn task_worktree_list(
+    root: String,
+    sizes: Option<bool>,
+) -> Result<Vec<WorktreeEntry>, String> {
     let home = dirs::home_dir().ok_or("no home directory")?;
     blocking(move || list(&home, &root, sizes.unwrap_or(true))).await
 }
 
 #[tauri::command]
-pub async fn task_worktree_clean(root: String, keep: Option<Vec<String>>) -> Result<CleanReport, String> {
+pub async fn task_worktree_clean(
+    root: String,
+    keep: Option<Vec<String>>,
+) -> Result<CleanReport, String> {
     let home = dirs::home_dir().ok_or("no home directory")?;
     blocking(move || clean_merged(&home, &root, &keep.unwrap_or_default())).await
 }

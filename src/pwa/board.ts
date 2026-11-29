@@ -6,7 +6,13 @@ import type { BoardState, Task } from "../tasks/types";
 export const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
 
 /** Short names for the segmented control. */
-export const SHORT_TITLE: Record<string, string> = { inbox: "Inbox", todo: "Todo", "in-progress": "Doing", review: "Review", done: "Done" };
+export const SHORT_TITLE: Record<string, string> = {
+  inbox: "Inbox",
+  todo: "Todo",
+  "in-progress": "Doing",
+  review: "Review",
+  done: "Done",
+};
 
 const idNum = (id: string) => Number(/(\d+)$/.exec(id)?.[1] ?? Number.MAX_SAFE_INTEGER);
 
@@ -15,7 +21,12 @@ export function byPriority(a: Task, b: Task): number {
   return (PRIORITY_RANK[a.priority] ?? 4) - (PRIORITY_RANK[b.priority] ?? 4) || idNum(a.id) - idNum(b.id);
 }
 
-export interface Lane { id: string; title: string; short: string; tasks: Task[] }
+export interface Lane {
+  id: string;
+  title: string;
+  short: string;
+  tasks: Task[];
+}
 
 /** The board as lanes in column order; each lane in the board's saved order. Cards missing from
  *  the saved order (new files) are appended by priority; unknown ids are skipped. */
@@ -60,7 +71,12 @@ export function columnCounts(state: BoardState): Record<string, number> {
 }
 
 export type Tone = AgentTone;
-export interface AgentLabel { label: string; tone: Tone; busy: boolean; title: string }
+export interface AgentLabel {
+  label: string;
+  tone: Tone;
+  busy: boolean;
+  title: string;
+}
 
 /** Badge for a card's `agent:` field (the host has no terminal status, only the file). Same words as
  *  the desktop board: src/tasks/agentStatus.ts. */
@@ -79,7 +95,11 @@ export function sectionText(sections: string, name: string): string {
 
 /** The last non-empty lines of a terminal capture, for the "needs you" preview. */
 export function lastLines(text: string, n = 8): string[] {
-  return text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim()).slice(-n);
+  return text
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter((l) => l.trim())
+    .slice(-n);
 }
 
 /** Where a card can go from its column: the other columns, in board order. */

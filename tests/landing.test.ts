@@ -1,11 +1,27 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { busyBranches, formatKb, groupByPr, landingOrder, prAction, prOf, unquoteYaml } from "../src/tasks/landingLogic.ts";
+import {
+  busyBranches,
+  formatKb,
+  groupByPr,
+  landingOrder,
+  prAction,
+  prOf,
+  unquoteYaml,
+} from "../src/tasks/landingLogic.ts";
 
 type Card = { id: string; status: string; agent: string; branch: string; labels: string[]; extra: [string, string][] };
 const URL1 = "https://github.com/o/r/pull/1";
-const card = (id: string, over: Partial<Card> = {}): Card => ({ id, status: "review", agent: "done", branch: `tcon/${id}`, labels: [], extra: [], ...over });
+const card = (id: string, over: Partial<Card> = {}): Card => ({
+  id,
+  status: "review",
+  agent: "done",
+  branch: `tcon/${id}`,
+  labels: [],
+  extra: [],
+  ...over,
+});
 
 test("prOf reads the quoted pr: key and ignores anything that isn't an https URL", () => {
   assert.equal(prOf(card("T-1", { extra: [["pr", `"${URL1}"`]] })), URL1);
@@ -25,7 +41,10 @@ test("groupByPr: one entry per open pull request, done cards left out", () => {
     card("T-5"),
   ]);
   assert.deepEqual([...g.keys()], [URL1, "https://github.com/o/r/pull/2"]);
-  assert.deepEqual(g.get(URL1)!.map((c) => c.id), ["T-1", "T-2"]);
+  assert.deepEqual(
+    g.get(URL1)!.map((c) => c.id),
+    ["T-1", "T-2"],
+  );
 });
 
 test("prAction: merged lands, closed blocks once, reopened waits again", () => {
@@ -44,7 +63,10 @@ test("prAction: merged lands, closed blocks once, reopened waits again", () => {
 
 test("landingOrder cleans the PR head branch last", () => {
   const cards = [card("T-9", { branch: "tcon/integration-1" }), card("T-1"), card("T-2")];
-  assert.deepEqual(landingOrder(cards, "tcon/integration-1").map((c) => c.id), ["T-1", "T-2", "T-9"]);
+  assert.deepEqual(
+    landingOrder(cards, "tcon/integration-1").map((c) => c.id),
+    ["T-1", "T-2", "T-9"],
+  );
 });
 
 test("busyBranches protects work in progress, not merged Review cards", () => {

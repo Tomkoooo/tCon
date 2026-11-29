@@ -53,7 +53,11 @@ function loadCollapsed(): Record<string, boolean> {
 export function boardMenuItems(root: string, state: BoardState | null, opts: { inBoard?: boolean } = {}): MenuItem[] {
   const st = useTasks.getState();
   const s = state?.board.settings ?? DEFAULT_SETTINGS;
-  const pickup: [AutoPickup, string][] = [["off", "Do Nothing"], ["ask", "Ask to Start the Agent"], ["auto", "Queue the Agent Automatically"]];
+  const pickup: [AutoPickup, string][] = [
+    ["off", "Do Nothing"],
+    ["ask", "Ask to Start the Agent"],
+    ["auto", "Queue the Agent Automatically"],
+  ];
   return [
     ...(opts.inBoard
       ? []
@@ -93,12 +97,27 @@ export function boardMenuItems(root: string, state: BoardState | null, opts: { i
       checked: false,
       action: () =>
         void installSkill().then((msg) =>
-          st.setNotice(msg || "The tcon-tasks skill is installed and up to date for every Claude account.", msg.startsWith("Couldn't")),
+          st.setNotice(
+            msg || "The tcon-tasks skill is installed and up to date for every Claude account.",
+            msg.startsWith("Couldn't"),
+          ),
         ),
     },
-    { label: "Import Notes as Tasks…", title: "Paste notes; Claude splits them into Inbox cards", action: () => st.setImportOpen(true) },
-    { label: "Plan Inbox with Claude", title: "Plan every Inbox card and move it to Todo, without changing code", action: () => void planTasks(root, state?.columns.inbox ?? []) },
-    { label: "Branches & Worktrees…", title: "tCon worktrees and tcon/* branches: size, merged state, clean up", action: () => st.setCleanupRoot(root) },
+    {
+      label: "Import Notes as Tasks…",
+      title: "Paste notes; Claude splits them into Inbox cards",
+      action: () => st.setImportOpen(true),
+    },
+    {
+      label: "Plan Inbox with Claude",
+      title: "Plan every Inbox card and move it to Todo, without changing code",
+      action: () => void planTasks(root, state?.columns.inbox ?? []),
+    },
+    {
+      label: "Branches & Worktrees…",
+      title: "tCon worktrees and tcon/* branches: size, merged state, clean up",
+      action: () => st.setCleanupRoot(root),
+    },
     { label: "Reload Tasks", checked: false, action: () => void st.load(root) },
   ];
 }

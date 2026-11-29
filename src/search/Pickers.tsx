@@ -389,7 +389,32 @@ function ProjectSwitcher() {
       setQuery={setQuery}
       items={items}
       empty="No matching projects"
-      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button> · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); openDashboard(); }}>Dashboard</button></>}
+      status={
+        <>
+          <kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude ·{" "}
+          <button
+            className="pk-link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              close();
+              useWorkspace.getState().setModal({ kind: "newProject" });
+            }}
+          >
+            Browse…
+          </button>{" "}
+          ·{" "}
+          <button
+            className="pk-link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              close();
+              openDashboard();
+            }}
+          >
+            Dashboard
+          </button>
+        </>
+      }
       onPick={({ item }, e) => {
         close();
         const ws = useWorkspace.getState();

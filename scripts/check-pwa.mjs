@@ -10,7 +10,8 @@ if (!existsSync(join(dir, "index.html"))) {
   process.exit(1);
 }
 const FORBIDDEN = [/@tauri-apps/, /__TAURI/, /tauri:\/\//, /plugin:[a-z]+\|/];
-const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+const walk = (d) =>
+  readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const bad = [];
 for (const f of walk(dir)) {
   if (!/\.(js|html|css|map|webmanifest)$/.test(f)) continue;

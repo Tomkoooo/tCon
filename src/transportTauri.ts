@@ -7,4 +7,3 @@ export function tauriTransport(): Transport {
     listen: async (event, cb) => (await import("@tauri-apps/api/event")).listen(event, cb as never),
   };
 }
-

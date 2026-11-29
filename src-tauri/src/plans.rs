@@ -15,7 +15,12 @@ pub struct PlanFile {
 }
 
 fn valid_id(id: &str) -> Result<&str, String> {
-    if !id.is_empty() && id.len() <= 12 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()) {
+    if !id.is_empty()
+        && id.len() <= 12
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    {
         Ok(id)
     } else {
         Err(format!("invalid plan id: {id}"))
@@ -38,7 +43,10 @@ pub fn load(root: &str) -> Vec<PlanFile> {
             if p.extension()?.to_str()? != "json" || valid_id(&id).is_err() {
                 return None;
             }
-            Some(PlanFile { id, json: fs::read_to_string(&p).ok()? })
+            Some(PlanFile {
+                id,
+                json: fs::read_to_string(&p).ok()?,
+            })
         })
         .collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));
@@ -71,17 +79,28 @@ pub fn delete(root: &str, id: &str) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn plan_delete(root: String, id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || delete(&root, &id)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || delete(&root, &id))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn plans_load(root: String) -> Vec<PlanFile> {
-    tauri::async_runtime::spawn_blocking(move || load(&root)).await.unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || load(&root))
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
-pub async fn plan_save(root: String, id: String, json: String, markdown: Option<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || save(&root, &id, &json, markdown.as_deref())).await.map_err(|e| e.to_string())?
+pub async fn plan_save(
+    root: String,
+    id: String,
+    json: String,
+    markdown: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || save(&root, &id, &json, markdown.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -103,7 +122,9 @@ mod tests {
         assert_eq!(ids, vec!["p1", "p2"]);
         assert!(plans_dir(&root).join("p2.md").exists());
         delete(&root, "p2").unwrap();
-        assert!(!plans_dir(&root).join("p2.md").exists() && !plans_dir(&root).join("p2.json").exists());
+        assert!(
+            !plans_dir(&root).join("p2.md").exists() && !plans_dir(&root).join("p2.json").exists()
+        );
         assert!(delete(&root, "../p").is_err());
         let _ = fs::remove_dir_all(&dir);
     }

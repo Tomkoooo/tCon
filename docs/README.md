@@ -46,4 +46,16 @@ Pick the guide that fits what you want to do. Every page starts with what you wi
 | [Checks](contributing/checks.md) | Run what CI runs |
 | [Releases](contributing/releases.md) | Bump versions and publish |
 
+## Design notes and prototypes
+
+| Page | Topic |
+| --- | --- |
+| [Glossary](guide/glossary.md) | Terms used across the docs |
+| [Remote architecture](remote-architecture.md) | Early design of the command surface and transports |
+| [Remote security](remote-security.md) | Pairing and scope prototype |
+| [Remote connectivity](remote-connectivity.md) | WebRTC NAT probe and relay prototype |
+| [Tailscale access](remote-tailscale.md) | Reaching a host over a tailnet |
+| [Relay hosting](relay-hosting.md) | Running a relay |
+| [Sync](sync.md) | Encrypted settings and project sync |
+
 The in-app Help (**F1**) links to these pages. `npm run check:docs` keeps both in sync.

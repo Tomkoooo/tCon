@@ -58,7 +58,13 @@ export interface PlanCheck {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, d = "") => (typeof v === "string" ? v.trim() : d);
-const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => x.trim()).filter(Boolean) : []);
+const strList = (v: unknown) =>
+  Array.isArray(v)
+    ? v
+        .filter((x): x is string => typeof x === "string")
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : [];
 const normFile = (f: string) => f.replace(/^\.\//, "").replace(/\/+$/, "");
 
 /** Do two path lists touch the same file or one inside the other's folder? */
@@ -84,7 +90,8 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
   }
   if (!isObj(raw)) return { plan: null, errors: ["The plan must be a JSON object."], warnings };
   const id = str(raw.id);
-  if (!PLAN_ID.test(id)) errors.push(`Plan id "${id}" must be 1–12 lowercase letters or digits (it becomes part of the branch names).`);
+  if (!PLAN_ID.test(id))
+    errors.push(`Plan id "${id}" must be 1–12 lowercase letters or digits (it becomes part of the branch names).`);
   const status = (["draft", "approved", "done"].includes(str(raw.status)) ? str(raw.status) : "draft") as PlanStatus;
   if (!Array.isArray(raw.phases) || !raw.phases.length) errors.push("The plan needs at least one phase.");
 
@@ -99,7 +106,12 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
     const pid = typeof rp.id === "number" && Number.isInteger(rp.id) ? rp.id : pi + 1;
     if (pid <= lastPhase) errors.push(`Phase ids must increase (phase ${pid} after ${lastPhase}).`);
     lastPhase = pid;
-    const phase: Phase = { id: pid, title: str(rp.title), land: str(rp.land) === "phase" ? "phase" : "stream", streams: [] };
+    const phase: Phase = {
+      id: pid,
+      title: str(rp.title),
+      land: str(rp.land) === "phase" ? "phase" : "stream",
+      streams: [],
+    };
     if (!Array.isArray(rp.streams) || !rp.streams.length) errors.push(`Phase ${pid} has no streams.`);
     for (const rs of Array.isArray(rp.streams) ? rp.streams : []) {
       if (!isObj(rs)) {
@@ -144,11 +156,16 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
       }
       if (s.land !== "pr" && s.land !== "merge") {
         const m = /^with:(.+)$/.exec(s.land);
-        if (!m || !streams.has(m[1]) || m[1] === s.id) errors.push(`Stream ${s.id}: land must be "pr", "merge" or "with:<other stream>" (got "${s.land}").`);
+        if (!m || !streams.has(m[1]) || m[1] === s.id)
+          errors.push(`Stream ${s.id}: land must be "pr", "merge" or "with:<other stream>" (got "${s.land}").`);
       }
-      if (s.tasks.length > MAX_TASKS_PER_STREAM) warnings.push(`Stream ${s.id} has ${s.tasks.length} tasks (more than ${MAX_TASKS_PER_STREAM}): consider splitting it into phases.`);
+      if (s.tasks.length > MAX_TASKS_PER_STREAM)
+        warnings.push(
+          `Stream ${s.id} has ${s.tasks.length} tasks (more than ${MAX_TASKS_PER_STREAM}): consider splitting it into phases.`,
+        );
     }
-    if (phase.streams.length > MAX_PARALLEL_STREAMS) warnings.push(`Phase ${phase.id} runs ${phase.streams.length} streams at once.`);
+    if (phase.streams.length > MAX_PARALLEL_STREAMS)
+      warnings.push(`Phase ${phase.id} runs ${phase.streams.length} streams at once.`);
     // Parallel streams must stay out of each other's files.
     for (let i = 0; i < phase.streams.length; i++) {
       for (let j = i + 1; j < phase.streams.length; j++) {
@@ -157,7 +174,10 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
         const hit = filesOverlap(a.files, b.files);
         if (hit) errors.push(`Streams ${a.id} and ${b.id} run in parallel (phase ${phase.id}) but both touch ${hit}.`);
       }
-      if (!phase.streams[i].files.length && phase.streams.length > 1) warnings.push(`Stream ${phase.streams[i].id} lists no files, so tCon can't tell whether it clashes with the streams next to it.`);
+      if (!phase.streams[i].files.length && phase.streams.length > 1)
+        warnings.push(
+          `Stream ${phase.streams[i].id} lists no files, so tCon can't tell whether it clashes with the streams next to it.`,
+        );
     }
   }
   const order = strList(raw.mergeOrder);
@@ -175,7 +195,8 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
   for (const s of streams.values()) {
     s.tasks.forEach((t, i) => i > 0 && need(t, s.tasks[i - 1]));
     const baseStream = s.base ? streams.get(s.base) : undefined;
-    if (baseStream && s.tasks[0] && baseStream.tasks.length) need(s.tasks[0], baseStream.tasks[baseStream.tasks.length - 1]);
+    if (baseStream && s.tasks[0] && baseStream.tasks.length)
+      need(s.tasks[0], baseStream.tasks[baseStream.tasks.length - 1]);
   }
   for (const [t, deps] of Object.entries(depends)) {
     const ts = taskStream.get(t);
@@ -194,7 +215,16 @@ export function parsePlan(json: string, known?: Set<string>, depends: Record<str
 
   if (errors.length) return { plan: null, errors, warnings };
   return {
-    plan: { version: 1, id, title: str(raw.title) || id, status, created: str(raw.created), phases, mergeOrder: order, notes: str(raw.notes) },
+    plan: {
+      version: 1,
+      id,
+      title: str(raw.title) || id,
+      status,
+      created: str(raw.created),
+      phases,
+      mergeOrder: order,
+      notes: str(raw.notes),
+    },
     errors,
     warnings,
   };
@@ -241,7 +271,15 @@ export interface StreamRef {
 }
 
 export function allStreams(plan: Plan): StreamRef[] {
-  return plan.phases.flatMap((phase) => phase.streams.map((stream) => ({ plan, phase, stream, key: streamKey(plan, stream), branch: streamBranch(plan, stream) })));
+  return plan.phases.flatMap((phase) =>
+    phase.streams.map((stream) => ({
+      plan,
+      phase,
+      stream,
+      key: streamKey(plan, stream),
+      branch: streamBranch(plan, stream),
+    })),
+  );
 }
 
 /** Which stream of which plan owns a task (approved plans only). */
@@ -268,7 +306,10 @@ export interface PlanStats {
 
 export function planStats(plan: Plan): PlanStats {
   const refs = allStreams(plan);
-  const prs = plan.phases.reduce((n, p) => n + (p.land === "phase" ? 1 : p.streams.filter((s) => s.land === "pr").length), 0);
+  const prs = plan.phases.reduce(
+    (n, p) => n + (p.land === "phase" ? 1 : p.streams.filter((s) => s.land === "pr").length),
+    0,
+  );
   return {
     tasks: refs.reduce((n, r) => n + r.stream.tasks.length, 0),
     phases: plan.phases.length,
@@ -295,7 +336,9 @@ export function planMarkdown(plan: Plan): string {
     "|---|---|---|---|---|---|",
   ];
   for (const r of allStreams(plan)) {
-    lines.push(`| ${r.phase.id} | ${r.stream.id} ${r.stream.title} | \`${r.branch}\` | ${r.stream.tasks.join(", ")} | ${r.stream.base || "base branch"} | ${r.stream.land} |`);
+    lines.push(
+      `| ${r.phase.id} | ${r.stream.id} ${r.stream.title} | \`${r.branch}\` | ${r.stream.tasks.join(", ")} | ${r.stream.base || "base branch"} | ${r.stream.land} |`,
+    );
   }
   if (plan.mergeOrder.length) lines.push("", `Merge order: ${plan.mergeOrder.join(" → ")}`);
   for (const r of allStreams(plan)) if (r.stream.reason) lines.push("", `- **${r.stream.id}**: ${r.stream.reason}`);

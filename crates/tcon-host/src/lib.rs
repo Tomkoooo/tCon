@@ -57,11 +57,22 @@ pub struct Options {
 
 impl AppState {
     pub fn new(o: Options) -> Result<Arc<Self>, String> {
-        let work = o.work.canonicalize().map_err(|e| format!("work folder {}: {e}", o.work.display()))?;
+        let work = o
+            .work
+            .canonicalize()
+            .map_err(|e| format!("work folder {}: {e}", o.work.display()))?;
         let bus = events::bus();
         let watchers = Watchers::start(bus.clone());
         let runner = Runner::new(o.tmux_socket, o.claude, o.home, bus.clone());
-        Ok(Arc::new(Self { work, token: o.token, allow_origins: o.allow_origins, limiter: auth::Limiter::default(), bus, watchers, runner }))
+        Ok(Arc::new(Self {
+            work,
+            token: o.token,
+            allow_origins: o.allow_origins,
+            limiter: auth::Limiter::default(),
+            bus,
+            watchers,
+            runner,
+        }))
     }
 
     /// Check a client-supplied project root (see [`projects::resolve_root`]).
@@ -90,12 +101,19 @@ async fn list_projects(State(st): State<Arc<AppState>>) -> Json<Vec<projects::Pr
     Json(projects::list(&st.work))
 }
 
-async fn events(State(st): State<Arc<AppState>>) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+async fn events(
+    State(st): State<Arc<AppState>>,
+) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
     let rx = st.bus.subscribe();
     let stream = futures_util::stream::unfold(rx, |mut rx| async move {
         loop {
             match rx.recv().await {
-                Ok(ev) => return Some((Ok(Event::default().event(ev.name).data(ev.data.to_string())), rx)),
+                Ok(ev) => {
+                    return Some((
+                        Ok(Event::default().event(ev.name).data(ev.data.to_string())),
+                        rx,
+                    ));
+                }
                 Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => return None,
             }
@@ -115,7 +133,10 @@ pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
         .route("/rpc/{cmd}", post(rpc::rpc))
         .route("/events", get(events))
         .fallback(api_not_found)
-        .layer(axum::middleware::from_fn_with_state(st.clone(), auth::guard));
+        .layer(axum::middleware::from_fn_with_state(
+            st.clone(),
+            auth::guard,
+        ));
     let app = Router::new().nest("/api", api).with_state(st);
     match web {
         Some(dir) => {

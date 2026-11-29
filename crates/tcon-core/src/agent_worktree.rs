@@ -20,7 +20,12 @@ pub struct AgentWorktree {
 }
 
 fn valid_task_id(id: &str) -> Result<&str, String> {
-    if !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if !id.is_empty()
+        && id.len() <= 32
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         Ok(id)
     } else {
         Err(format!("invalid task id: {id}"))
@@ -37,16 +42,32 @@ fn valid_branch(b: &str) -> Result<&str, String> {
 
 /// FNV-1a, so the folder name is stable across runs and platforms.
 fn fnv(s: &str) -> u32 {
-    s.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193))
+    s.bytes().fold(0x811c9dc5u32, |h, b| {
+        (h ^ b as u32).wrapping_mul(0x01000193)
+    })
 }
 
 pub fn worktree_dir(home: &Path, root: &str, task_id: &str) -> PathBuf {
     let root = root.trim_end_matches('/');
     let name: String = Path::new(root)
         .file_name()
-        .map(|s| s.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect())
+        .map(|s| {
+            s.to_string_lossy()
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect()
+        })
         .unwrap_or_else(|| "project".into());
-    home.join(".tcon").join("worktrees").join(format!("{name}-{:08x}", fnv(root))).join(task_id)
+    home.join(".tcon")
+        .join("worktrees")
+        .join(format!("{name}-{:08x}", fnv(root)))
+        .join(task_id)
 }
 
 fn top_level(root: &str) -> Result<String, String> {
@@ -60,7 +81,16 @@ fn unmerged_deps(top: &str, deps: &[String]) -> Vec<String> {
         if valid_branch(d).is_err() || out.contains(d) {
             continue;
         }
-        let exists = git(top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{d}")]).is_ok();
+        let exists = git(
+            top,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{d}"),
+            ],
+        )
+        .is_ok();
         if exists && !merged_into_head(top, d) {
             out.push(d.clone());
         }
@@ -71,22 +101,48 @@ fn unmerged_deps(top: &str, deps: &[String]) -> Vec<String> {
 /// Create (or reuse) the worktree of a task. A new worktree starts from the main checkout's
 /// HEAD, or, when the task depends on tasks whose `tcon/T-n` branches aren't merged yet, from
 /// the first of those branches with the others merged in, so the dependency code is there.
-pub fn add(home: &Path, root: &str, task_id: &str, deps: &[String]) -> Result<AgentWorktree, String> {
+pub fn add(
+    home: &Path,
+    root: &str,
+    task_id: &str,
+    deps: &[String],
+) -> Result<AgentWorktree, String> {
     let id = valid_task_id(task_id)?;
-    let top = top_level(root).map_err(|_| "This project isn't a git repository, so agents can't get their own worktree.".to_string())?;
+    let top = top_level(root).map_err(|_| {
+        "This project isn't a git repository, so agents can't get their own worktree.".to_string()
+    })?;
     let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_else(|_| "HEAD".into());
     let branch = format!("tcon/{id}");
     let dir = worktree_dir(home, &top, id);
     let path = dir.to_string_lossy().into_owned();
     if dir.join(".git").exists() {
-        return Ok(AgentWorktree { path, branch, base, from: vec![] });
+        return Ok(AgentWorktree {
+            path,
+            branch,
+            base,
+            from: vec![],
+        });
     }
     std::fs::create_dir_all(dir.parent().unwrap_or(&dir)).map_err(|e| e.to_string())?;
     let _ = git(&top, &["worktree", "prune"]);
-    let exists = git(&top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
+    let exists = git(
+        &top,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok();
     if exists {
         git(&top, &["worktree", "add", &path, &branch])?;
-        return Ok(AgentWorktree { path, branch, base, from: vec![] });
+        return Ok(AgentWorktree {
+            path,
+            branch,
+            base,
+            from: vec![],
+        });
     }
     let from = unmerged_deps(&top, deps);
     let start = from.first().map(String::as_str).unwrap_or("HEAD");
@@ -97,10 +153,18 @@ pub fn add(home: &Path, root: &str, task_id: &str, deps: &[String]) -> Result<Ag
             let _ = git(&top, &["worktree", "remove", "--force", &path]);
             let _ = git(&top, &["branch", "-D", &branch]);
             let _ = git(&top, &["worktree", "prune"]);
-            return Err(format!("The dependencies {} and {dep} conflict with each other, so {id} can't start from them: {e}", from[0]));
+            return Err(format!(
+                "The dependencies {} and {dep} conflict with each other, so {id} can't start from them: {e}",
+                from[0]
+            ));
         }
     }
-    Ok(AgentWorktree { path, branch, base, from })
+    Ok(AgentWorktree {
+        path,
+        branch,
+        base,
+        from,
+    })
 }
 
 fn is_clean(path: &str) -> Result<bool, String> {
@@ -139,7 +203,10 @@ fn merge_targets(top: &str) -> Vec<String> {
     if let Ok(cur) = git(top, &["symbolic-ref", "--short", "HEAD"]) {
         push(format!("refs/remotes/origin/{cur}"));
     }
-    if let Ok(def) = git(top, &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]) {
+    if let Ok(def) = git(
+        top,
+        &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
+    ) {
         push(def);
     }
     for b in ["main", "master"] {
@@ -150,7 +217,9 @@ fn merge_targets(top: &str) -> Vec<String> {
 }
 
 fn short_ref(r: &str) -> &str {
-    r.strip_prefix("refs/heads/").or_else(|| r.strip_prefix("refs/remotes/")).unwrap_or(r)
+    r.strip_prefix("refs/heads/")
+        .or_else(|| r.strip_prefix("refs/remotes/"))
+        .unwrap_or(r)
 }
 
 /// Is `rev` merged into one of `targets`? Returns where: a plain merge / fast-forward
@@ -164,12 +233,37 @@ fn merged_where(top: &str, rev: &str, targets: &[String]) -> Option<String> {
     }
     let tree = git(top, &["rev-parse", &format!("{rev}^{{tree}}")]).ok()?;
     for t in targets {
-        let Ok(mb) = git(top, &["merge-base", t, rev]) else { continue };
-        if git(top, &["rev-parse", &format!("{mb}^{{tree}}")]).ok().as_deref() == Some(tree.as_str()) {
+        let Ok(mb) = git(top, &["merge-base", t, rev]) else {
+            continue;
+        };
+        if git(top, &["rev-parse", &format!("{mb}^{{tree}}")])
+            .ok()
+            .as_deref()
+            == Some(tree.as_str())
+        {
             continue; // no changes at all: covered by the ancestor check
         }
-        let Ok(squash) = git(top, &["-c", "user.name=tcon", "-c", "user.email=tcon@localhost", "commit-tree", &tree, "-p", &mb, "-m", "tcon squash check"]) else { continue };
-        if git(top, &["cherry", t, &squash]).map(|o| o.trim().starts_with('-')).unwrap_or(false) {
+        let Ok(squash) = git(
+            top,
+            &[
+                "-c",
+                "user.name=tcon",
+                "-c",
+                "user.email=tcon@localhost",
+                "commit-tree",
+                &tree,
+                "-p",
+                &mb,
+                "-m",
+                "tcon squash check",
+            ],
+        ) else {
+            continue;
+        };
+        if git(top, &["cherry", t, &squash])
+            .map(|o| o.trim().starts_with('-'))
+            .unwrap_or(false)
+        {
             return Some(format!("{} (squash)", short_ref(t)));
         }
     }
@@ -191,29 +285,64 @@ fn delete_remote_if_merged(top: &str, branch: &str, targets: &[String], merged_p
 /// With `via` (the merged pull request's head, e.g. an integration branch), `merged_pr` only
 /// counts when the branch is contained in `via`. A merged branch is also deleted on origin.
 /// `force` never deletes the remote branch.
-pub fn remove(root: &str, path: &str, branch: &str, force: bool, merged_pr: bool, via: Option<&str>) -> Result<String, String> {
+pub fn remove(
+    root: &str,
+    path: &str,
+    branch: &str,
+    force: bool,
+    merged_pr: bool,
+    via: Option<&str>,
+) -> Result<String, String> {
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
     fetch(&top);
     let merged_pr = merged_pr
         && match via {
             None => true,
-            Some(v) => valid_branch(v).is_ok() && [format!("refs/heads/{v}"), format!("refs/remotes/origin/{v}")].iter().any(|r| ref_exists(&top, r) && git(&top, &["merge-base", "--is-ancestor", branch, r]).is_ok()),
+            Some(v) => {
+                valid_branch(v).is_ok()
+                    && [
+                        format!("refs/heads/{v}"),
+                        format!("refs/remotes/origin/{v}"),
+                    ]
+                    .iter()
+                    .any(|r| {
+                        ref_exists(&top, r)
+                            && git(&top, &["merge-base", "--is-ancestor", branch, r]).is_ok()
+                    })
+            }
         };
     remove_fetched(&top, path, branch, force, merged_pr)
 }
 
-fn remove_fetched(top: &str, path: &str, branch: &str, force: bool, merged_pr: bool) -> Result<String, String> {
+fn remove_fetched(
+    top: &str,
+    path: &str,
+    branch: &str,
+    force: bool,
+    merged_pr: bool,
+) -> Result<String, String> {
     let wt_exists = !path.is_empty() && Path::new(path).join(".git").exists();
     let targets = merge_targets(top);
     let local = ref_exists(top, &format!("refs/heads/{branch}"));
-    let merged = if local { merged_where(top, branch, &targets) } else { Some("nothing to check".into()) };
+    let merged = if local {
+        merged_where(top, branch, &targets)
+    } else {
+        Some("nothing to check".into())
+    };
     if !force {
         if wt_exists && !is_clean(path)? {
             return Err("The worktree has uncommitted changes.".into());
         }
         if merged.is_none() && !merged_pr {
-            return Err(format!("{branch} isn't merged into {} yet.", targets.iter().map(|t| short_ref(t)).collect::<Vec<_>>().join(", ")));
+            return Err(format!(
+                "{branch} isn't merged into {} yet.",
+                targets
+                    .iter()
+                    .map(|t| short_ref(t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
         }
     }
     if wt_exists {
@@ -226,8 +355,12 @@ fn remove_fetched(top: &str, path: &str, branch: &str, force: bool, merged_pr: b
     // Verified above (or forced): -D also covers squash merges and merges only on origin.
     let _ = git(top, &["branch", "-D", branch]);
     let _ = git(top, &["worktree", "prune"]);
-    let remote = (merged.is_some() || merged_pr) && delete_remote_if_merged(top, branch, &targets, merged_pr);
-    Ok(format!("Removed the worktree and {branch}{}.", if remote { " (also on origin)" } else { "" }))
+    let remote = (merged.is_some() || merged_pr)
+        && delete_remote_if_merged(top, branch, &targets, merged_pr);
+    Ok(format!(
+        "Removed the worktree and {branch}{}.",
+        if remote { " (also on origin)" } else { "" }
+    ))
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -265,7 +398,12 @@ fn dir_size_kb(path: &str) -> u64 {
         .args(["-sk", path])
         .output()
         .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().next().and_then(|n| n.parse().ok()))
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse().ok())
+        })
         .unwrap_or(0)
 }
 
@@ -284,12 +422,22 @@ pub fn list(home: &Path, root: &str, sizes: bool) -> Result<Vec<WorktreeEntry>, 
     for line in porcelain.lines() {
         if let Some(p) = line.strip_prefix("worktree ") {
             wt_path = p.to_string();
-        } else if let Some(b) = line.strip_prefix("branch refs/heads/").filter(|b| valid_branch(b).is_ok() && !same_path(Path::new(&wt_path), Path::new(&top))) {
-            out.push(WorktreeEntry { branch: b.into(), path: wt_path.clone(), registered: true, ..Default::default() });
+        } else if let Some(b) = line
+            .strip_prefix("branch refs/heads/")
+            .filter(|b| valid_branch(b).is_ok() && !same_path(Path::new(&wt_path), Path::new(&top)))
+        {
+            out.push(WorktreeEntry {
+                branch: b.into(),
+                path: wt_path.clone(),
+                registered: true,
+                ..Default::default()
+            });
         }
     }
     // Leftover folders in ~/.tcon/worktrees/<project>-<hash>/.
-    let proj_dir = worktree_dir(home, &top, "x").parent().map(Path::to_path_buf);
+    let proj_dir = worktree_dir(home, &top, "x")
+        .parent()
+        .map(Path::to_path_buf);
     if let Some(Ok(rd)) = proj_dir.as_ref().map(std::fs::read_dir) {
         for e in rd.flatten() {
             let p = e.path();
@@ -301,27 +449,66 @@ pub fn list(home: &Path, root: &str, sizes: bool) -> Result<Vec<WorktreeEntry>, 
                 continue;
             }
             let name = e.file_name().to_string_lossy().to_string();
-            out.push(WorktreeEntry { branch: format!("tcon/{name}"), path: ps, registered: false, ..Default::default() });
+            out.push(WorktreeEntry {
+                branch: format!("tcon/{name}"),
+                path: ps,
+                registered: false,
+                ..Default::default()
+            });
         }
     }
     // Branches without a worktree, local and remote.
-    let locals = git(&top, &["for-each-ref", "--format=%(refname:short)", "refs/heads/tcon/"]).unwrap_or_default();
-    for b in locals.lines().map(str::trim).filter(|b| valid_branch(b).is_ok()) {
+    let locals = git(
+        &top,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/heads/tcon/",
+        ],
+    )
+    .unwrap_or_default();
+    for b in locals
+        .lines()
+        .map(str::trim)
+        .filter(|b| valid_branch(b).is_ok())
+    {
         if !out.iter().any(|w| w.branch == b && w.registered) {
-            out.push(WorktreeEntry { branch: b.into(), ..Default::default() });
+            out.push(WorktreeEntry {
+                branch: b.into(),
+                ..Default::default()
+            });
         }
     }
-    let remotes = git(&top, &["for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/tcon/"]).unwrap_or_default();
-    for b in remotes.lines().filter_map(|l| l.trim().strip_prefix("origin/")).filter(|b| valid_branch(b).is_ok()) {
+    let remotes = git(
+        &top,
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/remotes/origin/tcon/",
+        ],
+    )
+    .unwrap_or_default();
+    for b in remotes
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("origin/"))
+        .filter(|b| valid_branch(b).is_ok())
+    {
         if !out.iter().any(|w| w.branch == b) {
-            out.push(WorktreeEntry { branch: b.into(), ..Default::default() });
+            out.push(WorktreeEntry {
+                branch: b.into(),
+                ..Default::default()
+            });
         }
     }
     for w in out.iter_mut() {
         w.local = ref_exists(&top, &format!("refs/heads/{}", w.branch));
         w.remote = ref_exists(&top, &format!("refs/remotes/origin/{}", w.branch));
         w.current = w.local && w.branch == current;
-        let rev = if w.local { format!("refs/heads/{}", w.branch) } else { format!("refs/remotes/origin/{}", w.branch) };
+        let rev = if w.local {
+            format!("refs/heads/{}", w.branch)
+        } else {
+            format!("refs/remotes/origin/{}", w.branch)
+        };
         if w.local || w.remote {
             w.merged = merged_where(&top, &rev, &targets);
             w.last_commit = git(&top, &["log", "-1", "--format=%cI", &rev]).unwrap_or_default();
@@ -383,16 +570,27 @@ pub fn clean_merged(home: &Path, root: &str, keep: &[String]) -> Result<CleanRep
 /// longer knows as a worktree. Refuses anything else.
 pub fn remove_leftover(home: &Path, root: &str, path: &str) -> Result<String, String> {
     let top = top_level(root)?;
-    let proj = worktree_dir(home, &top, "x").parent().map(Path::to_path_buf).ok_or("no worktree folder")?;
+    let proj = worktree_dir(home, &top, "x")
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or("no worktree folder")?;
     let p = Path::new(path);
     let canon = |x: &Path| x.canonicalize().map_err(|e| e.to_string());
     if canon(p.parent().ok_or("bad path")?)? != canon(&proj)? || p.file_name().is_none() {
         return Err("Not a tCon worktree folder of this project.".into());
     }
     let _ = git(&top, &["worktree", "prune"]);
-    let registered = git(&top, &["worktree", "list", "--porcelain"]).unwrap_or_default().lines().any(|l| l.strip_prefix("worktree ").is_some_and(|w| same_path(Path::new(w), p)));
+    let registered = git(&top, &["worktree", "list", "--porcelain"])
+        .unwrap_or_default()
+        .lines()
+        .any(|l| {
+            l.strip_prefix("worktree ")
+                .is_some_and(|w| same_path(Path::new(w), p))
+        });
     if registered {
-        return Err("This folder is a live git worktree; remove it with its branch instead.".into());
+        return Err(
+            "This folder is a live git worktree; remove it with its branch instead.".into(),
+        );
     }
     std::fs::remove_dir_all(p).map_err(|e| e.to_string())?;
     Ok(format!("Deleted {path}."))
@@ -406,7 +604,8 @@ pub fn sync_base(root: &str) -> Result<String, String> {
         return Ok("No origin remote.".into());
     }
     fetch(&top);
-    let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| "The main checkout isn't on a branch.".to_string())?;
+    let base = git(&top, &["symbolic-ref", "--short", "HEAD"])
+        .map_err(|_| "The main checkout isn't on a branch.".to_string())?;
     let up = format!("refs/remotes/origin/{base}");
     if !ref_exists(&top, &up) {
         return Ok(format!("origin/{base} doesn't exist."));
@@ -415,11 +614,15 @@ pub fn sync_base(root: &str) -> Result<String, String> {
         return Ok(format!("{base} is up to date."));
     }
     if !is_clean(&top)? {
-        return Ok(format!("{base} is behind origin/{base} but has uncommitted changes: pull when ready."));
+        return Ok(format!(
+            "{base} is behind origin/{base} but has uncommitted changes: pull when ready."
+        ));
     }
     match git(&top, &["merge", "--ff-only", "--quiet", &up]) {
         Ok(_) => Ok(format!("Fast-forwarded {base} to origin/{base}.")),
-        Err(_) => Ok(format!("{base} diverged from origin/{base}: pull when ready.")),
+        Err(_) => Ok(format!(
+            "{base} diverged from origin/{base}: pull when ready."
+        )),
     }
 }
 
@@ -437,7 +640,10 @@ pub fn pr_state(root: &str, url: &str) -> Result<PrState, String> {
         return Err(format!("not a pull request URL: {url}"));
     }
     let top = top_level(root)?;
-    let args: Vec<String> = ["pr", "view", url, "--json", "state,headRefName"].iter().map(|s| s.to_string()).collect();
+    let args: Vec<String> = ["pr", "view", url, "--json", "state,headRefName"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let out = run("gh", &args, Some(&top), &Default::default())?;
     if !out.ok {
         return Err(format!("{}{}", out.stdout, out.stderr).trim().to_string());
@@ -451,22 +657,50 @@ pub fn pr_state(root: &str, url: &str) -> Result<PrState, String> {
 
 /// Does this GitHub workflow run on a push to every branch (so each pushed task branch runs CI)?
 pub fn push_runs_on_all_branches(yaml: &str) -> bool {
-    let lines: Vec<&str> = yaml.lines().map(|l| l.split(" #").next().unwrap_or(l)).collect();
+    let lines: Vec<&str> = yaml
+        .lines()
+        .map(|l| l.split(" #").next().unwrap_or(l))
+        .collect();
     let indent = |l: &str| l.len() - l.trim_start().len();
-    let Some(on_i) = lines.iter().position(|l| indent(l) == 0 && (l.starts_with("on:") || l.starts_with("\"on\":") || l.starts_with("'on':"))) else { return false };
-    let inline = lines[on_i].split_once(':').map(|x| x.1.trim()).unwrap_or("");
+    let Some(on_i) = lines.iter().position(|l| {
+        indent(l) == 0
+            && (l.starts_with("on:") || l.starts_with("\"on\":") || l.starts_with("'on':"))
+    }) else {
+        return false;
+    };
+    let inline = lines[on_i]
+        .split_once(':')
+        .map(|x| x.1.trim())
+        .unwrap_or("");
     if !inline.is_empty() {
         // `on: push` / `on: [push, pull_request]`
-        return inline.trim_matches(|c| c == '[' || c == ']').split(',').any(|e| e.trim().trim_matches(|c| c == '"' || c == '\'') == "push");
+        return inline
+            .trim_matches(|c| c == '[' || c == ']')
+            .split(',')
+            .any(|e| e.trim().trim_matches(|c| c == '"' || c == '\'') == "push");
     }
-    let block: Vec<&str> = lines[on_i + 1..].iter().take_while(|l| l.trim().is_empty() || indent(l) > 0).copied().collect();
-    let Some(pi) = block.iter().position(|l| l.trim_start().starts_with("push:")) else { return false };
+    let block: Vec<&str> = lines[on_i + 1..]
+        .iter()
+        .take_while(|l| l.trim().is_empty() || indent(l) > 0)
+        .copied()
+        .collect();
+    let Some(pi) = block
+        .iter()
+        .position(|l| l.trim_start().starts_with("push:"))
+    else {
+        return false;
+    };
     let p_ind = indent(block[pi]);
     let rest = block[pi].trim_start()["push:".len()..].trim();
     if !rest.is_empty() && rest != "{}" && rest != "null" && rest != "~" {
         return false;
     }
-    let body: Vec<&str> = block[pi + 1..].iter().take_while(|l| l.trim().is_empty() || indent(l) > p_ind).copied().filter(|l| !l.trim().is_empty()).collect();
+    let body: Vec<&str> = block[pi + 1..]
+        .iter()
+        .take_while(|l| l.trim().is_empty() || indent(l) > p_ind)
+        .copied()
+        .filter(|l| !l.trim().is_empty())
+        .collect();
     let has = |k: &str| body.iter().any(|l| l.trim_start().starts_with(k));
     if has("branches-ignore:") {
         return true;
@@ -476,8 +710,20 @@ pub fn push_runs_on_all_branches(yaml: &str) -> bool {
         return !has("tags:");
     }
     body.iter().any(|l| {
-        let t = l.trim_start().trim_start_matches("branches:").trim().trim_start_matches('-').trim();
-        t.contains("\"**\"") || t.contains("'**'") || t == "**" || t.contains("\"*\"") || t.contains("'*'") || t == "*" || t == "[\"**\"]" || t == "['**']"
+        let t = l
+            .trim_start()
+            .trim_start_matches("branches:")
+            .trim()
+            .trim_start_matches('-')
+            .trim();
+        t.contains("\"**\"")
+            || t.contains("'**'")
+            || t == "**"
+            || t.contains("\"*\"")
+            || t.contains("'*'")
+            || t == "*"
+            || t == "[\"**\"]"
+            || t == "['**']"
     })
 }
 
@@ -485,11 +731,21 @@ pub fn push_runs_on_all_branches(yaml: &str) -> bool {
 pub fn ci_warning(root: &str) -> Result<Option<String>, String> {
     let top = top_level(root)?;
     let dir = Path::new(&top).join(".github").join("workflows");
-    let Ok(rd) = std::fs::read_dir(&dir) else { return Ok(None) };
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return Ok(None);
+    };
     let mut hits: Vec<String> = rd
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "yml" || x == "yaml"))
-        .filter(|e| std::fs::read_to_string(e.path()).map(|t| push_runs_on_all_branches(&t)).unwrap_or(false))
+        .filter(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|x| x == "yml" || x == "yaml")
+        })
+        .filter(|e| {
+            std::fs::read_to_string(e.path())
+                .map(|t| push_runs_on_all_branches(&t))
+                .unwrap_or(false)
+        })
         .map(|e| e.file_name().to_string_lossy().to_string())
         .collect();
     hits.sort();
@@ -507,7 +763,10 @@ pub fn merge(root: &str, branch: &str, requires: &[String]) -> Result<String, St
     let top = top_level(root)?;
     let pending = unmerged_deps(&top, requires);
     if !pending.is_empty() {
-        return Err(format!("{branch} builds on {}, which isn't merged yet. Merge that first (otherwise its commits land twice), then this one.", pending.join(", ")));
+        return Err(format!(
+            "{branch} builds on {}, which isn't merged yet. Merge that first (otherwise its commits land twice), then this one.",
+            pending.join(", ")
+        ));
     }
     if !is_clean(&top)? {
         return Err("Commit or stash the changes in the main checkout first.".into());
@@ -526,20 +785,30 @@ pub fn open_pr(root: &str, branch: &str, title: &str) -> Result<String, String> 
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
     git(&top, &["push", "-u", "origin", branch])?;
-    let args: Vec<String> = ["pr", "create", "--head", branch, "--title", title, "--fill"].iter().map(|s| s.to_string()).collect();
+    let args: Vec<String> = ["pr", "create", "--head", branch, "--title", title, "--fill"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let out = run("gh", &args, Some(&top), &Default::default())?;
     let text = format!("{}{}", out.stdout, out.stderr);
     if !out.ok && !text.contains("already exists") {
         return Err(text.trim().to_string());
     }
-    Ok(text.split_whitespace().find(|w| w.starts_with("https://")).unwrap_or("").to_string())
+    Ok(text
+        .split_whitespace()
+        .find(|w| w.starts_with("https://"))
+        .unwrap_or("")
+        .to_string())
 }
 
 /// State of the pull request whose head is `branch` (`OPEN`, `MERGED` or `CLOSED`), via `gh`.
 pub fn branch_pr_state(root: &str, branch: &str) -> Result<String, String> {
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
-    let args: Vec<String> = ["pr", "view", branch, "--json", "state", "-q", ".state"].iter().map(|s| s.to_string()).collect();
+    let args: Vec<String> = ["pr", "view", branch, "--json", "state", "-q", ".state"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let out = run("gh", &args, Some(&top), &Default::default())?;
     if !out.ok {
         return Err(format!("{}{}", out.stdout, out.stderr).trim().to_string());
@@ -562,7 +831,12 @@ pub struct Integration {
 /// Review agent: a fresh worktree `tcon/integration-<stamp>` from the main checkout's branch
 /// with the given task branches merged in order (`--no-ff`). A branch that conflicts is aborted
 /// and reported, so the review agent (or a fix task) deals with it.
-pub fn integrate_prepare(home: &Path, root: &str, branches: &[String], stamp: &str) -> Result<Integration, String> {
+pub fn integrate_prepare(
+    home: &Path,
+    root: &str,
+    branches: &[String],
+    stamp: &str,
+) -> Result<Integration, String> {
     if branches.is_empty() {
         return Err("Nothing to integrate.".into());
     }
@@ -583,24 +857,42 @@ pub fn integrate_prepare(home: &Path, root: &str, branches: &[String], stamp: &s
             }
         }
     }
-    Ok(Integration { path: wt.path, branch: wt.branch, base: wt.base, merged, conflicts })
+    Ok(Integration {
+        path: wt.path,
+        branch: wt.branch,
+        base: wt.base,
+        merged,
+        conflicts,
+    })
 }
 
 /// Land a verified integration branch. `push-main`: a plain (never forced) push of the
 /// branch to `origin/<base>`, then the main checkout's `<base>` is fast-forwarded when it is
 /// clean. `branch`: push the branch and open a pull request. Returns a message (or the PR URL).
-pub fn integrate_land(root: &str, branch: &str, target: &str, title: &str) -> Result<String, String> {
+pub fn integrate_land(
+    root: &str,
+    branch: &str,
+    target: &str,
+    title: &str,
+) -> Result<String, String> {
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
     match target {
         "push-main" => {
-            let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| "The main checkout isn't on a branch.".to_string())?;
-            git(&top, &["merge-base", "--is-ancestor", &base, branch]).map_err(|_| format!("{branch} doesn't contain {base} (it moved on); integrate again."))?;
+            let base = git(&top, &["symbolic-ref", "--short", "HEAD"])
+                .map_err(|_| "The main checkout isn't on a branch.".to_string())?;
+            git(&top, &["merge-base", "--is-ancestor", &base, branch]).map_err(|_| {
+                format!("{branch} doesn't contain {base} (it moved on); integrate again.")
+            })?;
             git(&top, &["push", "origin", &format!("{branch}:{base}")])?;
             if is_clean(&top)? && git(&top, &["merge", "--ff-only", branch]).is_ok() {
-                Ok(format!("Pushed {branch} to origin/{base} and fast-forwarded {base}."))
+                Ok(format!(
+                    "Pushed {branch} to origin/{base} and fast-forwarded {base}."
+                ))
             } else {
-                Ok(format!("Pushed {branch} to origin/{base}. The local {base} wasn't updated (uncommitted changes or diverged): pull when ready."))
+                Ok(format!(
+                    "Pushed {branch} to origin/{base}. The local {base} wasn't updated (uncommitted changes or diverged): pull when ready."
+                ))
             }
         }
         "branch" => open_pr(root, branch, title),
@@ -613,7 +905,13 @@ mod tests {
     use super::*;
 
     fn sh(dir: &Path, args: &[&str]) {
-        let ok = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap().status.success();
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap()
+            .status
+            .success();
         assert!(ok, "git {args:?}");
     }
 
@@ -624,7 +922,20 @@ mod tests {
         let home = base.join("home");
         std::fs::create_dir_all(&repo).unwrap();
         sh(&repo, &["init", "-q", "-b", "main"]);
-        sh(&repo, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]);
+        sh(
+            &repo,
+            &[
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "init",
+            ],
+        );
         let root = repo.to_string_lossy().to_string();
 
         let wt = add(&home, &root, "T-7", &[]).unwrap();
@@ -640,8 +951,24 @@ mod tests {
         // Dirty + unmerged: refused.
         assert!(remove(&root, &wt.path, &wt.branch, false, false, None).is_err());
         sh(wtp, &["add", "a.txt"]);
-        sh(wtp, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "T-7: a"]);
-        assert!(remove(&root, &wt.path, &wt.branch, false, false, None).unwrap_err().contains("isn't merged"));
+        sh(
+            wtp,
+            &[
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-q",
+                "-m",
+                "T-7: a",
+            ],
+        );
+        assert!(
+            remove(&root, &wt.path, &wt.branch, false, false, None)
+                .unwrap_err()
+                .contains("isn't merged")
+        );
 
         // The merge commit needs an identity (CI has none).
         sh(&repo, &["config", "user.email", "t@t"]);
@@ -670,17 +997,37 @@ mod tests {
         std::fs::write(repo.join("shared.txt"), "base\n").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "init"]);
-        sh(&repo, &["remote", "add", "origin", &origin.to_string_lossy()]);
+        sh(
+            &repo,
+            &["remote", "add", "origin", &origin.to_string_lossy()],
+        );
         sh(&repo, &["push", "-q", "-u", "origin", "main"]);
         let root = repo.to_string_lossy().to_string();
 
         let mut branches = vec![];
-        for (id, file, text) in [("T-1", "a.txt", "a\n"), ("T-2", "b.txt", "b\n"), ("T-3", "shared.txt", "three\n"), ("T-4", "shared.txt", "four\n")] {
+        for (id, file, text) in [
+            ("T-1", "a.txt", "a\n"),
+            ("T-2", "b.txt", "b\n"),
+            ("T-3", "shared.txt", "three\n"),
+            ("T-4", "shared.txt", "four\n"),
+        ] {
             let wt = add(&home, &root, id, &[]).unwrap();
             let p = Path::new(&wt.path);
             std::fs::write(p.join(file), text).unwrap();
             sh(p, &["add", "."]);
-            sh(p, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", id]);
+            sh(
+                p,
+                &[
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "user.name=t",
+                    "commit",
+                    "-q",
+                    "-m",
+                    id,
+                ],
+            );
             branches.push(wt.branch);
         }
         assert!(integrate_prepare(&home, &root, &[], "x").is_err());
@@ -692,7 +1039,12 @@ mod tests {
         assert_eq!(info.conflicts[0].0, "tcon/T-4");
         let wp = Path::new(&info.path);
         assert!(wp.join("a.txt").exists() && wp.join("b.txt").exists());
-        assert!(git(&info.path, &["status", "--porcelain"]).unwrap().is_empty(), "conflict was aborted");
+        assert!(
+            git(&info.path, &["status", "--porcelain"])
+                .unwrap()
+                .is_empty(),
+            "conflict was aborted"
+        );
 
         assert!(integrate_land(&root, &info.branch, "nope", "t").is_err());
         let msg = integrate_land(&root, &info.branch, "push-main", "t").unwrap();
@@ -704,7 +1056,11 @@ mod tests {
         std::fs::write(repo.join("c.txt"), "c").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "more"]);
-        assert!(integrate_land(&root, &info.branch, "push-main", "t").unwrap_err().contains("integrate again"));
+        assert!(
+            integrate_land(&root, &info.branch, "push-main", "t")
+                .unwrap_err()
+                .contains("integrate again")
+        );
         let _ = std::fs::remove_dir_all(base);
     }
 
@@ -733,13 +1089,34 @@ mod tests {
         assert!(!Path::new(&plain.path).join("one.txt").exists());
         let one = add(&home, &root, "T-4", &branches[..1]).unwrap();
         assert_eq!(one.from, vec!["tcon/T-1"]);
-        assert!(Path::new(&one.path).join("one.txt").exists() && !Path::new(&one.path).join("two.txt").exists());
-        let both = add(&home, &root, "T-5", &["tcon/T-1".into(), "tcon/T-2".into(), "tcon/T-404".into(), "main".into()]).unwrap();
+        assert!(
+            Path::new(&one.path).join("one.txt").exists()
+                && !Path::new(&one.path).join("two.txt").exists()
+        );
+        let both = add(
+            &home,
+            &root,
+            "T-5",
+            &[
+                "tcon/T-1".into(),
+                "tcon/T-2".into(),
+                "tcon/T-404".into(),
+                "main".into(),
+            ],
+        )
+        .unwrap();
         assert_eq!(both.from, branches);
-        assert!(Path::new(&both.path).join("one.txt").exists() && Path::new(&both.path).join("two.txt").exists());
+        assert!(
+            Path::new(&both.path).join("one.txt").exists()
+                && Path::new(&both.path).join("two.txt").exists()
+        );
 
         // Merge order: the dependent can't land before its dependency.
-        assert!(merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap_err().contains("tcon/T-1"));
+        assert!(
+            merge(&root, "tcon/T-4", &["tcon/T-1".into()])
+                .unwrap_err()
+                .contains("tcon/T-1")
+        );
         merge(&root, "tcon/T-1", &[]).unwrap();
         merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap();
         let _ = std::fs::remove_dir_all(base);
@@ -748,7 +1125,12 @@ mod tests {
     /// repo (main checkout) + bare origin + a second clone that plays "GitHub merges the PR".
     fn remote_setup(tag: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf, String) {
         let base = std::env::temp_dir().join(format!("tcon-{tag}-{}", uuid::Uuid::new_v4()));
-        let (repo, origin, other, home) = (base.join("repo"), base.join("origin.git"), base.join("other"), base.join("home"));
+        let (repo, origin, other, home) = (
+            base.join("repo"),
+            base.join("origin.git"),
+            base.join("other"),
+            base.join("home"),
+        );
         std::fs::create_dir_all(&repo).unwrap();
         std::fs::create_dir_all(&origin).unwrap();
         sh(&origin, &["init", "-q", "--bare", "-b", "main"]);
@@ -758,7 +1140,10 @@ mod tests {
         std::fs::write(repo.join("base.txt"), "base\n").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "init"]);
-        sh(&repo, &["remote", "add", "origin", &origin.to_string_lossy()]);
+        sh(
+            &repo,
+            &["remote", "add", "origin", &origin.to_string_lossy()],
+        );
         sh(&repo, &["push", "-q", "-u", "origin", "main"]);
         sh(&base, &["clone", "-q", &origin.to_string_lossy(), "other"]);
         sh(&other, &["config", "user.email", "g@h"]);
@@ -773,7 +1158,19 @@ mod tests {
         for f in files {
             std::fs::write(p.join(f), format!("{id} {f}\n")).unwrap();
             sh(p, &["add", "."]);
-            sh(p, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", &format!("{id}: {f}")]);
+            sh(
+                p,
+                &[
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "user.name=t",
+                    "commit",
+                    "-q",
+                    "-m",
+                    &format!("{id}: {f}"),
+                ],
+            );
         }
         wt
     }
@@ -786,13 +1183,29 @@ mod tests {
         // Local main can't see the merge yet: refused without a fetch, and it never was merged locally.
         assert!(!merged_into_head(&root, "tcon/T-1"));
         sh(&other, &["fetch", "-q"]);
-        sh(&other, &["merge", "-q", "--no-ff", "--no-edit", "origin/tcon/T-1"]);
+        sh(
+            &other,
+            &["merge", "-q", "--no-ff", "--no-edit", "origin/tcon/T-1"],
+        );
         sh(&other, &["push", "-q", "origin", "main"]);
         let msg = remove(&root, &wt.path, "tcon/T-1", false, false, None).unwrap();
         assert!(msg.contains("also on origin"), "{msg}");
         assert!(!Path::new(&wt.path).exists());
-        assert!(git(&root, &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-1"]).is_err());
-        assert!(git(&origin.to_string_lossy(), &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-1"]).is_err(), "remote branch deleted");
+        assert!(
+            git(
+                &root,
+                &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-1"]
+            )
+            .is_err()
+        );
+        assert!(
+            git(
+                &origin.to_string_lossy(),
+                &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-1"]
+            )
+            .is_err(),
+            "remote branch deleted"
+        );
         // Then main fast-forwards to origin/main.
         assert!(sync_base(&root).unwrap().contains("Fast-forwarded"));
         assert!(Path::new(&root).join("a.txt").exists());
@@ -816,13 +1229,31 @@ mod tests {
         sh(&other, &["push", "-q", "origin", "main"]);
         let entries = list(&home, &root, false).unwrap();
         let e2 = entries.iter().find(|e| e.branch == "tcon/T-2").unwrap();
-        assert!(e2.merged.as_deref().unwrap_or("").contains("squash"), "{e2:?}");
+        assert!(
+            e2.merged.as_deref().unwrap_or("").contains("squash"),
+            "{e2:?}"
+        );
         assert!(e2.registered && e2.local && e2.remote && !e2.dirty);
         let e3 = entries.iter().find(|e| e.branch == "tcon/T-3").unwrap();
         assert_eq!(e3.merged, None);
-        assert!(remove(&root, &unmerged.path, "tcon/T-3", false, false, None).unwrap_err().contains("isn't merged"));
+        assert!(
+            remove(&root, &unmerged.path, "tcon/T-3", false, false, None)
+                .unwrap_err()
+                .contains("isn't merged")
+        );
         // "The PR of tcon/T-2 merged" doesn't vouch for T-3, which isn't in T-2.
-        assert!(remove(&root, &unmerged.path, "tcon/T-3", false, true, Some("tcon/T-2")).unwrap_err().contains("isn't merged"));
+        assert!(
+            remove(
+                &root,
+                &unmerged.path,
+                "tcon/T-3",
+                false,
+                true,
+                Some("tcon/T-2")
+            )
+            .unwrap_err()
+            .contains("isn't merged")
+        );
         remove(&root, &wt.path, "tcon/T-2", false, false, None).unwrap();
         let _ = std::fs::remove_dir_all(base);
     }
@@ -832,10 +1263,14 @@ mod tests {
         let (base, home, other, _origin, root) = remote_setup("via");
         let t1 = task_commit(&home, &root, "T-1", &["a.txt"]);
         let t2 = task_commit(&home, &root, "T-2", &["b.txt"]);
-        let int = integrate_prepare(&home, &root, &[t1.branch.clone(), t2.branch.clone()], "1").unwrap();
+        let int =
+            integrate_prepare(&home, &root, &[t1.branch.clone(), t2.branch.clone()], "1").unwrap();
         sh(Path::new(&root), &["push", "-q", "origin", &int.branch]);
         sh(&other, &["fetch", "-q"]);
-        sh(&other, &["merge", "-q", "--squash", &format!("origin/{}", int.branch)]);
+        sh(
+            &other,
+            &["merge", "-q", "--squash", &format!("origin/{}", int.branch)],
+        );
         sh(&other, &["commit", "-q", "-m", "Review (#2)"]);
         sh(&other, &["push", "-q", "origin", "main"]);
         // One squash commit for two tasks: git alone can't tell T-1 landed; the merged PR can.
@@ -857,7 +1292,10 @@ mod tests {
         for b in ["tcon/T-3", "tcon/T-5", "tcon/T-6"] {
             merge(&root, b, &[]).unwrap();
         }
-        sh(Path::new(&root), &["push", "-q", "origin", "main", "tcon/T-3", "tcon/T-4"]);
+        sh(
+            Path::new(&root),
+            &["push", "-q", "origin", "main", "tcon/T-3", "tcon/T-4"],
+        );
         std::fs::write(Path::new(&dirty.path).join("wip.txt"), "wip").unwrap();
         // A leftover folder (worktree gone from git) is listed but never removed automatically.
         let leftover = worktree_dir(&home, &top_level(&root).unwrap(), "T-9");
@@ -867,15 +1305,39 @@ mod tests {
         let skipped: Vec<&str> = rep.skipped.iter().map(|(b, _)| b.as_str()).collect();
         assert_eq!(skipped, vec!["tcon/T-5", "tcon/T-6"]);
         assert!(!Path::new(&merged.path).exists());
-        assert!(Path::new(&open.path).exists() && Path::new(&dirty.path).join("wip.txt").exists() && Path::new(&busy.path).exists());
+        assert!(
+            Path::new(&open.path).exists()
+                && Path::new(&dirty.path).join("wip.txt").exists()
+                && Path::new(&busy.path).exists()
+        );
         let o = origin.to_string_lossy().to_string();
-        assert!(git(&o, &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-3"]).is_err());
-        assert!(git(&o, &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-4"]).is_ok(), "unmerged remote branch kept");
+        assert!(
+            git(
+                &o,
+                &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-3"]
+            )
+            .is_err()
+        );
+        assert!(
+            git(
+                &o,
+                &["rev-parse", "--verify", "--quiet", "refs/heads/tcon/T-4"]
+            )
+            .is_ok(),
+            "unmerged remote branch kept"
+        );
         assert!(leftover.exists());
         let entries = list(&home, &root, true).unwrap();
         let lo = entries.iter().find(|e| e.branch == "tcon/T-9").unwrap();
         assert!(!lo.registered && !lo.local);
-        assert!(entries.iter().find(|e| e.branch == "tcon/T-4").unwrap().size_kb > 0);
+        assert!(
+            entries
+                .iter()
+                .find(|e| e.branch == "tcon/T-4")
+                .unwrap()
+                .size_kb
+                > 0
+        );
         // remove_leftover: only folders in this project's worktree folder that git doesn't know.
         assert!(remove_leftover(&home, &root, &open.path).is_err());
         assert!(remove_leftover(&home, &root, &base.to_string_lossy()).is_err());
@@ -886,17 +1348,31 @@ mod tests {
 
     #[test]
     fn detects_ci_that_runs_on_every_branch_push() {
-        let all = ["on:\n  push:\n    branches: [\"**\"]\n  pull_request:\n", "on: [push, pull_request]\n", "on: push\n",
-            "on:\n  push:\n  pull_request:\n", "on:\n  push:\n    branches-ignore: [gh-pages]\n", "on:\n  push:\n    branches:\n      - '**'\n"];
+        let all = [
+            "on:\n  push:\n    branches: [\"**\"]\n  pull_request:\n",
+            "on: [push, pull_request]\n",
+            "on: push\n",
+            "on:\n  push:\n  pull_request:\n",
+            "on:\n  push:\n    branches-ignore: [gh-pages]\n",
+            "on:\n  push:\n    branches:\n      - '**'\n",
+        ];
         for y in all {
             assert!(push_runs_on_all_branches(y), "{y}");
         }
-        let fine = ["on:\n  push:\n    branches: [main]\n  pull_request:\n", "on: [pull_request]\n", "on:\n  push:\n    tags: ['v*']\n",
-            "on:\n  pull_request:\n  workflow_dispatch:\njobs:\n  push:\n", "name: x\njobs: {}\n"];
+        let fine = [
+            "on:\n  push:\n    branches: [main]\n  pull_request:\n",
+            "on: [pull_request]\n",
+            "on:\n  push:\n    tags: ['v*']\n",
+            "on:\n  pull_request:\n  workflow_dispatch:\njobs:\n  push:\n",
+            "name: x\njobs: {}\n",
+        ];
         for y in fine {
             assert!(!push_runs_on_all_branches(y), "{y}");
         }
         let ours = include_str!("../../../.github/workflows/ci.yml");
-        assert!(!push_runs_on_all_branches(ours), "tCon's own CI runs once per pull request");
+        assert!(
+            !push_runs_on_all_branches(ours),
+            "tCon's own CI runs once per pull request"
+        );
     }
 }

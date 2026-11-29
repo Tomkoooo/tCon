@@ -17,7 +17,8 @@ test("invoke posts JSON with the bearer token and unwraps errors", async () => {
     calls.push({ url: String(url), init: init! });
     return new Response(JSON.stringify(body), { status });
   };
-  const mk = (f: typeof fetch) => httpTransport({ fetch: f, EventSource: class {} as never, token: () => "tok", onUnauthorized: () => unauth++ });
+  const mk = (f: typeof fetch) =>
+    httpTransport({ fetch: f, EventSource: class {} as never, token: () => "tok", onUnauthorized: () => unauth++ });
 
   const ok = await mk(reply(200, { a: 1 }) as never).invoke("tasks_load", { root: "/w/p" });
   assert.deepEqual(ok, { a: 1 });
@@ -25,26 +26,48 @@ test("invoke posts JSON with the bearer token and unwraps errors", async () => {
   assert.equal((calls[0].init.headers as Record<string, string>).Authorization, "Bearer tok");
   assert.equal(calls[0].init.body, '{"root":"/w/p"}');
 
-  await assert.rejects(mk(reply(400, { error: "bad id" }) as never).invoke("x"), (e: HostError) => e.status === 400 && e.message === "bad id");
+  await assert.rejects(
+    mk(reply(400, { error: "bad id" }) as never).invoke("x"),
+    (e: HostError) => e.status === 400 && e.message === "bad id",
+  );
   await assert.rejects(mk(reply(401, { error: "no" }) as never).invoke("x"), HostError);
   assert.equal(unauth, 1);
-  await assert.rejects(mk((async () => { throw new TypeError("net"); }) as never).invoke("x"), (e: HostError) => e.status === 0 && /unreachable/.test(e.message));
+  await assert.rejects(
+    mk((async () => {
+      throw new TypeError("net");
+    }) as never).invoke("x"),
+    (e: HostError) => e.status === 0 && /unreachable/.test(e.message),
+  );
 });
 
 test("events: token in the query, payload parsed, reconnect with backoff", async () => {
   const sources: FakeES[] = [];
   class FakeES {
-    url: string; closed = false; onopen: (() => void) | null = null; onerror: (() => void) | null = null;
+    url: string;
+    closed = false;
+    onopen: (() => void) | null = null;
+    onerror: (() => void) | null = null;
     ls = new Map<string, ((e: { data: string }) => void)[]>();
-    constructor(url: string) { this.url = url; sources.push(this); }
-    addEventListener(n: string, f: (e: { data: string }) => void) { this.ls.set(n, [...(this.ls.get(n) ?? []), f]); }
-    close() { this.closed = true; }
+    constructor(url: string) {
+      this.url = url;
+      sources.push(this);
+    }
+    addEventListener(n: string, f: (e: { data: string }) => void) {
+      this.ls.set(n, [...(this.ls.get(n) ?? []), f]);
+    }
+    close() {
+      this.closed = true;
+    }
   }
   const timers: { fn: () => void; ms: number }[] = [];
   const states: string[] = [];
   const t = httpTransport({
-    fetch: (async () => new Response("{}")) as never, EventSource: FakeES as never, token: () => "a b",
-    onConn: (s) => states.push(s), setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {},
+    fetch: (async () => new Response("{}")) as never,
+    EventSource: FakeES as never,
+    token: () => "a b",
+    onConn: (s) => states.push(s),
+    setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length),
+    clearTimeout: () => {},
   });
   const got: unknown[] = [];
   const off = await t.listen<{ root: string }>("board-changed", (e) => got.push(e.payload));

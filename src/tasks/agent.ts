@@ -13,8 +13,25 @@ import type { PaneStatus, Project } from "../types";
 import { hasBackend, tasksApi } from "./api";
 import { onBoardLoaded, taskById, useTasks } from "./store";
 import type { AgentMode, BoardState, Task } from "./types";
-import { insertIntoQueue, planMeta, previewGroups, schedule, scheduleStreams, type SchedInput, type SchedTask, type StreamSched } from "./scheduler";
-import { allStreams, MAX_PARALLEL_STREAMS, MAX_TASKS_PER_STREAM, streamBranch, streamOfTask, type Plan, type StreamRef } from "./plan.ts";
+import {
+  insertIntoQueue,
+  planMeta,
+  previewGroups,
+  schedule,
+  scheduleStreams,
+  type SchedInput,
+  type SchedTask,
+  type StreamSched,
+} from "./scheduler";
+import {
+  allStreams,
+  MAX_PARALLEL_STREAMS,
+  MAX_TASKS_PER_STREAM,
+  streamBranch,
+  streamOfTask,
+  type Plan,
+  type StreamRef,
+} from "./plan.ts";
 import { approvedPlans, loadPlans, nextPlanId } from "./planStore";
 import { notifyTask } from "../notify";
 import { listen } from "../transport";
@@ -74,15 +91,25 @@ export interface AgentView {
 /** What to show for a task's agent: the file's `agent:` state refined by the live pane status. */
 export function agentView(task: Task, pane: PaneStatus | undefined, alive: boolean): AgentView {
   const a = task.agent;
-  if (alive && pane?.state === "blocked") return { kind: "blocked", label: "Needs you", title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}` };
-  const w = (kind: AgentViewKind, agent = a, title?: string): AgentView => ({ kind, label: agentWords(agent).label, title: title ?? agentWords(agent).title });
+  if (alive && pane?.state === "blocked")
+    return {
+      kind: "blocked",
+      label: "Needs you",
+      title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}`,
+    };
+  const w = (kind: AgentViewKind, agent = a, title?: string): AgentView => ({
+    kind,
+    label: agentWords(agent).label,
+    title: title ?? agentWords(agent).title,
+  });
   if (a === "blocked") return w("blocked");
   if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return w("failed", "failed");
   if (a === "queued") return w("queued");
   if (a === "interrupted") return w("interrupted");
   if (a === "limited") return w("limited");
   if (a === "planning") {
-    if (task.paneId && !alive) return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
+    if (task.paneId && !alive)
+      return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
     return w("planning");
   }
   if (a === "waiting") return w("queued", "waiting");
@@ -90,7 +117,8 @@ export function agentView(task: Task, pane: PaneStatus | undefined, alive: boole
   if (a === "running") {
     if (!task.paneId) return w("working", "running", "A Claude session outside tCon is working on this");
     if (!alive) return { kind: "detached", label: "Session ended", title: "The agent's terminal is gone" };
-    if (pane?.state === "idle" || pane?.state === "done") return { kind: "waiting", label: "Waiting", title: "Claude finished its turn — open the terminal to continue" };
+    if (pane?.state === "idle" || pane?.state === "done")
+      return { kind: "waiting", label: "Waiting", title: "Claude finished its turn — open the terminal to continue" };
     return w("working", "running", pane?.title || undefined);
   }
   return { kind: "none", label: "", title: "" };
@@ -114,7 +142,9 @@ function streamPlanInstructions(planId: string, others: Task[], existing: string
   const context = others.length
     ? ` Other open tasks (for context; attach new work to them only if it really belongs together): ${others.map((t) => `${t.id} ("${oneLine(t.title)}", ${t.status})`).join(", ")}.`
     : "";
-  const plans = existing.length ? ` Existing plans in .tcon/plans/: ${existing.join(", ")}; read them first, and don't change a plan whose status is "approved".` : "";
+  const plans = existing.length
+    ? ` Existing plans in .tcon/plans/: ${existing.join(", ")}; read them first, and don't change a plan whose status is "approved".`
+    : "";
   return `You are planning these tasks as ONE batch: look at all of them and the code, then write the plan file .tcon/plans/${planId}.json (valid JSON, and nothing else in it).${context}${plans}
     Shape: {"version":1,"id":"${planId}","title":"…","status":"draft","created":"<ISO time>","phases":[{"id":1,"title":"…","land":"stream","streams":[{"id":"a","title":"…","tasks":["T-1","T-2"],"base":"","files":["src/x.ts","src/dir"],"land":"pr","reason":"why these belong in one branch"}]}],"mergeOrder":["a"],"notes":""}.
     Vocabulary: a phase is a set of streams that run in parallel; phase N+1 starts after phase N is done. A stream is ONE branch (tcon/${planId}-<stream id>) and ONE agent session that does its tasks in order, in one go.
@@ -129,14 +159,22 @@ function streamPlanInstructions(planId: string, others: Task[], existing: string
 
 /** Triage prompt for one or more tasks: plan only, no code changes, no commits. With several
  *  tasks (`ctx`) the planner writes a plan file with phases and streams. */
-export function buildPlanPrompt(tasks: Task[], root: string, ctx?: { planId: string; others: Task[]; existing: string[] }): string {
+export function buildPlanPrompt(
+  tasks: Task[],
+  root: string,
+  ctx?: { planId: string; others: Task[]; existing: string[] },
+): string {
   const base = planPrompt(tasks, root);
-  return tasks.length > 1 && ctx ? oneLine(`${base} ${streamPlanInstructions(ctx.planId, ctx.others, ctx.existing)}`) : base;
+  return tasks.length > 1 && ctx
+    ? oneLine(`${base} ${streamPlanInstructions(ctx.planId, ctx.others, ctx.existing)}`)
+    : base;
 }
 
 /** Prompt for one agent session that works a whole stream: its tasks in order, one branch. */
 export function buildStreamPrompt(ref: StreamRef, tasks: Task[], root: string, wt: WorktreeInfo): string {
-  const list = tasks.map((t, i) => `${i + 1}. ${t.id} ("${oneLine(t.title)}", file ${root}/.tcon/tasks/${t.id}.md)`).join("; ");
+  const list = tasks
+    .map((t, i) => `${i + 1}. ${t.id} ("${oneLine(t.title)}", file ${root}/.tcon/tasks/${t.id}.md)`)
+    .join("; ");
   const first = tasks[0];
   return oneLine(`
     Work on tCon stream ${ref.key} ("${oneLine(ref.stream.title)}") of plan ${ref.plan.id}, phase ${ref.phase.id}. Your tasks, in this order: ${list}.
@@ -364,20 +402,34 @@ export async function launchCustomAgent(
 export function streamScheds(root: string): { refs: Map<string, StreamRef>; scheds: StreamSched[] } {
   const refs = new Map<string, StreamRef>();
   for (const plan of approvedPlans(root)) for (const r of allStreams(plan)) refs.set(r.key, r);
-  const scheds = [...refs.values()].map((r) => ({ key: r.key, phase: r.phase.id, tasks: r.stream.tasks, files: r.stream.files }));
+  const scheds = [...refs.values()].map((r) => ({
+    key: r.key,
+    phase: r.phase.id,
+    tasks: r.stream.tasks,
+    files: r.stream.files,
+  }));
   return { refs, scheds };
 }
 
 /** Stream keys with a live agent (a running/blocked task of the stream with a terminal). */
 function runningStreams(state: BoardState): string[] {
-  return [...new Set(state.tasks.filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t)).map(taskStreamKey).filter(Boolean))];
+  return [
+    ...new Set(
+      state.tasks
+        .filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t))
+        .map(taskStreamKey)
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /** Branches a stream starts from: its base stream and the streams its tasks depend on (the ones that haven't landed). */
 function streamStartBranches(plan: Plan, ref: StreamRef, tasks: Task[]): string[] {
   const out: string[] = [];
   const add = (b: string) => b && b !== ref.branch && !out.includes(b) && out.push(b);
-  const base = ref.stream.base ? ref.plan.phases.flatMap((p) => p.streams).find((x) => x.id === ref.stream.base) : undefined;
+  const base = ref.stream.base
+    ? ref.plan.phases.flatMap((p) => p.streams).find((x) => x.id === ref.stream.base)
+    : undefined;
   if (base) add(streamBranch(plan, base));
   for (const t of tasks) {
     for (const d of planMeta(t).depends) {
@@ -399,7 +451,9 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
   try {
     const state = useTasks.getState().boards[trim(root)]?.state;
     if (!state) return false;
-    const tasks = ref.stream.tasks.map((id) => state.tasks.find((t) => t.id === id)).filter((t): t is Task => !!t && t.status !== "done");
+    const tasks = ref.stream.tasks
+      .map((id) => state.tasks.find((t) => t.id === id))
+      .filter((t): t is Task => !!t && t.status !== "done");
     const open = tasks.filter((t) => !["review", "done"].includes(t.status));
     if (!open.length) return false;
     if (hasBackend()) await tasksApi.init(root).catch(() => {});
@@ -408,7 +462,10 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
       wt = await tasksApi.worktreeAdd(project.rootPath, ref.key, streamStartBranches(ref.plan, ref, open));
     } catch (e) {
       useTasks.getState().setNotice(`Stream ${ref.key}: couldn't create a worktree (${e}). Not started.`, true);
-      await useTasks.getState().update(root, open[0].id, { agent: "failed", log: `Couldn't create the git worktree for stream ${ref.key}: ${e}` });
+      await useTasks.getState().update(root, open[0].id, {
+        agent: "failed",
+        log: `Couldn't create the git worktree for stream ${ref.key}: ${e}`,
+      });
       return false;
     }
     const settings = state.board.settings;
@@ -428,7 +485,8 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     });
     if (!paneId) return false;
     // Every card of the stream shows its branch; the current one owns the terminal and session.
-    for (const t of open.slice(1)) await useTasks.getState().update(root, t.id, { worktree: wt.path, branch: wt.branch });
+    for (const t of open.slice(1))
+      await useTasks.getState().update(root, t.id, { worktree: wt.path, branch: wt.branch });
     const cur = open[0];
     retries.delete(keyOf(root, cur.id));
     await useTasks.getState().update(root, cur.id, {
@@ -456,8 +514,16 @@ async function advanceStreams(root: string, prev: BoardState, next: BoardState) 
     const ref = refs.get(taskStreamKey(t));
     if (!ref) continue;
     const view = new Map(next.tasks.map((x) => [x.id, x]));
-    const following = ref.stream.tasks.slice(ref.stream.tasks.indexOf(t.id) + 1).map((id) => view.get(id)).find((x) => x && !["review", "done"].includes(x.status));
-    if (!following || livePane(following) || (following.agent !== "queued" && following.agent !== "idle" && following.agent !== "")) continue;
+    const following = ref.stream.tasks
+      .slice(ref.stream.tasks.indexOf(t.id) + 1)
+      .map((id) => view.get(id))
+      .find((x) => x && !["review", "done"].includes(x.status));
+    if (
+      !following ||
+      livePane(following) ||
+      (following.agent !== "queued" && following.agent !== "idle" && following.agent !== "")
+    )
+      continue;
     await useTasks.getState().update(root, following.id, {
       agent: "running",
       paneId: t.paneId,
@@ -516,25 +582,37 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
   let started = 0;
   // Several tasks are planned together by ONE planner (it must see them all to group them into streams).
-  const planCtx = tasks.length > 1
-    ? await (async () => {
-        const existing = await tasksApi.plansLoad(root).catch(() => []);
-        const ids = new Set(tasks.map((t) => t.id));
-        return {
-          planId: nextPlanId(existing.map((p) => p.id)),
-          existing: existing.map((p) => p.id),
-          others: state.tasks.filter((t) => t.status !== "done" && !ids.has(t.id) && !t.labels.includes("review-agent")).slice(0, 60),
-        };
-      })()
-    : undefined;
+  const planCtx =
+    tasks.length > 1
+      ? await (async () => {
+          const existing = await tasksApi.plansLoad(root).catch(() => []);
+          const ids = new Set(tasks.map((t) => t.id));
+          return {
+            planId: nextPlanId(existing.map((p) => p.id)),
+            existing: existing.map((p) => p.id),
+            others: state.tasks
+              .filter((t) => t.status !== "done" && !ids.has(t.id) && !t.labels.includes("review-agent"))
+              .slice(0, 60),
+          };
+        })()
+      : undefined;
   for (const group of planCtx ? [tasks] : chunk(tasks, 1)) {
     const keys = group.map((t) => keyOf(root, t.id));
     if (keys.some((k) => busyKeys.has(k))) continue;
     keys.forEach((k) => busyKeys.add(k));
     try {
       const cmd = `cd ${shq(project.rootPath)} && claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
-      const title = group.length === 1 ? `Plan ${group[0].id} · ${oneLine(group[0].title)}` : `Plan ${group.map((t) => t.id).join(", ")}`;
-      const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: title.slice(0, 60), ephemeral: true, ...AGENT_TAB });
+      const title =
+        group.length === 1
+          ? `Plan ${group[0].id} · ${oneLine(group[0].title)}`
+          : `Plan ${group.map((t) => t.id).join(", ")}`;
+      const paneId = useWorkspace.getState().addTerminal(project.id, {
+        claude: true,
+        command: cmd,
+        title: title.slice(0, 60),
+        ephemeral: true,
+        ...AGENT_TAB,
+      });
       if (!paneId) continue;
       for (const t of group)
         await useTasks
@@ -785,7 +863,16 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
     const pane = t.paneId;
     if (t.agent === "done" && was.agent !== "done") {
       // A stream's session carries on with its next card: keep the terminal then.
-      closeWhenFinished(pane, () => taskById(root, t.id)?.agent === "done" && !useTasks.getState().boards[root]?.state?.tasks.some((x) => x.id !== t.id && x.paneId === pane && (x.agent === "running" || x.agent === "blocked")));
+      closeWhenFinished(
+        pane,
+        () =>
+          taskById(root, t.id)?.agent === "done" &&
+          !useTasks
+            .getState()
+            .boards[root]?.state?.tasks.some(
+              (x) => x.id !== t.id && x.paneId === pane && (x.agent === "running" || x.agent === "blocked"),
+            ),
+      );
     } else if (was.agent === "planning" && t.agent !== "planning") {
       // One planner can plan several tasks: close it when none of them is still planning.
       const planning = () =>
@@ -1132,7 +1219,9 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
   confirming.add(paneId);
   let real: boolean;
   try {
-    const owner = Object.values(useTasks.getState().boards).flatMap((b) => b.state?.tasks ?? []).find((x) => x.paneId === paneId);
+    const owner = Object.values(useTasks.getState().boards)
+      .flatMap((b) => b.state?.tasks ?? [])
+      .find((x) => x.paneId === paneId);
     real = await confirmLimit(paneId, owner?.session);
   } finally {
     confirming.delete(paneId);
@@ -1154,7 +1243,10 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
       await useTasks.getState().saveSettings(root, { paused: true });
     }
     // Auto-switch: a switch moves limited agents via the account subscription below.
-    const outcome = await handleLimit(paneId, message, resetAt, { boardOptIn: st.board.settings.autoSwitchAccount, window: limitWin });
+    const outcome = await handleLimit(paneId, message, resetAt, {
+      boardOptIn: st.board.settings.autoSwitchAccount,
+      window: limitWin,
+    });
     if (outcome.kind === "move") void onAccountSwitch(outcome.prevConfig);
     const name = projectForRoot(root)?.name ?? root;
     if (outcome.kind !== "switched" && outcome.kind !== "move") {
@@ -1176,7 +1268,8 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
   // Not a task agent: switch accounts (and resume it there) or tell the user about the session.
   const found = findPane(useWorkspace.getState(), paneId);
   const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, window: limitWin });
-  if (found && (outcome.kind === "off" || outcome.kind === "foreign")) void notifyTask(`${found[0].name} · Claude usage limit`, message);
+  if (found && (outcome.kind === "off" || outcome.kind === "foreign"))
+    void notifyTask(`${found[0].name} · Claude usage limit`, message);
 }
 
 /** Continue agents paused by a usage limit (after the reset, or on another account). */
@@ -1191,7 +1284,10 @@ export async function resumeLimited(root: string, why: string): Promise<void> {
       // A pane that is still working was never stopped: don't type into its prompt.
       const working = useWorkspace.getState().statuses[pane]?.state === "working";
       if (!working) void api.ptyWrite(pane, `Continue where you left off on task ${t.id}.\r`).catch(() => {});
-      await useTasks.getState().update(root, t.id, { agent: "running", log: `${why} — ${working ? "the agent was still working" : "continuing"}` });
+      await useTasks.getState().update(root, t.id, {
+        agent: "running",
+        log: `${why} — ${working ? "the agent was still working" : "continuing"}`,
+      });
     } else {
       await resumeAgent(root, t.id, why);
     }
@@ -1260,7 +1356,10 @@ let runtimeInstalled = false;
 export function installAgentRuntime(): () => void {
   if (runtimeInstalled) return () => {};
   runtimeInstalled = true;
-  window.setTimeout(() => void syncIntegrationOnStart((text, error) => useTasks.getState().setNotice(text, error)), 3000);
+  window.setTimeout(
+    () => void syncIntegrationOnStart((text, error) => useTasks.getState().setNotice(text, error)),
+    3000,
+  );
   const offAutoSwitch = installAutoSwitch();
   const offNet = installNetworkWatch();
   const offBack = onBackOnline(() => void onNetworkBack());
@@ -1323,8 +1422,9 @@ export function installAgentRuntime(): () => void {
     }, 800);
   });
 
-  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null; window?: UsageWindow } }>("pane-limit", ({ payload }) =>
-    void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt, payload.hit.window),
+  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null; window?: UsageWindow } }>(
+    "pane-limit",
+    ({ payload }) => void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt, payload.hit.window),
   );
   let lastConfig = accountEnv().CLAUDE_CONFIG_DIR ?? null;
   const offAcct = useAccounts.subscribe((s, prev) => {

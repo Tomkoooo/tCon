@@ -9,8 +9,16 @@ import { hasBackend, tasksApi } from "../../tasks/api";
 import { openBoard } from "../../tasks/actions";
 import { useRefresh } from "../../refresh";
 import {
-  DEFAULT_THRESHOLDS, WEEKS, buildOverview, fmtHours,
-  type Attention, type DashProject, type Overview, type ProjectOverview, type ProjectStats, type Thresholds,
+  DEFAULT_THRESHOLDS,
+  WEEKS,
+  buildOverview,
+  fmtHours,
+  type Attention,
+  type DashProject,
+  type Overview,
+  type ProjectOverview,
+  type ProjectStats,
+  type Thresholds,
 } from "../../tasks/overview";
 import { useSetting } from "../settingsKit";
 import { Icon } from "../icons";
@@ -37,7 +45,13 @@ function jump(root: string, taskId: string | undefined, known: DashProject[]) {
   let p = Object.values(ws.projects).find((x) => trim(x.rootPath) === trim(root));
   if (!p) {
     const info = known.find((k) => trim(k.root) === trim(root));
-    const id = ws.openProject({ path: root, name: info?.name, color: PALETTE[ws.order.length % PALETTE.length], profileId: null, claude: false });
+    const id = ws.openProject({
+      path: root,
+      name: info?.name,
+      color: PALETTE[ws.order.length % PALETTE.length],
+      profileId: null,
+      claude: false,
+    });
     p = useWorkspace.getState().projects[id];
   }
   if (p) openBoard(p.id, taskId);
@@ -59,32 +73,52 @@ export function Dashboard() {
       const p = projects[id];
       if (p) out.set(trim(p.rootPath), { root: trim(p.rootPath), name: p.name, color: p.color, open: true });
     }
-    for (const r of recent) if (!out.has(trim(r))) out.set(trim(r), { root: trim(r), name: base(r), color: null, open: false });
+    for (const r of recent)
+      if (!out.has(trim(r))) out.set(trim(r), { root: trim(r), name: base(r), color: null, open: false });
     return [...out.values()];
   }, [projects, order, recent]);
   const rootsKey = known.map((k) => k.root).join("\n");
 
   useEffect(() => {
-    if (hasBackend()) void api.recentList(100).then((r) => setRecent(r.map((x) => x.path))).catch(() => setRecent([]));
+    if (hasBackend())
+      void api
+        .recentList(100)
+        .then((r) => setRecent(r.map((x) => x.path)))
+        .catch(() => setRecent([]));
   }, []);
 
   const seq = useRef(0);
   const reload = useCallback(async () => {
-    if (!hasBackend() || !rootsKey) { setData([]); return; }
+    if (!hasBackend() || !rootsKey) {
+      setData([]);
+      return;
+    }
     const n = ++seq.current;
     try {
       const d = await tasksApi.overview(rootsKey.split("\n"));
-      if (n === seq.current) { setData(d); setError(null); setNow(Date.now()); }
+      if (n === seq.current) {
+        setData(d);
+        setError(null);
+        setNow(Date.now());
+      }
     } catch (e) {
       if (n === seq.current) setError(e instanceof Error ? e.message : String(e));
     }
   }, [rootsKey]);
 
-  useEffect(() => { void reload(); }, [reload]);
-  useEffect(() => { const t = window.setInterval(() => void reload(), RELOAD_MS); return () => window.clearInterval(t); }, [reload]);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  useEffect(() => {
+    const t = window.setInterval(() => void reload(), RELOAD_MS);
+    return () => window.clearInterval(t);
+  }, [reload]);
   useRefresh(null, () => void reload());
   // Open boards are re-read by the task store as files change; follow them (debounced).
-  useEffect(() => { const t = window.setTimeout(() => void reload(), 400); return () => window.clearTimeout(t); }, [boards, reload]);
+  useEffect(() => {
+    const t = window.setTimeout(() => void reload(), 400);
+    return () => window.clearTimeout(t);
+  }, [boards, reload]);
 
   const ov = useMemo(() => (data ? buildOverview(data, known, th, now) : null), [data, known, th, now]);
 
@@ -93,14 +127,18 @@ export function Dashboard() {
       <header className="dash-head">
         <Icon name="chart" size={18} />
         <h1>Dashboard</h1>
-        <span className="dash-sub">{ov ? `${ov.projects.length} project${ov.projects.length === 1 ? "" : "s"} with tasks` : "Loading…"}</span>
+        <span className="dash-sub">
+          {ov ? `${ov.projects.length} project${ov.projects.length === 1 ? "" : "s"} with tasks` : "Loading…"}
+        </span>
         <button className="icon-btn dash-refresh" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
           <Icon name="refresh" />
         </button>
       </header>
       {error && <div className="dash-error">Could not read the projects: {error}</div>}
       {ov && ov.projects.length === 0 && !error && (
-        <div className="dash-empty">No project has a task board yet. Open a project and add a task; it shows up here.</div>
+        <div className="dash-empty">
+          No project has a task board yet. Open a project and add a task; it shows up here.
+        </div>
       )}
       {ov && ov.projects.length > 0 && (
         <>
@@ -113,7 +151,17 @@ export function Dashboard() {
   );
 }
 
-function Tile({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: string; tone?: "bad" | "warn" | "ok" }) {
+function Tile({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string;
+  value: React.ReactNode;
+  hint?: string;
+  tone?: "bad" | "warn" | "ok";
+}) {
   return (
     <div className={`dash-tile${tone ? ` ${tone}` : ""}`} title={hint}>
       <div className="dash-tile-value">{value}</div>
@@ -130,16 +178,39 @@ function Kpis({ ov }: { ov: Overview }) {
   return (
     <section className="dash-kpis" aria-label="Key figures">
       <Tile label="Open tasks" value={ov.totals.open} hint="Everything that is not Done" />
-      <Tile label="Need attention" value={ov.attention.length} tone={high ? "bad" : ov.attention.length ? "warn" : "ok"} hint={`${high} urgent`} />
-      <Tile label="Stuck agents" value={stuck} tone={stuck ? "bad" : "ok"} hint="Blocked, failed, limited or interrupted" />
+      <Tile
+        label="Need attention"
+        value={ov.attention.length}
+        tone={high ? "bad" : ov.attention.length ? "warn" : "ok"}
+        hint={`${high} urgent`}
+      />
+      <Tile
+        label="Stuck agents"
+        value={stuck}
+        tone={stuck ? "bad" : "ok"}
+        hint="Blocked, failed, limited or interrupted"
+      />
       <Tile label="In review" value={ov.totals.review} />
-      <Tile label="Agents working" value={`${ov.wip.active}/${ov.wip.capacity}`} hint="Working now / sum of 'agents at a time' of every board" tone={ov.wip.capacity && ov.wip.active >= ov.wip.capacity ? "warn" : undefined} />
+      <Tile
+        label="Agents working"
+        value={`${ov.wip.active}/${ov.wip.capacity}`}
+        hint="Working now / sum of 'agents at a time' of every board"
+        tone={ov.wip.capacity && ov.wip.active >= ov.wip.capacity ? "warn" : undefined}
+      />
       <Tile label="Median cycle time" value={fmtHours(ov.cycleHours)} hint="Created → ready for review, last 8 weeks" />
       <div className="dash-tile dash-spark" title={`Tasks that reached Review or Done per week (last ${WEEKS} weeks)`}>
-        <div className="dash-tile-value">{week}<span className="dash-tile-unit"> this week</span></div>
+        <div className="dash-tile-value">
+          {week}
+          <span className="dash-tile-unit"> this week</span>
+        </div>
         <div className="dash-bars" role="img" aria-label={`Throughput per week: ${ov.throughput.join(", ")}`}>
           {ov.throughput.map((n, i) => (
-            <span key={i} className={`dash-bar${i === WEEKS - 1 ? " cur" : ""}`} style={{ height: `${Math.max(6, (n / max) * 100)}%` }} title={`${n}`} />
+            <span
+              key={i}
+              className={`dash-bar${i === WEEKS - 1 ? " cur" : ""}`}
+              style={{ height: `${Math.max(6, (n / max) * 100)}%` }}
+              title={`${n}`}
+            />
           ))}
         </div>
         <div className="dash-tile-label">Throughput per week</div>
@@ -147,9 +218,7 @@ function Kpis({ ov }: { ov: Overview }) {
       {ov.paused.length > 0 && (
         <div className="dash-paused" role="status">
           <Icon name="pause" size={14} />
-          <span>
-            Queue paused: {ov.paused.map((p) => `${p.name} (${p.reason})`).join(", ")}
-          </span>
+          <span>Queue paused: {ov.paused.map((p) => `${p.name} (${p.reason})`).join(", ")}</span>
         </div>
       )}
     </section>
@@ -159,9 +228,14 @@ function Kpis({ ov }: { ov: Overview }) {
 function Attentions({ rows, th, onOpen }: { rows: Attention[]; th: Thresholds; onOpen(r: Attention): void }) {
   return (
     <section className="dash-section">
-      <h2>Needs attention <span className="dash-count">{rows.length}</span></h2>
+      <h2>
+        Needs attention <span className="dash-count">{rows.length}</span>
+      </h2>
       {rows.length === 0 ? (
-        <div className="dash-ok">Nothing is stuck. Stale after {th.staleDays} d, review after {th.reviewDays} d, inbox after {th.inboxDays} d (Settings → Dashboard).</div>
+        <div className="dash-ok">
+          Nothing is stuck. Stale after {th.staleDays} d, review after {th.reviewDays} d, inbox after {th.inboxDays} d
+          (Settings → Dashboard).
+        </div>
       ) : (
         <ul className="dash-list">
           {rows.map((r) => (
@@ -201,13 +275,16 @@ function Projects({ rows, onOpen }: { rows: ProjectStats[]; onOpen(p: ProjectSta
                 {p.columns.map((c) => (
                   <div key={c.id} className="dash-col" title={`${c.title}: ${c.count}`}>
                     <span className="dash-col-n">{c.count}</span>
-                    <span className="dash-col-bar"><span className={`dash-col-fill tk-st-${c.id}`} style={{ height: `${(c.count / max) * 100}%` }} /></span>
+                    <span className="dash-col-bar">
+                      <span className={`dash-col-fill tk-st-${c.id}`} style={{ height: `${(c.count / max) * 100}%` }} />
+                    </span>
                     <span className="dash-col-label">{c.title}</span>
                   </div>
                 ))}
               </div>
               <div className="dash-proj-foot">
-                {p.active}/{p.maxAgents} agents working{p.queued ? ` · ${p.queued} queued` : ""} · {p.openTasks} open of {p.total}
+                {p.active}/{p.maxAgents} agents working{p.queued ? ` · ${p.queued} queued` : ""} · {p.openTasks} open of{" "}
+                {p.total}
               </div>
             </button>
           );

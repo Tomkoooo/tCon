@@ -56,7 +56,9 @@ for (const file of files) {
     if (/^\s*```/.test(line)) fence = !fence;
     if (fence) return;
     const noCode = line.replace(/`[^`]*`/g, "");
-    for (const m of noCode.matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(?:img|a)\s[^>]*?(?:src|href)="([^"]+)"/g)) {
+    for (const m of noCode.matchAll(
+      /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)|<(?:img|a)\s[^>]*?(?:src|href)="([^"]+)"/g,
+    )) {
       const target = m[1] ?? m[2];
       if (/^(https?:|mailto:|data:)/.test(target)) continue;
       const [path, hash] = target.split("#");
@@ -69,7 +71,8 @@ for (const file of files) {
         err(file, i + 1, `broken link: ${target}`);
         continue;
       }
-      if (hash && dest.endsWith(".md") && !anchors(dest).has(hash.toLowerCase())) err(file, i + 1, `missing anchor: ${target}`);
+      if (hash && dest.endsWith(".md") && !anchors(dest).has(hash.toLowerCase()))
+        err(file, i + 1, `missing anchor: ${target}`);
     }
   });
 }
@@ -83,19 +86,23 @@ const privateChecks = [
   [/\b[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net\b/i, "tailnet name"],
 ];
 for (const file of [...walk(docsDir), join(root, "README.md")]) {
-  readFileSync(file, "utf8").split("\n").forEach((line, i) => {
-    for (const [re, what] of privateChecks) {
-      const hit = re.exec(line);
-      if (hit && !/^\s*\|?\s*Version/i.test(line)) err(file, i + 1, `${what}: "${hit[0]}"`);
-    }
-  });
+  readFileSync(file, "utf8")
+    .split("\n")
+    .forEach((line, i) => {
+      for (const [re, what] of privateChecks) {
+        const hit = re.exec(line);
+        if (hit && !/^\s*\|?\s*Version/i.test(line)) err(file, i + 1, `${what}: "${hit[0]}"`);
+      }
+    });
 }
 
 // 3. Help <-> guides
 const help = readFileSync(join(root, "src/components/help/helpContent.ts"), "utf8");
 const guides = [...help.matchAll(/guide:\s*"([^"]+)"/g)].map((m) => m[1]);
 if (guides.length === 0) err(join(root, "src/components/help/helpContent.ts"), 0, "no section has a guide page");
-for (const g of guides) if (!existsSync(join(docsDir, g))) err(join(root, "src/components/help/helpContent.ts"), 0, `guide page docs/${g} does not exist`);
+for (const g of guides)
+  if (!existsSync(join(docsDir, g)))
+    err(join(root, "src/components/help/helpContent.ts"), 0, `guide page docs/${g} does not exist`);
 
 // every page must be reachable from docs/README.md
 const index = readFileSync(join(docsDir, "README.md"), "utf8");

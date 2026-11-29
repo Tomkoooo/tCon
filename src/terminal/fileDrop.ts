@@ -56,7 +56,8 @@ export function installFileDrop(): () => void {
         return;
       }
       // Dropped on the file tree: copy in, never move, so nothing is lost from the source.
-      api.fsImport(payload.paths, target.dir)
+      api
+        .fsImport(payload.paths, target.dir)
         .then((r) => {
           const n = noticeFor("Added", r);
           if (n) announce(n);

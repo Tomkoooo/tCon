@@ -43,9 +43,15 @@ export async function checkPullRequests(root: string): Promise<void> {
       for (const c of cards) {
         const a = prAction(c, pr.state);
         if (a === "block") {
-          await useTasks.getState().update(root, c.id, { agent: "blocked", log: `Blocked — the pull request was closed without merging (${url}). Reopen it, or move the card back to Todo.` });
+          await useTasks.getState().update(root, c.id, {
+            agent: "blocked",
+            log: `Blocked — the pull request was closed without merging (${url}). Reopen it, or move the card back to Todo.`,
+          });
         } else if (a === "wait") {
-          await useTasks.getState().update(root, c.id, { agent: c.labels.includes("review-agent") ? "waiting" : "done", log: `Pull request reopened — ${url}` });
+          await useTasks.getState().update(root, c.id, {
+            agent: c.labels.includes("review-agent") ? "waiting" : "done",
+            log: `Pull request reopened — ${url}`,
+          });
         }
       }
     }
@@ -65,16 +71,22 @@ async function landMerged(root: string, url: string, head: string, cards: Task[]
         cleaned = await tasksApi.worktreeRemove(root, c.worktree, c.branch, false, true, c.branch === head ? "" : head);
       } catch (e) {
         // Not part of this PR (it conflicted and was left out) or has uncommitted changes: keep it.
-        await useTasks.getState().update(root, c.id, { log: `Pull request merged (${url}), but ${c.branch} was kept: ${e}` });
+        await useTasks
+          .getState()
+          .update(root, c.id, { log: `Pull request merged (${url}), but ${c.branch} was kept: ${e}` });
         continue;
       }
     }
-    await useTasks.getState().update(root, c.id, defined({
-      status: "done",
-      agent: c.agent === "waiting" || c.agent === "blocked" ? "done" : undefined,
-      worktree: c.branch.startsWith("tcon/") ? "" : undefined,
-      log: `Pull request merged — ${url}${cleaned ? `. ${cleaned}` : ""}`,
-    }));
+    await useTasks.getState().update(
+      root,
+      c.id,
+      defined({
+        status: "done",
+        agent: c.agent === "waiting" || c.agent === "blocked" ? "done" : undefined,
+        worktree: c.branch.startsWith("tcon/") ? "" : undefined,
+        log: `Pull request merged — ${url}${cleaned ? `. ${cleaned}` : ""}`,
+      }),
+    );
     done.push(c.id);
   }
   const name = projectForRoot(root)?.name ?? root;
@@ -99,15 +111,23 @@ export async function cleanMerged(root: string, opts: { quiet?: boolean } = {}):
     for (const t of (useTasks.getState().boards[root]?.state?.tasks ?? []).filter((x) => x.branch === b)) {
       // Only cards with recorded commits move to Done: a branch without commits is "merged" too.
       const close = t.status === "review" && t.commits.length > 0;
-      await useTasks.getState().update(root, t.id, defined({
-        worktree: "",
-        status: close ? "done" : undefined,
-        log: `Branch merged; worktree and ${b} removed by cleanup${close ? ", moved to Done" : ""}`,
-      }));
+      await useTasks.getState().update(
+        root,
+        t.id,
+        defined({
+          worktree: "",
+          status: close ? "done" : undefined,
+          log: `Branch merged; worktree and ${b} removed by cleanup${close ? ", moved to Done" : ""}`,
+        }),
+      );
     }
   }
   if (rep.removed.length || !opts.quiet) {
-    note(rep.removed.length ? `Cleaned up ${rep.removed.length} merged branch${rep.removed.length === 1 ? "" : "es"}, freed ${formatKb(rep.freedKb)}.` : "Nothing merged to clean up.");
+    note(
+      rep.removed.length
+        ? `Cleaned up ${rep.removed.length} merged branch${rep.removed.length === 1 ? "" : "es"}, freed ${formatKb(rep.freedKb)}.`
+        : "Nothing merged to clean up.",
+    );
   }
   return rep.removed.length;
 }

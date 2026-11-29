@@ -122,12 +122,19 @@ impl Default for BoardSettings {
 impl BoardSettings {
     /// Fill in defaults / migrate the old `askOnTodo` flag and clamp numbers.
     pub(crate) fn normalize(mut self) -> Self {
-        if let Some(ask) = self.ask_on_todo.take() {
-            if ask && (self.auto_pickup.is_empty() || self.auto_pickup == "off") {
-                self.auto_pickup = "ask".into();
-            }
+        if let Some(ask) = self.ask_on_todo.take()
+            && ask
+            && (self.auto_pickup.is_empty() || self.auto_pickup == "off")
+        {
+            self.auto_pickup = "ask".into();
         }
-        let pick = |v: &str, allowed: &[&str]| if allowed.contains(&v) { v.to_string() } else { allowed[0].to_string() };
+        let pick = |v: &str, allowed: &[&str]| {
+            if allowed.contains(&v) {
+                v.to_string()
+            } else {
+                allowed[0].to_string()
+            }
+        };
         self.auto_pickup = pick(&self.auto_pickup, &["off", "ask", "auto"]);
         self.pickup_position = pick(&self.pickup_position, &["end", "front", "priority"]);
         self.run_mode = pick(&self.run_mode, &["rolling", "batch", "parallel-safe"]);
@@ -161,10 +168,19 @@ pub struct Board {
 
 impl Default for Board {
     fn default() -> Self {
-        let col = |id: &str, title: &str| Column { id: id.into(), title: title.into() };
+        let col = |id: &str, title: &str| Column {
+            id: id.into(),
+            title: title.into(),
+        };
         Self {
             version: 1,
-            columns: vec![col("inbox", "Inbox"), col("todo", "Todo"), col("in-progress", "In Progress"), col("review", "Review"), col("done", "Done")],
+            columns: vec![
+                col("inbox", "Inbox"),
+                col("todo", "Todo"),
+                col("in-progress", "In Progress"),
+                col("review", "Review"),
+                col("done", "Done"),
+            ],
             order: BTreeMap::new(),
             next_id: 1,
             settings: BoardSettings::default(),
@@ -211,7 +227,6 @@ pub struct TaskPatch {
     pub log: Option<String>,
 }
 
-
 // ---------------- frontmatter ----------------
 
 pub(crate) fn unquote(s: &str) -> String {
@@ -257,7 +272,9 @@ pub(crate) fn strip_comment(s: &str) -> &str {
             Some(q) if c == q => quote = None,
             Some(_) => {}
             None if c == '"' || c == '\'' => quote = Some(c),
-            None if c == '#' && (i == 0 || bytes[i - 1].is_whitespace()) => return s[..byte_idx].trim_end(),
+            None if c == '#' && (i == 0 || bytes[i - 1].is_whitespace()) => {
+                return s[..byte_idx].trim_end();
+            }
             None => {}
         }
         byte_idx += c.len_utf8();
@@ -298,12 +315,18 @@ pub(crate) fn split_list(s: &str) -> Vec<String> {
         }
     }
     out.push(cur);
-    out.into_iter().map(|x| unquote(&x)).filter(|x| !x.is_empty()).collect()
+    out.into_iter()
+        .map(|x| unquote(&x))
+        .filter(|x| !x.is_empty())
+        .collect()
 }
 
 pub(crate) fn parse_list(raw: &str) -> Vec<String> {
     let t = raw.trim();
-    let inner = t.strip_prefix('[').and_then(|x| x.strip_suffix(']')).unwrap_or(t);
+    let inner = t
+        .strip_prefix('[')
+        .and_then(|x| x.strip_suffix(']'))
+        .unwrap_or(t);
     split_list(inner)
 }
 
@@ -319,12 +342,20 @@ pub(crate) fn needs_quotes(s: &str) -> bool {
         || s.contains('\n')
         || s.contains('"')
         || "[]{}&*!|>'%@`#,?-".contains(first)
-        || matches!(s.to_ascii_lowercase().as_str(), "true" | "false" | "null" | "yes" | "no" | "~")
+        || matches!(
+            s.to_ascii_lowercase().as_str(),
+            "true" | "false" | "null" | "yes" | "no" | "~"
+        )
 }
 
 pub(crate) fn quote(s: &str) -> String {
     if needs_quotes(s) {
-        format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+        format!(
+            "\"{}\"",
+            s.replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+        )
     } else {
         s.to_string()
     }
@@ -333,7 +364,13 @@ pub(crate) fn quote(s: &str) -> String {
 pub(crate) fn fmt_list(v: &[String]) -> String {
     let items: Vec<String> = v
         .iter()
-        .map(|x| if x.contains(',') || x.contains('[') || x.contains(']') || needs_quotes(x) { format!("\"{}\"", x.replace('\\', "\\\\").replace('"', "\\\"")) } else { x.clone() })
+        .map(|x| {
+            if x.contains(',') || x.contains('[') || x.contains(']') || needs_quotes(x) {
+                format!("\"{}\"", x.replace('\\', "\\\\").replace('"', "\\\""))
+            } else {
+                x.clone()
+            }
+        })
         .collect();
     format!("[{}]", items.join(", "))
 }
@@ -344,7 +381,9 @@ pub fn normalize_status(s: &str) -> String {
     match k.as_str() {
         "" | "backlog" | "new" | "triage" | "inbox" => "inbox",
         "todo" | "to-do" | "ready" | "open" => "todo",
-        "in-progress" | "inprogress" | "doing" | "wip" | "started" | "active" | "blocked" => "in-progress",
+        "in-progress" | "inprogress" | "doing" | "wip" | "started" | "active" | "blocked" => {
+            "in-progress"
+        }
         "review" | "in-review" | "testing" | "qa" => "review",
         "done" | "closed" | "complete" | "completed" | "resolved" | "fixed" => "done",
         other => return other.to_string(),
@@ -354,14 +393,19 @@ pub fn normalize_status(s: &str) -> String {
 
 pub(crate) fn is_agent_heading(line: &str) -> bool {
     let t = line.trim();
-    t.strip_prefix("## ").map(|h| AGENT_HEADINGS.contains(&h.trim().to_ascii_lowercase().as_str())).unwrap_or(false)
+    t.strip_prefix("## ")
+        .map(|h| AGENT_HEADINGS.contains(&h.trim().to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
 }
 
 pub(crate) fn split_body(body: &str) -> (String, String) {
     let mut offset = 0;
     for line in body.split_inclusive('\n') {
         if is_agent_heading(line) {
-            return (body[..offset].trim().to_string(), body[offset..].trim_end().to_string());
+            return (
+                body[..offset].trim().to_string(),
+                body[offset..].trim_end().to_string(),
+            );
         }
         offset += line.len();
     }
@@ -370,7 +414,10 @@ pub(crate) fn split_body(body: &str) -> (String, String) {
 
 pub fn parse_task(text: &str, fallback_id: &str) -> Task {
     let text = text.replace("\r\n", "\n");
-    let mut t = Task { id: fallback_id.to_string(), ..Default::default() };
+    let mut t = Task {
+        id: fallback_id.to_string(),
+        ..Default::default()
+    };
     let mut body: &str = &text;
     if let Some(rest) = text.strip_prefix("---\n") {
         // Closing fence: a line that is exactly `---` (or `...`).
@@ -392,10 +439,16 @@ pub fn parse_task(text: &str, fallback_id: &str) -> Task {
             while i < lines.len() {
                 let line = lines[i];
                 i += 1;
-                if line.trim().is_empty() || line.trim_start().starts_with('#') || line.starts_with(' ') || line.starts_with('-') {
+                if line.trim().is_empty()
+                    || line.trim_start().starts_with('#')
+                    || line.starts_with(' ')
+                    || line.starts_with('-')
+                {
                     continue;
                 }
-                let Some((k, v)) = line.split_once(':') else { continue };
+                let Some((k, v)) = line.split_once(':') else {
+                    continue;
+                };
                 let key = k.trim().to_string();
                 let mut raw = strip_comment(v).trim().to_string();
                 // YAML block list: `key:` followed by `  - item` lines.
@@ -497,16 +550,27 @@ pub fn serialize_task(t: &Task) -> String {
 }
 
 pub(crate) fn default_sections(created_msg: &str) -> String {
-    format!("## Plan\n\n## Progress log\n{}\n\n## Verification\n", log_line(created_msg))
+    format!(
+        "## Plan\n\n## Progress log\n{}\n\n## Verification\n",
+        log_line(created_msg)
+    )
 }
 
 /// Append a line at the end of the `## Progress log` section (creating it if needed).
 pub fn append_log(sections: &str, line: &str) -> String {
     let lines: Vec<&str> = sections.lines().collect();
-    let start = lines.iter().position(|l| l.trim().eq_ignore_ascii_case("## progress log"));
+    let start = lines
+        .iter()
+        .position(|l| l.trim().eq_ignore_ascii_case("## progress log"));
     match start {
         Some(si) => {
-            let end = lines.iter().enumerate().skip(si + 1).find(|(_, l)| l.starts_with("## ")).map(|(i, _)| i).unwrap_or(lines.len());
+            let end = lines
+                .iter()
+                .enumerate()
+                .skip(si + 1)
+                .find(|(_, l)| l.starts_with("## "))
+                .map(|(i, _)| i)
+                .unwrap_or(lines.len());
             // Insert after the last non-blank line of the section.
             let mut at = end;
             while at > si + 1 && lines[at - 1].trim().is_empty() {
@@ -521,7 +585,10 @@ pub fn append_log(sections: &str, line: &str) -> String {
         }
         None => {
             let section = format!("## Progress log\n{line}\n");
-            match lines.iter().position(|l| l.trim().eq_ignore_ascii_case("## verification")) {
+            match lines
+                .iter()
+                .position(|l| l.trim().eq_ignore_ascii_case("## verification"))
+            {
                 Some(vi) => {
                     let mut out: Vec<String> = lines[..vi].iter().map(|s| s.to_string()).collect();
                     out.push(section);
@@ -534,4 +601,3 @@ pub fn append_log(sections: &str, line: &str) -> String {
         }
     }
 }
-

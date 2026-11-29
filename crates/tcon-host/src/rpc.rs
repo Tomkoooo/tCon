@@ -34,7 +34,11 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
 ];
 
-pub async fn rpc(State(st): State<Arc<AppState>>, Path(cmd): Path<String>, body: Bytes) -> Result<Json<Value>, ApiError> {
+pub async fn rpc(
+    State(st): State<Arc<AppState>>,
+    Path(cmd): Path<String>,
+    body: Bytes,
+) -> Result<Json<Value>, ApiError> {
     let Some(&(_, handler)) = COMMANDS.iter().find(|(name, _)| *name == cmd) else {
         return Err(ApiError::not_found(format!("unknown command: {cmd}")));
     };
@@ -44,7 +48,9 @@ pub async fn rpc(State(st): State<Arc<AppState>>, Path(cmd): Path<String>, body:
         serde_json::from_slice(&body).map_err(|e| ApiError::bad(format!("bad JSON: {e}")))?
     };
     // Board and tmux calls block (files, child processes): keep them off the async workers.
-    let out = tokio::task::spawn_blocking(move || handler(&st, args)).await.map_err(|e| ApiError::bad(format!("command panicked: {e}")))??;
+    let out = tokio::task::spawn_blocking(move || handler(&st, args))
+        .await
+        .map_err(|e| ApiError::bad(format!("command panicked: {e}")))??;
     Ok(Json(out))
 }
 
@@ -143,7 +149,11 @@ fn tasks_init(st: &AppState, v: Value) -> Result<Value, ApiError> {
 fn task_create(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: CreateArgs = parse(v)?;
     let root = st.root(&a.root)?;
-    let status = if a.status.is_empty() { "inbox" } else { &a.status };
+    let status = if a.status.is_empty() {
+        "inbox"
+    } else {
+        &a.status
+    };
     let t = tasks::create(&root, &a.title, &a.description, status)?;
     st.watchers.ensure(&root);
     to_json(t)
@@ -154,7 +164,12 @@ fn task_update(st: &AppState, v: Value) -> Result<Value, ApiError> {
 }
 fn task_move(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: MoveArgs = parse(v)?;
-    to_json(tasks::move_task(&st.root(&a.root)?, &a.id, &a.column, a.index)?)
+    to_json(tasks::move_task(
+        &st.root(&a.root)?,
+        &a.id,
+        &a.column,
+        a.index,
+    )?)
 }
 fn task_delete(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: IdArgs = parse(v)?;
@@ -177,7 +192,9 @@ fn tasks_save_settings(st: &AppState, v: Value) -> Result<Value, ApiError> {
 fn agent_start(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: StartArgs = parse(v)?;
     let root = st.root(&a.root)?;
-    let info = st.runner.start(&root, &a.id, a.mode.as_deref().unwrap_or("work"))?;
+    let info = st
+        .runner
+        .start(&root, &a.id, a.mode.as_deref().unwrap_or("work"))?;
     st.watchers.ensure(&root);
     to_json(info)
 }
@@ -195,6 +212,8 @@ fn agent_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
 }
 fn agent_tail(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: TailArgs = parse(v)?;
-    let text = st.runner.tail(&st.root(&a.root)?, &a.id, a.lines.unwrap_or(DEFAULT_TAIL))?;
+    let text = st
+        .runner
+        .tail(&st.root(&a.root)?, &a.id, a.lines.unwrap_or(DEFAULT_TAIL))?;
     Ok(json!({ "text": text }))
 }

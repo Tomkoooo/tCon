@@ -44,31 +44,55 @@ impl Limiter {
 /// `Origin` is fine when absent (curl, native clients), equal to the origin this host was
 /// reached at, or explicitly allowed (`--allow-origin`).
 fn origin_ok(headers: &HeaderMap, allowed: &[String]) -> bool {
-    let Some(origin) = headers.get(header::ORIGIN) else { return true };
-    let Ok(origin) = origin.to_str() else { return false };
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let Ok(origin) = origin.to_str() else {
+        return false;
+    };
     let origin = origin.trim_end_matches('/');
     if allowed.iter().any(|a| a.trim_end_matches('/') == origin) {
         return true;
     }
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
     !host.is_empty() && (origin == format!("http://{host}") || origin == format!("https://{host}"))
 }
 
 fn given_token(req: &Request) -> Option<String> {
-    if let Some(v) = req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+    if let Some(v) = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
         return v.strip_prefix("Bearer ").map(|t| t.trim().to_string());
     }
     // EventSource can't set headers: the events stream may pass `?token=`.
     if req.uri().path().ends_with("/events") {
-        return req.uri().query()?.split('&').find_map(|kv| kv.strip_prefix("token=")).map(str::to_string);
+        return req
+            .uri()
+            .query()?
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("token="))
+            .map(str::to_string);
     }
     None
 }
 
 pub async fn guard(State(st): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let ip = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip()).unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let ip = req
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|c| c.0.ip())
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     if st.limiter.blocked(ip) {
-        return ApiError::new(StatusCode::TOO_MANY_REQUESTS, "too many failed logins, try again in a minute").into_response();
+        return ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many failed logins, try again in a minute",
+        )
+        .into_response();
     }
     if !origin_ok(req.headers(), &st.allow_origins) {
         return ApiError::forbidden("origin not allowed").into_response();
@@ -94,7 +118,10 @@ mod tests {
         h.insert(header::HOST, HeaderValue::from_static("box:8787"));
         h.insert(header::ORIGIN, HeaderValue::from_static("http://box:8787"));
         assert!(origin_ok(&h, &[]));
-        h.insert(header::ORIGIN, HeaderValue::from_static("https://evil.example"));
+        h.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evil.example"),
+        );
         assert!(!origin_ok(&h, &[]));
         assert!(origin_ok(&h, &["https://evil.example/".into()]));
     }

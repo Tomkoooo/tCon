@@ -1020,11 +1020,17 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               // resume the directory's latest conversation, once per project (two panes
               // continuing the same conversation would conflict).
               let restored = pane;
-              const claudeCmd = pane.isClaude && (pane.startupCommand === CLAUDE_CMD || /^claude --(resume|continue)\b/.test(pane.startupCommand ?? ""));
+              const claudeCmd =
+                pane.isClaude &&
+                (pane.startupCommand === CLAUDE_CMD || /^claude --(resume|continue)\b/.test(pane.startupCommand ?? ""));
               // A recorded id whose transcript is missing or empty can't be resumed ("No
               // conversation found"): continue the directory's latest conversation instead.
               const resumable =
-                claudeCmd && isSessionId(pane.sessionId) && (await sessionsApi.exists(accountEnv().CLAUDE_CONFIG_DIR ?? null, pane.cwd, pane.sessionId).catch(() => true));
+                claudeCmd &&
+                isSessionId(pane.sessionId) &&
+                (await sessionsApi
+                  .exists(accountEnv().CLAUDE_CONFIG_DIR ?? null, pane.cwd, pane.sessionId)
+                  .catch(() => true));
               if (resumable && isSessionId(pane.sessionId)) {
                 restored = { ...pane, startupCommand: resumeCommand(pane.sessionId) };
               } else if (pane.isClaude && claudeCmd && !continued) {

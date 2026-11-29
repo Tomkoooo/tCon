@@ -8,7 +8,9 @@
 
 import { tauriTransport } from "./transportTauri.ts";
 
-export interface TransportEvent<T> { payload: T }
+export interface TransportEvent<T> {
+  payload: T;
+}
 export type Unlisten = () => void;
 
 export interface Transport {

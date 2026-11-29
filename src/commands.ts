@@ -9,7 +9,17 @@ import { useTheming } from "./theming/store";
 import { refreshWorkspace } from "./refresh";
 import { useTasks } from "./tasks/store";
 import { useSearchUI } from "./search/Pickers";
-import { openBoard, openDashboard, planInbox, quickAddTask, resumeActiveQueue, resumeAllQueues, showTasksView, stopAllQueues, stopQueueAfterCurrent } from "./tasks/actions";
+import {
+  openBoard,
+  openDashboard,
+  planInbox,
+  quickAddTask,
+  resumeActiveQueue,
+  resumeAllQueues,
+  showTasksView,
+  stopAllQueues,
+  stopQueueAfterCurrent,
+} from "./tasks/actions";
 import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actions";
 import { checkForUpdates } from "./updater";
 import { useIntegration } from "./integration/store";

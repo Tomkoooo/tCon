@@ -38,6 +38,7 @@ pub fn emit_to_main(sink: &dyn EventSink, event: &str, payload: &impl Serialize)
 pub struct TauriSink(AppHandle);
 
 impl TauriSink {
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(app: AppHandle) -> Sink {
         Arc::new(TauriSink(app))
     }
@@ -48,7 +49,9 @@ impl EventSink for TauriSink {
         let _ = self.0.emit(event, payload);
     }
     fn emit_to_main(&self, event: &str, payload: Value) {
-        let _ = self.0.emit_to(crate::background::MAIN_LABEL, event, payload);
+        let _ = self
+            .0
+            .emit_to(crate::background::MAIN_LABEL, event, payload);
     }
 }
 
@@ -82,7 +85,10 @@ mod tests {
         emit(&s, "a", &serde_json::json!({"x": 1}));
         emit_to_main(&s, "b", &"hi");
         let got = s.0.lock();
-        assert_eq!(got[0], ("a".to_string(), serde_json::json!({"x": 1}), false));
+        assert_eq!(
+            got[0],
+            ("a".to_string(), serde_json::json!({"x": 1}), false)
+        );
         assert_eq!(got[1], ("b".to_string(), serde_json::json!("hi"), true));
     }
 }

@@ -161,7 +161,12 @@ export function HelpView() {
                 {s.intro && !q && <p className="help-intro">{s.intro}</p>}
                 {s.guide && (
                   <p className="help-intro">
-                    <button className="help-link" onClick={() => runAction({ label: "", url: GUIDE_BASE_URL + s.guide })}>Read the guide</button>
+                    <button
+                      className="help-link"
+                      onClick={() => runAction({ label: "", url: GUIDE_BASE_URL + s.guide })}
+                    >
+                      Read the guide
+                    </button>
                   </p>
                 )}
                 {s.id === SHORTCUTS_SECTION_ID ? (

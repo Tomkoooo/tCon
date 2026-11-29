@@ -70,16 +70,38 @@ pub fn is_syncable_path(rel: &str) -> bool {
         return false;
     }
     let lower = norm.to_lowercase();
-    let comps: Vec<&str> = lower.split('/').filter(|c| !c.is_empty() && *c != ".").collect();
+    let comps: Vec<&str> = lower
+        .split('/')
+        .filter(|c| !c.is_empty() && *c != ".")
+        .collect();
     const DENY_COMPONENT: &[&str] = &[
-        ".claude", ".claude.json", ".ssh", ".gnupg", ".aws", ".config", "keychains", "library",
-        "sessions", "projects", "pty", "terminals", ".env", ".git",
+        ".claude",
+        ".claude.json",
+        ".ssh",
+        ".gnupg",
+        ".aws",
+        ".config",
+        "keychains",
+        "library",
+        "sessions",
+        "projects",
+        "pty",
+        "terminals",
+        ".env",
+        ".git",
     ];
-    if comps.iter().any(|c| DENY_COMPONENT.contains(c) || c.starts_with(".env") || c.contains("claude_config_dir")) {
+    if comps.iter().any(|c| {
+        DENY_COMPONENT.contains(c) || c.starts_with(".env") || c.contains("claude_config_dir")
+    }) {
         return false;
     }
     let name = comps.last().copied().unwrap_or("");
-    if name.contains("credential") || name.contains("secret") || name.contains("token") || name.ends_with(".key") || name.ends_with(".pem") {
+    if name.contains("credential")
+        || name.contains("secret")
+        || name.contains("token")
+        || name.ends_with(".key")
+        || name.ends_with(".pem")
+    {
         return false;
     }
     // Positive list: board tasks and the two config files.
@@ -90,14 +112,18 @@ pub fn is_syncable_path(rel: &str) -> bool {
 
 fn derive(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
     let mut key = [0u8; 32];
-    Argon2::default().hash_password_into(passphrase.as_bytes(), salt, &mut key).map_err(|e| format!("key derivation failed: {e}"))?;
+    Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), salt, &mut key)
+        .map_err(|e| format!("key derivation failed: {e}"))?;
     Ok(key)
 }
 
 /// Encrypt a bundle with a passphrase. Output is a small JSON text.
 pub fn seal(bundle: &Bundle, passphrase: &str) -> Result<String, String> {
     if passphrase.chars().count() < MIN_PASSPHRASE {
-        return Err(format!("Passphrase must be at least {MIN_PASSPHRASE} characters."));
+        return Err(format!(
+            "Passphrase must be at least {MIN_PASSPHRASE} characters."
+        ));
     }
     let mut salt = [0u8; 16];
     let mut nonce = [0u8; 12];
@@ -108,7 +134,13 @@ pub fn seal(bundle: &Bundle, passphrase: &str) -> Result<String, String> {
     let ct = ChaCha20Poly1305::new(Key::from_slice(&key))
         .encrypt(Nonce::from_slice(&nonce), plain.as_ref())
         .map_err(|_| "encryption failed".to_string())?;
-    serde_json::to_string(&Envelope { format: FORMAT.into(), salt: B64.encode(salt), nonce: B64.encode(nonce), ct: B64.encode(ct) }).map_err(|e| e.to_string())
+    serde_json::to_string(&Envelope {
+        format: FORMAT.into(),
+        salt: B64.encode(salt),
+        nonce: B64.encode(nonce),
+        ct: B64.encode(ct),
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// Decrypt and validate a bundle. A wrong passphrase and a tampered file look the same.
@@ -116,7 +148,8 @@ pub fn open(text: &str, passphrase: &str) -> Result<Bundle, String> {
     if text.len() > MAX_BUNDLE_BYTES {
         return Err("Sync file is too large.".into());
     }
-    let env: Envelope = serde_json::from_str(text).map_err(|_| "Not a tCon sync file.".to_string())?;
+    let env: Envelope =
+        serde_json::from_str(text).map_err(|_| "Not a tCon sync file.".to_string())?;
     if env.format != FORMAT {
         return Err("Unsupported sync file version.".into());
     }
@@ -129,7 +162,8 @@ pub fn open(text: &str, passphrase: &str) -> Result<Bundle, String> {
     let plain = ChaCha20Poly1305::new(Key::from_slice(&key))
         .decrypt(Nonce::from_slice(&nonce), ct.as_ref())
         .map_err(|_| "Wrong passphrase or damaged file.".to_string())?;
-    let bundle: Bundle = serde_json::from_slice(&plain).map_err(|_| "Sync file has unexpected content.".to_string())?;
+    let bundle: Bundle = serde_json::from_slice(&plain)
+        .map_err(|_| "Sync file has unexpected content.".to_string())?;
     // Refuse bundles from a modified exporter that carry paths pointing at credential areas.
     for p in &bundle.projects {
         if !Path::new(&p.path).is_absolute() || p.path.contains("..") {
@@ -144,8 +178,25 @@ fn config_text(name: &str) -> Option<String> {
 }
 
 fn collect(db: &Db) -> Result<Bundle, String> {
-    let projects = db.recent(500).map_err(|e| e.to_string())?.into_iter().map(|r| SyncProject { path: r.path, pinned: r.pinned }).collect();
-    let profiles = db.profiles().map_err(|e| e.to_string())?.into_iter().map(|p| SyncProfile { id: p.id, name: p.name, color: p.color }).collect();
+    let projects = db
+        .recent(500)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|r| SyncProject {
+            path: r.path,
+            pinned: r.pinned,
+        })
+        .collect();
+    let profiles = db
+        .profiles()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|p| SyncProfile {
+            id: p.id,
+            name: p.name,
+            color: p.color,
+        })
+        .collect();
     Ok(Bundle {
         created_at: chrono::Utc::now().to_rfc3339(),
         settings: config_text("settings.json"),
@@ -167,7 +218,10 @@ pub struct ImportReport {
 fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
     let mut rep = ImportReport::default();
     let dir = crate::themes::tcon_dir();
-    for (name, text, flag) in [("settings.json", &b.settings, &mut rep.settings), ("keybindings.json", &b.keybindings, &mut rep.keybindings)] {
+    for (name, text, flag) in [
+        ("settings.json", &b.settings, &mut rep.settings),
+        ("keybindings.json", &b.keybindings, &mut rep.keybindings),
+    ] {
         if let Some(t) = text {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let target = dir.join(name);
@@ -179,7 +233,12 @@ fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
             *flag = true;
         }
     }
-    let known: std::collections::HashSet<String> = db.recent(5000).map_err(|e| e.to_string())?.into_iter().map(|r| r.path).collect();
+    let known: std::collections::HashSet<String> = db
+        .recent(5000)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|r| r.path)
+        .collect();
     for p in b.projects {
         if !known.contains(&p.path) {
             db.touch_recent(&p.path).map_err(|e| e.to_string())?;
@@ -189,11 +248,22 @@ fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
             db.set_pinned(&p.path, true).map_err(|e| e.to_string())?;
         }
     }
-    let have: std::collections::HashSet<String> = db.profiles().map_err(|e| e.to_string())?.into_iter().map(|p| p.id).collect();
+    let have: std::collections::HashSet<String> = db
+        .profiles()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
     for p in b.profiles {
         // Existing profiles keep their env; new ones arrive with an empty env.
         if !have.contains(&p.id) {
-            db.save_profile(&crate::db::Profile { id: p.id, name: p.name, color: p.color, env: Default::default() }).map_err(|e| e.to_string())?;
+            db.save_profile(&crate::db::Profile {
+                id: p.id,
+                name: p.name,
+                color: p.color,
+                env: Default::default(),
+            })
+            .map_err(|e| e.to_string())?;
             rep.profiles_added += 1;
         }
     }
@@ -209,7 +279,11 @@ pub fn sync_export(db: State<'_, Db>, passphrase: String) -> Result<String, Stri
 /// Decrypt a sync file and merge it in. Settings/keybindings replace the local file (a
 /// `.before-sync` copy is kept); projects and profiles are only added.
 #[tauri::command]
-pub fn sync_import(db: State<'_, Db>, text: String, passphrase: String) -> Result<ImportReport, String> {
+pub fn sync_import(
+    db: State<'_, Db>,
+    text: String,
+    passphrase: String,
+) -> Result<ImportReport, String> {
     apply(&db, open(&text, &passphrase)?)
 }
 
@@ -222,8 +296,15 @@ mod tests {
             created_at: "2026-11-29T00:00:00Z".into(),
             settings: Some("{ \"update.autoCheck\": true }".into()),
             keybindings: None,
-            projects: vec![SyncProject { path: "/Users/a/proj".into(), pinned: true }],
-            profiles: vec![SyncProfile { id: "p1".into(), name: "Work".into(), color: "#fff".into() }],
+            projects: vec![SyncProject {
+                path: "/Users/a/proj".into(),
+                pinned: true,
+            }],
+            profiles: vec![SyncProfile {
+                id: "p1".into(),
+                name: "Work".into(),
+                color: "#fff".into(),
+            }],
         }
     }
 
@@ -258,19 +339,43 @@ mod tests {
             assert!(!json.to_lowercase().contains(bad), "{bad}");
         }
         // Unknown sections are refused, so a bundle can't smuggle extra data in.
-        assert!(serde_json::from_str::<Bundle>(r#"{"createdAt":"x","projects":[],"profiles":[],"sessions":["a"]}"#).is_err());
+        assert!(
+            serde_json::from_str::<Bundle>(
+                r#"{"createdAt":"x","projects":[],"profiles":[],"sessions":["a"]}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]
     fn allowlist_accepts_only_sync_data() {
-        for ok in [".tcon/tasks/T-1.md", ".tcon/board.json", "settings.json", "keybindings.json"] {
+        for ok in [
+            ".tcon/tasks/T-1.md",
+            ".tcon/board.json",
+            "settings.json",
+            "keybindings.json",
+        ] {
             assert!(is_syncable_path(ok), "{ok}");
         }
         for bad in [
-            ".claude/settings.json", ".claude.json", ".claude/projects/x/abc.jsonl", "../x", "/etc/passwd",
-            ".ssh/id_ed25519", ".env", ".env.local", "Library/Keychains/login.keychain-db", ".tcon/tasks/../../.ssh/id_rsa",
-            ".tcon/tasks/secrets.md", ".tcon/tasks/T-1.json", "src/main.rs", ".tcon/sessions/s.json", ".git/config",
-            "CLAUDE_CONFIG_DIR/.credentials.json", ".tcon\\tasks\\..\\..\\.claude\\x.md", ".tcon/tasks/T-1.md.key",
+            ".claude/settings.json",
+            ".claude.json",
+            ".claude/projects/x/abc.jsonl",
+            "../x",
+            "/etc/passwd",
+            ".ssh/id_ed25519",
+            ".env",
+            ".env.local",
+            "Library/Keychains/login.keychain-db",
+            ".tcon/tasks/../../.ssh/id_rsa",
+            ".tcon/tasks/secrets.md",
+            ".tcon/tasks/T-1.json",
+            "src/main.rs",
+            ".tcon/sessions/s.json",
+            ".git/config",
+            "CLAUDE_CONFIG_DIR/.credentials.json",
+            ".tcon\\tasks\\..\\..\\.claude\\x.md",
+            ".tcon/tasks/T-1.md.key",
         ] {
             assert!(!is_syncable_path(bad), "{bad}");
         }

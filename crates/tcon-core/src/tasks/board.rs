@@ -31,15 +31,26 @@ pub(crate) fn column_of(board: &Board, status: &str) -> String {
     if board.columns.iter().any(|c| c.id == status) {
         status.to_string()
     } else {
-        board.columns.first().map(|c| c.id.clone()).unwrap_or_default()
+        board
+            .columns
+            .first()
+            .map(|c| c.id.clone())
+            .unwrap_or_default()
     }
 }
 
 /// Effective order: stored order filtered to tasks really in that column, then the remaining
 /// tasks of each column by creation time.
 pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>> {
-    let mut out: BTreeMap<String, Vec<String>> = board.columns.iter().map(|c| (c.id.clone(), Vec::new())).collect();
-    let col_of: BTreeMap<&str, String> = tasks.iter().map(|t| (t.id.as_str(), column_of(board, &t.status))).collect();
+    let mut out: BTreeMap<String, Vec<String>> = board
+        .columns
+        .iter()
+        .map(|c| (c.id.clone(), Vec::new()))
+        .collect();
+    let col_of: BTreeMap<&str, String> = tasks
+        .iter()
+        .map(|t| (t.id.as_str(), column_of(board, &t.status)))
+        .collect();
     let mut placed: HashSet<&str> = HashSet::new();
     for c in &board.columns {
         if let Some(ids) = board.order.get(&c.id) {
@@ -50,8 +61,16 @@ pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>>
             }
         }
     }
-    let mut rest: Vec<&Task> = tasks.iter().filter(|t| !placed.contains(t.id.as_str())).collect();
-    rest.sort_by(|a, b| a.created.cmp(&b.created).then_with(|| id_num(&a.id).cmp(&id_num(&b.id))).then_with(|| a.id.cmp(&b.id)));
+    let mut rest: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| !placed.contains(t.id.as_str()))
+        .collect();
+    rest.sort_by(|a, b| {
+        a.created
+            .cmp(&b.created)
+            .then_with(|| id_num(&a.id).cmp(&id_num(&b.id)))
+            .then_with(|| a.id.cmp(&b.id))
+    });
     for t in rest {
         if let Some(v) = out.get_mut(&col_of[t.id.as_str()]) {
             v.push(t.id.clone());
@@ -61,7 +80,12 @@ pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>>
 }
 
 /// Move `id` to `to_col` at `index` in an effective order map.
-pub fn move_in_order(order: &mut BTreeMap<String, Vec<String>>, id: &str, to_col: &str, index: usize) {
+pub fn move_in_order(
+    order: &mut BTreeMap<String, Vec<String>>,
+    id: &str,
+    to_col: &str,
+    index: usize,
+) {
     for v in order.values_mut() {
         v.retain(|x| x != id);
     }
@@ -69,4 +93,3 @@ pub fn move_in_order(order: &mut BTreeMap<String, Vec<String>>, id: &str, to_col
     let i = index.min(v.len());
     v.insert(i, id.to_string());
 }
-

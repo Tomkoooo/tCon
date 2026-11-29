@@ -7,7 +7,9 @@ import { useHostUi } from "./host";
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="skel" aria-busy="true" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => <div key={i} className="skel-row" />)}
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skel-row" />
+      ))}
     </div>
   );
 }
@@ -19,17 +21,41 @@ export function Empty({ children }: { children: ReactNode }) {
 export function AgentBadge({ task }: { task: Task }) {
   const a = agentLabel(task.agent);
   if (!a.label) return null;
-  return <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>{a.label}</span>;
+  return (
+    <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>
+      {a.label}
+    </span>
+  );
 }
 
 export function PriorityDot({ priority }: { priority: string }) {
   if (priority === "none" || !priority) return null;
-  return <span className={`prio prio-${priority}`} title={`${priority} priority`}>{priority}</span>;
+  return (
+    <span className={`prio prio-${priority}`} title={`${priority} priority`}>
+      {priority}
+    </span>
+  );
 }
 
-export function IconButton({ icon, label, onClick, primary }: { icon: IconName; label: string; onClick: () => void; primary?: boolean }) {
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  primary,
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  primary?: boolean;
+}) {
   return (
-    <button type="button" className={`btn icon-btn${primary ? " primary" : ""}`} aria-label={label} title={label} onClick={onClick}>
+    <button
+      type="button"
+      className={`btn icon-btn${primary ? " primary" : ""}`}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
       <Icon name={icon} size={20} />
     </button>
   );
@@ -40,7 +66,9 @@ export function Toasts() {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <button key={t.id} type="button" className={`toast${t.bad ? " bad" : ""}`} onClick={() => dismiss(t.id)}>{t.text}</button>
+        <button key={t.id} type="button" className={`toast${t.bad ? " bad" : ""}`} onClick={() => dismiss(t.id)}>
+          {t.text}
+        </button>
       ))}
     </div>
   );

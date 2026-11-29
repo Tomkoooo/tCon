@@ -14,12 +14,29 @@ import { Badge, Toggle } from "./ui";
 const tilde = (p: string) => p.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
 
 function skillBadge(s: SkillStatus) {
-  if (s.error) return <Badge tone="warn" title={s.error}>Error</Badge>;
+  if (s.error)
+    return (
+      <Badge tone="warn" title={s.error}>
+        Error
+      </Badge>
+    );
   switch (s.state) {
-    case "current": return <Badge tone="ok">✓ {s.version}</Badge>;
-    case "newer": return <Badge tone="accent" title="Installed by a newer tCon build; left as is">↑ {s.version}</Badge>;
-    case "outdated": return <Badge tone="warn" title="Older than this tCon version">⚠ {s.version ?? "old"}</Badge>;
-    default: return <Badge tone="warn">✗ Missing</Badge>;
+    case "current":
+      return <Badge tone="ok">✓ {s.version}</Badge>;
+    case "newer":
+      return (
+        <Badge tone="accent" title="Installed by a newer tCon build; left as is">
+          ↑ {s.version}
+        </Badge>
+      );
+    case "outdated":
+      return (
+        <Badge tone="warn" title="Older than this tCon version">
+          ⚠ {s.version ?? "old"}
+        </Badge>
+      );
+    default:
+      return <Badge tone="warn">✗ Missing</Badge>;
   }
 }
 
@@ -41,7 +58,9 @@ export function IntegrationSection() {
   useEffect(() => void useIntegration.getState().check(), []);
 
   const labelFor = (dir: string) => {
-    const a = accounts.find((x) => (x.configDir ?? "") === dir) ?? (dir.endsWith("/.claude") ? accounts.find((x) => !x.configDir) : undefined);
+    const a =
+      accounts.find((x) => (x.configDir ?? "") === dir) ??
+      (dir.endsWith("/.claude") ? accounts.find((x) => !x.configDir) : undefined);
     return a ? accountLabel(a, status[a.id]) : tilde(dir);
   };
   const run = async (fn: () => Promise<string>) => {
@@ -70,9 +89,20 @@ export function IntegrationSection() {
     run(async () => {
       const auth = await api.claudeAuthStatus(dir).catch(() => null);
       if (auth?.loggedIn) {
-        if (!(await ask(`${tilde(dir)} is still logged in${auth.email ? ` as ${auth.email}` : ""}.\n\nLog it out and remove the folder?`, { title: "Remove account folder", kind: "warning" }))) return "";
+        if (
+          !(await ask(
+            `${tilde(dir)} is still logged in${auth.email ? ` as ${auth.email}` : ""}.\n\nLog it out and remove the folder?`,
+            { title: "Remove account folder", kind: "warning" },
+          ))
+        )
+          return "";
         await api.claudeAuthLogout(dir);
-      } else if (!(await ask(`Remove ${tilde(dir)}?\n\nIt isn't used by any account in tCon. Links inside it are removed, not what they point to.`, { title: "Remove account folder", kind: "warning" }))) {
+      } else if (
+        !(await ask(
+          `Remove ${tilde(dir)}?\n\nIt isn't used by any account in tCon. Links inside it are removed, not what they point to.`,
+          { title: "Remove account folder", kind: "warning" },
+        ))
+      ) {
         return "";
       }
       await st.removeOrphan(dir);
@@ -94,7 +124,13 @@ export function IntegrationSection() {
       title="Claude integration"
       description="tCon installs the tcon-tasks skill into every Claude account so any Claude session can work the task board. It is checked when tCon starts, so an app update updates every copy."
     >
-      <SettingRow label="tcon-tasks skill" keywords="skill update version install account claude integration status check" stacked hideLabel modified={false}>
+      <SettingRow
+        label="tcon-tasks skill"
+        keywords="skill update version install account claude integration status check"
+        stacked
+        hideLabel
+        modified={false}
+      >
         <div className="account-cards">
           {st.skills.map((s) => {
             const issues = st.links[s.configDir] ?? [];
@@ -121,7 +157,11 @@ export function IntegrationSection() {
             );
           })}
           <div className="row wrap account-actions">
-            <button className={`btn small${attention ? " primary" : ""}`} disabled={st.checking} onClick={() => void updateAll()}>
+            <button
+              className={`btn small${attention ? " primary" : ""}`}
+              disabled={st.checking}
+              onClick={() => void updateAll()}
+            >
               Update all
             </button>
             {brokenLinks && (
@@ -134,7 +174,8 @@ export function IntegrationSection() {
             </button>
           </div>
           <p className="hint">
-            tCon {st.appVersion ?? "…"} bundles the skill. Older copies are replaced, copies from a newer tCon build are left alone.
+            tCon {st.appVersion ?? "…"} bundles the skill. Older copies are replaced, copies from a newer tCon build are
+            left alone.
             {!keep && " Accounts without the skill only get it from Update all."}
           </p>
           {note && <div className={note.error ? "settings-error" : "hint"}>{note.text}</div>}
@@ -165,11 +206,19 @@ export function IntegrationSection() {
               {st.orphans.map((o) => (
                 <div key={o.dir} className="account-card">
                   <div className="account-card-main">
-                    <div className="account-card-sub"><code>{tilde(o.dir)}</code></div>
-                    {o.hasCredentials && <div className="hint">Holds a saved login file; log it out with Claude Code first.</div>}
+                    <div className="account-card-sub">
+                      <code>{tilde(o.dir)}</code>
+                    </div>
+                    {o.hasCredentials && (
+                      <div className="hint">Holds a saved login file; log it out with Claude Code first.</div>
+                    )}
                   </div>
                   <div className="account-card-actions">
-                    <button className="btn small ghost" disabled={o.hasCredentials || st.checking} onClick={() => void removeOrphan(o.dir)}>
+                    <button
+                      className="btn small ghost"
+                      disabled={o.hasCredentials || st.checking}
+                      onClick={() => void removeOrphan(o.dir)}
+                    >
                       Remove
                     </button>
                   </div>
@@ -192,7 +241,12 @@ export function IntegrationSection() {
           >
             <div className="row wrap">
               {projects.map((p) => (
-                <button key={p.id} className="btn small" title={tilde(p.rootPath)} onClick={() => void copyToRepo(p.rootPath, p.name)}>
+                <button
+                  key={p.id}
+                  className="btn small"
+                  title={tilde(p.rootPath)}
+                  onClick={() => void copyToRepo(p.rootPath, p.name)}
+                >
                   {p.name}
                 </button>
               ))}

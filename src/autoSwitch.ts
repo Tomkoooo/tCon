@@ -98,7 +98,12 @@ async function wake() {
  * Task agents are moved by the agent runtime (it watches account switches); for other
  * sessions pass `restartPane` and the session is resumed on the new account here.
  */
-export async function handleLimit(paneId: string, message: string, resetAtSec: number | null, opts: { boardOptIn?: boolean; restartPane?: boolean; window?: UsageWindow } = {}): Promise<LimitOutcome> {
+export async function handleLimit(
+  paneId: string,
+  message: string,
+  resetAtSec: number | null,
+  opts: { boardOptIn?: boolean; restartPane?: boolean; window?: UsageWindow } = {},
+): Promise<LimitOutcome> {
   const acc = useAccounts.getState();
   const prevConfig = paneDir(paneId);
   const account = accountForConfigDir(prevConfig);
@@ -145,11 +150,16 @@ let installed = false;
 export function installAutoSwitch(): () => void {
   if (installed) return () => {};
   installed = true;
-  const off = listen<{ paneId: string; usage: { message: string; percent: number | null; resetAt: number | null; window?: UsageWindow } }>("pane-usage", ({ payload }) => {
+  const off = listen<{
+    paneId: string;
+    usage: { message: string; percent: number | null; resetAt: number | null; window?: UsageWindow };
+  }>("pane-usage", ({ payload }) => {
     const account = accountForConfigDir(paneDir(payload.paneId));
     if (!account) return;
     const { message, percent, resetAt, window: win } = payload.usage;
-    useAccounts.getState().noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() }, win);
+    useAccounts
+      .getState()
+      .noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() }, win);
   });
   // Every account limited when tCon was last closed: pick the wake-up up again.
   const resume = window.setTimeout(() => {

@@ -1,5 +1,6 @@
 //! PTY session manager: one portable-pty session per terminal pane.
 
+use crate::events::{self, Sink};
 use crate::osc::{OscEvent, OscFilter, PROBE_REPLY};
 use parking_lot::Mutex;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
@@ -8,7 +9,6 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use crate::events::{self, Sink};
 
 struct Session {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
@@ -203,64 +203,112 @@ impl PtyManager {
         let pane_id = opts.pane_id.clone();
         let w2 = writer.clone();
         let child2 = child.clone();
-        std::thread::Builder::new().name(format!("pty-{pane_id}")).spawn(move || {
-            let mut filter = OscFilter::new();
-            let mut dev_urls = crate::browser::devurl::DevUrlScanner::default();
-            let mut limits = crate::limits::LimitScanner::default();
-            let mut buf = vec![0u8; 64 * 1024];
-            let mut events = Vec::new();
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        events.clear();
-                        let out = filter.feed(&buf[..n], &mut events);
-                        for ev in events.drain(..) {
-                            match ev {
-                                OscEvent::Probe => {
-                                    let mut w = w2.lock();
-                                    let _ = w.write_all(PROBE_REPLY);
-                                    let _ = w.flush();
-                                }
-                                OscEvent::Status(status) => {
-                                    let _ = events::emit(&*sink, "pane-status", &StatusEvent { pane_id: pane_id.clone(), status });
-                                }
-                                OscEvent::Cwd(cwd) => {
-                                    let _ = events::emit(&*sink, "pane-cwd", &CwdEvent { pane_id: pane_id.clone(), cwd });
+        std::thread::Builder::new()
+            .name(format!("pty-{pane_id}"))
+            .spawn(move || {
+                let mut filter = OscFilter::new();
+                let mut dev_urls = crate::browser::devurl::DevUrlScanner::default();
+                let mut limits = crate::limits::LimitScanner::default();
+                let mut buf = vec![0u8; 64 * 1024];
+                let mut events = Vec::new();
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            events.clear();
+                            let out = filter.feed(&buf[..n], &mut events);
+                            for ev in events.drain(..) {
+                                match ev {
+                                    OscEvent::Probe => {
+                                        let mut w = w2.lock();
+                                        let _ = w.write_all(PROBE_REPLY);
+                                        let _ = w.flush();
+                                    }
+                                    OscEvent::Status(status) => {
+                                        events::emit(
+                                            &*sink,
+                                            "pane-status",
+                                            &StatusEvent {
+                                                pane_id: pane_id.clone(),
+                                                status,
+                                            },
+                                        );
+                                    }
+                                    OscEvent::Cwd(cwd) => {
+                                        events::emit(
+                                            &*sink,
+                                            "pane-cwd",
+                                            &CwdEvent {
+                                                pane_id: pane_id.clone(),
+                                                cwd,
+                                            },
+                                        );
+                                    }
                                 }
                             }
-                        }
-                        let scan = limits.feed(&out);
-                        if let Some(usage) = scan.usage {
-                            let _ = events::emit_to_main(&*sink, "pane-usage", &UsageEvent { pane_id: pane_id.clone(), usage });
-                        }
-                        if let Some(hit) = scan.hit {
-                            let _ = events::emit_to_main(&*sink, "pane-limit", &LimitEvent { pane_id: pane_id.clone(), hit });
-                        }
-                        for url in dev_urls.feed(&out) {
-                            let _ = events::emit_to_main(&*sink, "dev-server", &DevServerEvent { pane_id: pane_id.clone(), url });
-                        }
-                        if !out.is_empty() && on_data.send(InvokeResponseBody::Raw(out)).is_err() {
-                            break;
+                            let scan = limits.feed(&out);
+                            if let Some(usage) = scan.usage {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "pane-usage",
+                                    &UsageEvent {
+                                        pane_id: pane_id.clone(),
+                                        usage,
+                                    },
+                                );
+                            }
+                            if let Some(hit) = scan.hit {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "pane-limit",
+                                    &LimitEvent {
+                                        pane_id: pane_id.clone(),
+                                        hit,
+                                    },
+                                );
+                            }
+                            for url in dev_urls.feed(&out) {
+                                events::emit_to_main(
+                                    &*sink,
+                                    "dev-server",
+                                    &DevServerEvent {
+                                        pane_id: pane_id.clone(),
+                                        url,
+                                    },
+                                );
+                            }
+                            if !out.is_empty()
+                                && on_data.send(InvokeResponseBody::Raw(out)).is_err()
+                            {
+                                break;
+                            }
                         }
                     }
                 }
-            }
-            let code = child2.lock().wait().ok().map(|s| s.exit_code());
-            let current;
-            {
-                let mut sessions = sessions.lock();
-                // Only remove if the map still holds *this* session (not a respawn).
-                current = sessions.get(&pane_id).is_some_and(|s| Arc::ptr_eq(&s.child, &child2));
-                if current {
-                    sessions.remove(&pane_id);
+                let code = child2.lock().wait().ok().map(|s| s.exit_code());
+                let current;
+                {
+                    let mut sessions = sessions.lock();
+                    // Only remove if the map still holds *this* session (not a respawn).
+                    current = sessions
+                        .get(&pane_id)
+                        .is_some_and(|s| Arc::ptr_eq(&s.child, &child2));
+                    if current {
+                        sessions.remove(&pane_id);
+                    }
                 }
-            }
-            // A replaced (respawned) session exiting must not mark the pane as exited.
-            if current {
-                let _ = events::emit(&*sink, "pane-exit", &ExitEvent { pane_id: pane_id.clone(), code });
-            }
-        })?;
+                // A replaced (respawned) session exiting must not mark the pane as exited.
+                if current {
+                    events::emit(
+                        &*sink,
+                        "pane-exit",
+                        &ExitEvent {
+                            pane_id: pane_id.clone(),
+                            code,
+                        },
+                    );
+                }
+            })?;
 
         let old = self.sessions.lock().insert(
             opts.pane_id,

@@ -68,7 +68,10 @@ pub enum AuthError {
     Replay,
     /// Timestamp too far from the host's clock.
     Stale,
-    Scope { have: Scope, need: Scope },
+    Scope {
+        have: Scope,
+        need: Scope,
+    },
     Storage(String),
 }
 
@@ -143,7 +146,11 @@ pub fn sanitize_name(raw: &str) -> String {
     let s: String = raw.chars().filter(|c| !c.is_control()).collect();
     let s = s.trim();
     let s: String = s.chars().take(MAX_NAME_LEN).collect();
-    if s.is_empty() { "Unnamed device".into() } else { s }
+    if s.is_empty() {
+        "Unnamed device".into()
+    } else {
+        s
+    }
 }
 
 fn write_private(path: &Path, data: &[u8], create_new: bool) -> std::io::Result<()> {
@@ -211,7 +218,9 @@ pub struct HostIdentity {
 
 impl HostIdentity {
     pub fn generate() -> Self {
-        Self { key: SigningKey::from_bytes(&random::<32>()) }
+        Self {
+            key: SigningKey::from_bytes(&random::<32>()),
+        }
     }
 
     /// Load the key at `path`, or create it (mode 0600) when missing. A key file that
@@ -221,7 +230,9 @@ impl HostIdentity {
             ensure_private(path)?;
             let text = fs::read_to_string(path).map_err(storage)?;
             let seed = decode32(text.trim(), "host key file")?;
-            return Ok(Self { key: SigningKey::from_bytes(&seed) });
+            return Ok(Self {
+                key: SigningKey::from_bytes(&seed),
+            });
         }
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(storage)?;
@@ -283,7 +294,10 @@ impl DeviceStore {
     }
 
     pub fn load(path: &Path) -> Result<Self, AuthError> {
-        let mut s = Self { devices: HashMap::new(), path: Some(path.to_path_buf()) };
+        let mut s = Self {
+            devices: HashMap::new(),
+            path: Some(path.to_path_buf()),
+        };
         if path.exists() {
             ensure_private(path)?;
             let text = fs::read_to_string(path).map_err(storage)?;
@@ -294,7 +308,9 @@ impl DeviceStore {
     }
 
     fn save(&self) -> Result<(), AuthError> {
-        let Some(path) = &self.path else { return Ok(()) };
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(storage)?;
         }
@@ -326,7 +342,10 @@ impl DeviceStore {
     /// Revoke one device. It stays in the list (marked) so the audit trail makes sense;
     /// a revoked device can only come back by pairing again.
     pub fn revoke(&mut self, id: &str) -> Result<(), AuthError> {
-        self.devices.get_mut(id).ok_or(AuthError::UnknownDevice)?.revoked = true;
+        self.devices
+            .get_mut(id)
+            .ok_or(AuthError::UnknownDevice)?
+            .revoked = true;
         self.save()
     }
 
@@ -365,9 +384,17 @@ impl PairingOffer {
     }
 
     pub fn from_link(link: &str, expires_at: i64) -> Result<Self, AuthError> {
-        let rest = link.strip_prefix("tcon-pair:v1:").ok_or(AuthError::Malformed("pairing link"))?;
-        let (h, s) = rest.split_once('.').ok_or(AuthError::Malformed("pairing link"))?;
-        Ok(Self { host_public: h.into(), secret: s.into(), expires_at })
+        let rest = link
+            .strip_prefix("tcon-pair:v1:")
+            .ok_or(AuthError::Malformed("pairing link"))?;
+        let (h, s) = rest
+            .split_once('.')
+            .ok_or(AuthError::Malformed("pairing link"))?;
+        Ok(Self {
+            host_public: h.into(),
+            secret: s.into(),
+            expires_at,
+        })
     }
 }
 
@@ -422,18 +449,34 @@ impl Default for PairingManager {
 
 impl PairingManager {
     pub fn new() -> Self {
-        Self { offer: None, pending: HashMap::new(), locked_until: 0 }
+        Self {
+            offer: None,
+            pending: HashMap::new(),
+            locked_until: 0,
+        }
     }
 
     /// Start pairing: a fresh single-use secret, replacing any earlier offer.
-    pub fn start_offer(&mut self, host: &HostIdentity, now: i64) -> Result<PairingOffer, AuthError> {
+    pub fn start_offer(
+        &mut self,
+        host: &HostIdentity,
+        now: i64,
+    ) -> Result<PairingOffer, AuthError> {
         if now < self.locked_until {
             return Err(AuthError::Locked);
         }
         let secret = random::<32>();
         let expires_at = now + OFFER_TTL_SECS;
-        self.offer = Some(ActiveOffer { secret, expires_at, failures: 0 });
-        Ok(PairingOffer { host_public: host.public_b64(), secret: B64.encode(secret), expires_at })
+        self.offer = Some(ActiveOffer {
+            secret,
+            expires_at,
+            failures: 0,
+        });
+        Ok(PairingOffer {
+            host_public: host.public_b64(),
+            secret: B64.encode(secret),
+            expires_at,
+        })
     }
 
     pub fn cancel_offer(&mut self) {
@@ -459,8 +502,11 @@ impl PairingManager {
         }
         let device_public = decode32(&req.device_public, "device key")?;
         let proof = decode32(&req.proof, "proof")?;
-        let sig_bytes = B64.decode(&req.signature).map_err(|_| AuthError::Malformed("signature"))?;
-        let sig = Signature::from_slice(&sig_bytes).map_err(|_| AuthError::Malformed("signature"))?;
+        let sig_bytes = B64
+            .decode(&req.signature)
+            .map_err(|_| AuthError::Malformed("signature"))?;
+        let sig =
+            Signature::from_slice(&sig_bytes).map_err(|_| AuthError::Malformed("signature"))?;
         let vk = verifying_key(&device_public)?;
 
         let expected = pair_proof(&offer.secret, &host.public(), &device_public);
@@ -473,7 +519,11 @@ impl PairingManager {
                 self.offer = None;
                 self.locked_until = now + LOCKOUT_SECS;
             }
-            return Err(if proof_ok { AuthError::BadSignature } else { AuthError::BadProof });
+            return Err(if proof_ok {
+                AuthError::BadSignature
+            } else {
+                AuthError::BadProof
+            });
         }
         if self.pending.len() >= MAX_PENDING {
             return Err(AuthError::Locked);
@@ -503,6 +553,7 @@ impl PairingManager {
     /// The user's decision on the host. `typed_code` must equal the pending
     /// `terminal_code` when `scope` is [`Scope::Terminal`]. `expires_in`/`renew` set the
     /// optional device expiry (see [`Device::renew_secs`]).
+    #[allow(clippy::too_many_arguments)]
     pub fn confirm(
         &mut self,
         id: &str,
@@ -555,7 +606,13 @@ pub struct SignedRequest {
     pub signature: String,
 }
 
-fn request_bytes(host: &[u8; 32], device_id: &str, counter: u64, timestamp: i64, body: &[u8]) -> Vec<u8> {
+fn request_bytes(
+    host: &[u8; 32],
+    device_id: &str,
+    counter: u64,
+    timestamp: i64,
+    body: &[u8],
+) -> Vec<u8> {
     let mut v = Vec::with_capacity(160);
     v.extend_from_slice(REQ_TAG);
     v.extend_from_slice(host);
@@ -583,7 +640,10 @@ impl Authenticator {
         need: Scope,
         now: i64,
     ) -> Result<Device, AuthError> {
-        let dev = store.devices.get(&req.device_id).ok_or(AuthError::UnknownDevice)?;
+        let dev = store
+            .devices
+            .get(&req.device_id)
+            .ok_or(AuthError::UnknownDevice)?;
         if dev.revoked {
             return Err(AuthError::Revoked);
         }
@@ -591,9 +651,18 @@ impl Authenticator {
             return Err(AuthError::DeviceExpired);
         }
         let vk = verifying_key(&decode32(&dev.public, "stored device key")?)?;
-        let sig_bytes = B64.decode(&req.signature).map_err(|_| AuthError::Malformed("signature"))?;
-        let sig = Signature::from_slice(&sig_bytes).map_err(|_| AuthError::Malformed("signature"))?;
-        let msg = request_bytes(&host.public(), &req.device_id, req.counter, req.timestamp, &req.body);
+        let sig_bytes = B64
+            .decode(&req.signature)
+            .map_err(|_| AuthError::Malformed("signature"))?;
+        let sig =
+            Signature::from_slice(&sig_bytes).map_err(|_| AuthError::Malformed("signature"))?;
+        let msg = request_bytes(
+            &host.public(),
+            &req.device_id,
+            req.counter,
+            req.timestamp,
+            &req.body,
+        );
         vk.verify(&msg, &sig).map_err(|_| AuthError::BadSignature)?;
         if (now - req.timestamp).abs() > MAX_SKEW_SECS {
             return Err(AuthError::Stale);
@@ -602,7 +671,10 @@ impl Authenticator {
             return Err(AuthError::Replay);
         }
 
-        let dev = store.devices.get_mut(&req.device_id).ok_or(AuthError::UnknownDevice)?;
+        let dev = store
+            .devices
+            .get_mut(&req.device_id)
+            .ok_or(AuthError::UnknownDevice)?;
         dev.last_counter = req.counter;
         dev.last_seen = now;
         if let Some(r) = dev.renew_secs {
@@ -611,7 +683,10 @@ impl Authenticator {
         let out = dev.clone();
         store.save()?; // persist the counter: a restart must not reopen the replay window
         if !out.scope.allows(need) {
-            return Err(AuthError::Scope { have: out.scope, need });
+            return Err(AuthError::Scope {
+                have: out.scope,
+                need,
+            });
         }
         Ok(out)
     }
@@ -631,12 +706,24 @@ impl AuditLog {
     }
 
     fn clean(s: &str) -> String {
-        s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
+        s.chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect()
     }
 
-    pub fn record(&self, now: i64, device: Option<&Device>, action: &str, outcome: &str) -> Result<(), AuthError> {
-        let time = chrono::DateTime::from_timestamp(now, 0).map(|t| t.to_rfc3339()).unwrap_or_default();
-        let (id, name) = device.map(|d| (d.id.as_str(), d.name.as_str())).unwrap_or(("-", "-"));
+    pub fn record(
+        &self,
+        now: i64,
+        device: Option<&Device>,
+        action: &str,
+        outcome: &str,
+    ) -> Result<(), AuthError> {
+        let time = chrono::DateTime::from_timestamp(now, 0)
+            .map(|t| t.to_rfc3339())
+            .unwrap_or_default();
+        let (id, name) = device
+            .map(|d| (d.id.as_str(), d.name.as_str()))
+            .unwrap_or(("-", "-"));
         let line = format!(
             "{time} {id} {} {} {}\n",
             Self::clean(name).replace(' ', "_"),
@@ -653,7 +740,9 @@ impl AuditLog {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir).map_err(storage)?;
         }
-        o.open(&self.path).and_then(|mut f| f.write_all(line.as_bytes())).map_err(storage)
+        o.open(&self.path)
+            .and_then(|mut f| f.write_all(line.as_bytes()))
+            .map_err(storage)
     }
 }
 
@@ -668,7 +757,10 @@ pub struct DeviceKey {
 
 impl DeviceKey {
     pub fn generate() -> Self {
-        Self { key: SigningKey::from_bytes(&random::<32>()), counter: 0 }
+        Self {
+            key: SigningKey::from_bytes(&random::<32>()),
+            counter: 0,
+        }
     }
 
     pub fn public(&self) -> [u8; 32] {
@@ -698,7 +790,13 @@ impl DeviceKey {
     }
 
     /// Sign with an explicit counter (tests use it for replay and ordering cases).
-    pub fn sign_with(&self, host_public: &[u8; 32], counter: u64, body: &[u8], now: i64) -> SignedRequest {
+    pub fn sign_with(
+        &self,
+        host_public: &[u8; 32],
+        counter: u64,
+        body: &[u8],
+        now: i64,
+    ) -> SignedRequest {
         let id = self.id();
         let msg = request_bytes(host_public, &id, counter, now, body);
         SignedRequest {
@@ -724,17 +822,36 @@ mod tests {
     }
 
     fn rig() -> Rig {
-        Rig { host: HostIdentity::generate(), pm: PairingManager::new(), store: DeviceStore::in_memory() }
+        Rig {
+            host: HostIdentity::generate(),
+            pm: PairingManager::new(),
+            store: DeviceStore::in_memory(),
+        }
     }
 
     /// Full happy-path pairing; returns the device key and its record.
-    fn pair(r: &mut Rig, scope: Scope, expires_in: Option<i64>, renew: bool) -> (DeviceKey, Device) {
+    fn pair(
+        r: &mut Rig,
+        scope: Scope,
+        expires_in: Option<i64>,
+        renew: bool,
+    ) -> (DeviceKey, Device) {
         let dk = DeviceKey::generate();
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
         let req = dk.pair_request(&offer, "iPhone").unwrap();
         let p = r.pm.handle_request(&r.host, &req, T0 + 5).unwrap();
         let code = p.terminal_code.clone();
-        let d = r.pm.confirm(&p.id, scope, Some(&code), expires_in, renew, &mut r.store, T0 + 10).unwrap();
+        let d =
+            r.pm.confirm(
+                &p.id,
+                scope,
+                Some(&code),
+                expires_in,
+                renew,
+                &mut r.store,
+                T0 + 10,
+            )
+            .unwrap();
         (dk, d)
     }
 
@@ -748,7 +865,8 @@ mod tests {
         let (mut dk, d) = pair(&mut r, Scope::Tasks, None, false);
         assert_eq!(d.name, "iPhone");
         let req = dk.sign_request(&host_pub(&r), b"start T-1", T0 + 20);
-        let got = Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 21).unwrap();
+        let got =
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 21).unwrap();
         assert_eq!(got.id, dk.id());
     }
 
@@ -758,10 +876,15 @@ mod tests {
         let dk = DeviceKey::generate();
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
         let req = dk.pair_request(&offer, "x").unwrap();
-        let err = r.pm.handle_request(&r.host, &req, T0 + OFFER_TTL_SECS).unwrap_err();
+        let err =
+            r.pm.handle_request(&r.host, &req, T0 + OFFER_TTL_SECS)
+                .unwrap_err();
         assert_eq!(err, AuthError::OfferExpired);
         // and it is gone for good
-        assert_eq!(r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(), AuthError::NoOffer);
+        assert_eq!(
+            r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(),
+            AuthError::NoOffer
+        );
     }
 
     #[test]
@@ -770,9 +893,12 @@ mod tests {
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
         let a = DeviceKey::generate();
         let b = DeviceKey::generate();
-        r.pm.handle_request(&r.host, &a.pair_request(&offer, "a").unwrap(), T0 + 1).unwrap();
+        r.pm.handle_request(&r.host, &a.pair_request(&offer, "a").unwrap(), T0 + 1)
+            .unwrap();
         // Same secret, second device (e.g. someone who photographed the QR)
-        let err = r.pm.handle_request(&r.host, &b.pair_request(&offer, "b").unwrap(), T0 + 2).unwrap_err();
+        let err =
+            r.pm.handle_request(&r.host, &b.pair_request(&offer, "b").unwrap(), T0 + 2)
+                .unwrap_err();
         assert_eq!(err, AuthError::NoOffer);
     }
 
@@ -785,14 +911,23 @@ mod tests {
         for _ in 0..MAX_PAIR_FAILURES {
             let dk = DeviceKey::generate();
             let req = dk.pair_request(&offer, "evil").unwrap();
-            assert_eq!(r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(), AuthError::BadProof);
+            assert_eq!(
+                r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(),
+                AuthError::BadProof
+            );
         }
         // The offer is burned: even the real secret no longer works, and no new offer yet.
         offer.secret = real;
         let dk = DeviceKey::generate();
         let req = dk.pair_request(&offer, "late").unwrap();
-        assert_eq!(r.pm.handle_request(&r.host, &req, T0 + 2).unwrap_err(), AuthError::Locked);
-        assert_eq!(r.pm.start_offer(&r.host, T0 + 3).unwrap_err(), AuthError::Locked);
+        assert_eq!(
+            r.pm.handle_request(&r.host, &req, T0 + 2).unwrap_err(),
+            AuthError::Locked
+        );
+        assert_eq!(
+            r.pm.start_offer(&r.host, T0 + 3).unwrap_err(),
+            AuthError::Locked
+        );
         assert!(r.pm.start_offer(&r.host, T0 + LOCKOUT_SECS + 1).is_ok());
     }
 
@@ -805,7 +940,10 @@ mod tests {
         let mut req = victim.pair_request(&offer, "iPhone").unwrap();
         let attacker = DeviceKey::generate();
         req.device_public = B64.encode(attacker.public());
-        assert_eq!(r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(), AuthError::BadProof);
+        assert_eq!(
+            r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(),
+            AuthError::BadProof
+        );
     }
 
     #[test]
@@ -817,7 +955,10 @@ mod tests {
         let mut req = dk.pair_request(&offer, "x").unwrap();
         let other = DeviceKey::generate().pair_request(&offer, "x").unwrap();
         req.signature = other.signature;
-        assert_eq!(r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(), AuthError::BadSignature);
+        assert_eq!(
+            r.pm.handle_request(&r.host, &req, T0 + 1).unwrap_err(),
+            AuthError::BadSignature
+        );
     }
 
     #[test]
@@ -825,14 +966,18 @@ mod tests {
         let mut r = rig();
         let dk = DeviceKey::generate();
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
-        let p = r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1).unwrap();
+        let p =
+            r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1)
+                .unwrap();
         let req = dk.sign_with(&host_pub(&r), 1, b"x", T0 + 2);
         assert_eq!(
             Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 2).unwrap_err(),
             AuthError::UnknownDevice
         );
         r.pm.reject(&p.id);
-        let err = r.pm.confirm(&p.id, Scope::View, None, None, false, &mut r.store, T0 + 3).unwrap_err();
+        let err =
+            r.pm.confirm(&p.id, Scope::View, None, None, false, &mut r.store, T0 + 3)
+                .unwrap_err();
         assert_eq!(err, AuthError::NoPending);
     }
 
@@ -841,8 +986,20 @@ mod tests {
         let mut r = rig();
         let dk = DeviceKey::generate();
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
-        let p = r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1).unwrap();
-        let err = r.pm.confirm(&p.id, Scope::View, None, None, false, &mut r.store, T0 + 1 + PENDING_TTL_SECS).unwrap_err();
+        let p =
+            r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1)
+                .unwrap();
+        let err =
+            r.pm.confirm(
+                &p.id,
+                Scope::View,
+                None,
+                None,
+                false,
+                &mut r.store,
+                T0 + 1 + PENDING_TTL_SECS,
+            )
+            .unwrap_err();
         assert_eq!(err, AuthError::NoPending);
     }
 
@@ -851,14 +1008,32 @@ mod tests {
         let mut r = rig();
         let dk = DeviceKey::generate();
         let offer = r.pm.start_offer(&r.host, T0).unwrap();
-        let p = r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1).unwrap();
-        let wrong = if p.terminal_code == "000000" { "000001" } else { "000000" };
+        let p =
+            r.pm.handle_request(&r.host, &dk.pair_request(&offer, "x").unwrap(), T0 + 1)
+                .unwrap();
+        let wrong = if p.terminal_code == "000000" {
+            "000001"
+        } else {
+            "000000"
+        };
         for code in [None, Some(wrong)] {
-            let e = r.pm.confirm(&p.id, Scope::Terminal, code, None, false, &mut r.store, T0 + 2).unwrap_err();
+            let e =
+                r.pm.confirm(
+                    &p.id,
+                    Scope::Terminal,
+                    code,
+                    None,
+                    false,
+                    &mut r.store,
+                    T0 + 2,
+                )
+                .unwrap_err();
             assert_eq!(e, AuthError::BadConfirmCode);
         }
         // a click is enough for the lower scopes, and the entry survived the failures
-        let d = r.pm.confirm(&p.id, Scope::Tasks, None, None, false, &mut r.store, T0 + 3).unwrap();
+        let d =
+            r.pm.confirm(&p.id, Scope::Tasks, None, None, false, &mut r.store, T0 + 3)
+                .unwrap();
         assert_eq!(d.scope, Scope::Tasks);
     }
 
@@ -875,11 +1050,15 @@ mod tests {
         let (mut dk, _) = pair(&mut r, Scope::Tasks, None, false);
         let req = dk.sign_request(&host_pub(&r), b"stop T-1", T0 + 20);
         Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 20).unwrap();
-        let e = Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 21).unwrap_err();
+        let e =
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 21).unwrap_err();
         assert_eq!(e, AuthError::Replay);
         // an older counter is a replay too, even if the signature is genuine
         let old = dk.sign_with(&host_pub(&r), 1, b"x", T0 + 22);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &old, Scope::Tasks, T0 + 22).unwrap_err(), AuthError::Replay);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &old, Scope::Tasks, T0 + 22).unwrap_err(),
+            AuthError::Replay
+        );
     }
 
     #[test]
@@ -888,10 +1067,16 @@ mod tests {
         let (mut dk, _) = pair(&mut r, Scope::Tasks, None, false);
         let mut req = dk.sign_request(&host_pub(&r), b"view", T0 + 20);
         req.body = b"rm -rf".to_vec();
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 20).unwrap_err(), AuthError::BadSignature);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 20).unwrap_err(),
+            AuthError::BadSignature
+        );
         let mut req = dk.sign_request(&host_pub(&r), b"view", T0 + 20);
         req.counter += 100;
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 20).unwrap_err(), AuthError::BadSignature);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::Tasks, T0 + 20).unwrap_err(),
+            AuthError::BadSignature
+        );
     }
 
     #[test]
@@ -901,10 +1086,18 @@ mod tests {
         // Attacker knows the device id but signs with their own key.
         let mut forged = DeviceKey::generate().sign_with(&host_pub(&r), 5, b"x", T0 + 20);
         forged.device_id = dk.id();
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &forged, Scope::View, T0 + 20).unwrap_err(), AuthError::BadSignature);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &forged, Scope::View, T0 + 20)
+                .unwrap_err(),
+            AuthError::BadSignature
+        );
         // Unknown id
         let stranger = DeviceKey::generate().sign_with(&host_pub(&r), 1, b"x", T0 + 20);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &stranger, Scope::View, T0 + 20).unwrap_err(), AuthError::UnknownDevice);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &stranger, Scope::View, T0 + 20)
+                .unwrap_err(),
+            AuthError::UnknownDevice
+        );
     }
 
     #[test]
@@ -913,7 +1106,10 @@ mod tests {
         let (mut dk, _) = pair(&mut r, Scope::Tasks, None, false);
         let other_host = HostIdentity::generate();
         let req = dk.sign_request(&other_host.public(), b"x", T0 + 20);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 20).unwrap_err(), AuthError::BadSignature);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 20).unwrap_err(),
+            AuthError::BadSignature
+        );
     }
 
     #[test]
@@ -921,9 +1117,23 @@ mod tests {
         let mut r = rig();
         let (mut dk, _) = pair(&mut r, Scope::Tasks, None, false);
         let old = dk.sign_request(&host_pub(&r), b"x", T0 + 20);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &old, Scope::View, T0 + 20 + MAX_SKEW_SECS + 1).unwrap_err(), AuthError::Stale);
+        assert_eq!(
+            Authenticator::verify(
+                &r.host,
+                &mut r.store,
+                &old,
+                Scope::View,
+                T0 + 20 + MAX_SKEW_SECS + 1
+            )
+            .unwrap_err(),
+            AuthError::Stale
+        );
         let future = dk.sign_request(&host_pub(&r), b"x", T0 + 500);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &future, Scope::View, T0 + 20).unwrap_err(), AuthError::Stale);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &future, Scope::View, T0 + 20)
+                .unwrap_err(),
+            AuthError::Stale
+        );
     }
 
     #[test]
@@ -931,10 +1141,20 @@ mod tests {
         let mut r = rig();
         let (mut dk, _) = pair(&mut r, Scope::View, None, false);
         let req = dk.sign_request(&host_pub(&r), b"pty write", T0 + 20);
-        let e = Authenticator::verify(&r.host, &mut r.store, &req, Scope::Terminal, T0 + 20).unwrap_err();
-        assert_eq!(e, AuthError::Scope { have: Scope::View, need: Scope::Terminal });
+        let e = Authenticator::verify(&r.host, &mut r.store, &req, Scope::Terminal, T0 + 20)
+            .unwrap_err();
+        assert_eq!(
+            e,
+            AuthError::Scope {
+                have: Scope::View,
+                need: Scope::Terminal
+            }
+        );
         // The same message cannot be resent under a weaker requirement (counter was used).
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 21).unwrap_err(), AuthError::Replay);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 21).unwrap_err(),
+            AuthError::Replay
+        );
         // A stored scope edit on the wire is meaningless: scope only comes from the host's store.
         let ok = dk.sign_request(&host_pub(&r), b"read", T0 + 22);
         Authenticator::verify(&r.host, &mut r.store, &ok, Scope::View, T0 + 22).unwrap();
@@ -957,13 +1177,19 @@ mod tests {
         Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 20).unwrap();
         r.store.revoke(&da.id).unwrap();
         let req = a.sign_request(&host_pub(&r), b"x", T0 + 21);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 21).unwrap_err(), AuthError::Revoked);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 21).unwrap_err(),
+            AuthError::Revoked
+        );
         // b still works until "Disconnect all"
         let req = b.sign_request(&host_pub(&r), b"x", T0 + 22);
         Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 22).unwrap();
         assert_eq!(r.store.revoke_all().unwrap(), 1);
         let req = b.sign_request(&host_pub(&r), b"x", T0 + 23);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 23).unwrap_err(), AuthError::Revoked);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, T0 + 23).unwrap_err(),
+            AuthError::Revoked
+        );
     }
 
     #[test]
@@ -974,7 +1200,11 @@ mod tests {
         let ok = dk.sign_request(&host_pub(&r), b"x", T0 + 500);
         Authenticator::verify(&r.host, &mut r.store, &ok, Scope::View, T0 + 500).unwrap();
         let late = dk.sign_request(&host_pub(&r), b"x", T0 + 2000);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &late, Scope::View, T0 + 2000).unwrap_err(), AuthError::DeviceExpired);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &late, Scope::View, T0 + 2000)
+                .unwrap_err(),
+            AuthError::DeviceExpired
+        );
     }
 
     #[test]
@@ -988,14 +1218,23 @@ mod tests {
         }
         let now = T0 + 5 * 800 + 1001;
         let req = dk.sign_request(&host_pub(&r), b"x", now);
-        assert_eq!(Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, now).unwrap_err(), AuthError::DeviceExpired);
+        assert_eq!(
+            Authenticator::verify(&r.host, &mut r.store, &req, Scope::View, now).unwrap_err(),
+            AuthError::DeviceExpired
+        );
     }
 
     #[test]
     fn names_are_sanitized() {
-        assert_eq!(sanitize_name("iPhone\n2026 pair 'root'?\u{7}"), "iPhone2026 pair 'root'?");
+        assert_eq!(
+            sanitize_name("iPhone\n2026 pair 'root'?\u{7}"),
+            "iPhone2026 pair 'root'?"
+        );
         assert_eq!(sanitize_name("   "), "Unnamed device");
-        assert_eq!(sanitize_name(&"x".repeat(500)).chars().count(), MAX_NAME_LEN);
+        assert_eq!(
+            sanitize_name(&"x".repeat(500)).chars().count(),
+            MAX_NAME_LEN
+        );
     }
 
     #[test]
@@ -1020,11 +1259,17 @@ mod tests {
         let dir = tmp_dir("hostkey");
         let path = dir.join("remote").join("host.key");
         let a = HostIdentity::load_or_create(&path).unwrap();
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         let b = HostIdentity::load_or_create(&path).unwrap();
         assert_eq!(a.public(), b.public());
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(matches!(HostIdentity::load_or_create(&path), Err(AuthError::Storage(_))));
+        assert!(matches!(
+            HostIdentity::load_or_create(&path),
+            Err(AuthError::Storage(_))
+        ));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1039,15 +1284,24 @@ mod tests {
         let mut store = DeviceStore::load(&path).unwrap();
         let mut dk = DeviceKey::generate();
         let offer = pm.start_offer(&host, T0).unwrap();
-        let p = pm.handle_request(&host, &dk.pair_request(&offer, "iPhone").unwrap(), T0 + 1).unwrap();
-        pm.confirm(&p.id, Scope::Tasks, None, None, false, &mut store, T0 + 2).unwrap();
+        let p = pm
+            .handle_request(&host, &dk.pair_request(&offer, "iPhone").unwrap(), T0 + 1)
+            .unwrap();
+        pm.confirm(&p.id, Scope::Tasks, None, None, false, &mut store, T0 + 2)
+            .unwrap();
         let req = dk.sign_request(&host.public(), b"x", T0 + 3);
         Authenticator::verify(&host, &mut store, &req, Scope::View, T0 + 3).unwrap();
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
 
         // "Restart": reload from disk; the old message must still be a replay.
         let mut store2 = DeviceStore::load(&path).unwrap();
-        assert_eq!(Authenticator::verify(&host, &mut store2, &req, Scope::View, T0 + 4).unwrap_err(), AuthError::Replay);
+        assert_eq!(
+            Authenticator::verify(&host, &mut store2, &req, Scope::View, T0 + 4).unwrap_err(),
+            AuthError::Replay
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1061,11 +1315,15 @@ mod tests {
         let mut r = rig();
         let (_, d) = pair(&mut r, Scope::View, None, false);
         log.record(T0, Some(&d), "tasks.start", "ok").unwrap();
-        log.record(T0 + 1, None, "pair\nFAKE LINE", "denied").unwrap();
+        log.record(T0 + 1, None, "pair\nFAKE LINE", "denied")
+            .unwrap();
         let text = fs::read_to_string(&path).unwrap();
         assert_eq!(text.lines().count(), 2);
         assert!(text.lines().next().unwrap().contains("iPhone"));
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -17,13 +17,21 @@ pub fn login_path() -> &'static str {
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .output();
-        let mut path = out.ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let mut path = out
+            .ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default();
         if path.is_empty() {
             path = std::env::var("PATH").unwrap_or_default();
         }
         // Common install locations, in case the login shell didn't add them.
         let home = dirs::home_dir().unwrap_or_default();
-        for extra in [home.join(".local/bin"), home.join(".claude/local"), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")] {
+        for extra in [
+            home.join(".local/bin"),
+            home.join(".claude/local"),
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/usr/local/bin"),
+        ] {
             let s = extra.to_string_lossy().to_string();
             if !path.split(':').any(|p| p == s) {
                 path.push(':');
@@ -36,7 +44,10 @@ pub fn login_path() -> &'static str {
 
 /// Find `bin` on [`login_path`].
 pub fn which(bin: &str) -> Option<PathBuf> {
-    login_path().split(':').map(|d| Path::new(d).join(bin)).find(|p| p.is_file())
+    login_path()
+        .split(':')
+        .map(|d| Path::new(d).join(bin))
+        .find(|p| p.is_file())
 }
 
 #[derive(Serialize, Debug)]
@@ -49,7 +60,12 @@ pub struct CmdOutput {
 }
 
 /// Run `bin` with the login PATH, no stdin, and tCon's own build/launch variables removed.
-pub fn run(bin: &str, args: &[String], cwd: Option<&str>, env: &HashMap<String, String>) -> Result<CmdOutput, String> {
+pub fn run(
+    bin: &str,
+    args: &[String],
+    cwd: Option<&str>,
+    env: &HashMap<String, String>,
+) -> Result<CmdOutput, String> {
     let exe = which(bin).ok_or_else(|| format!("`{bin}` not found on PATH"))?;
     let mut cmd = Command::new(exe);
     cmd.args(args)
@@ -82,7 +98,11 @@ pub fn git(cwd: &str, args: &[&str]) -> Result<String, String> {
     if out.ok {
         Ok(format!("{}{}", out.stdout, out.stderr).trim().to_string())
     } else {
-        let msg = if out.stderr.trim().is_empty() { out.stdout } else { out.stderr };
+        let msg = if out.stderr.trim().is_empty() {
+            out.stdout
+        } else {
+            out.stderr
+        };
         Err(msg.trim().to_string())
     }
 }

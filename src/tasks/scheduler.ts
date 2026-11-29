@@ -300,17 +300,23 @@ export interface StreamResult {
 
 const OWNED_AGENTS = new Set(["running", "blocked", "interrupted", "limited", "waiting", "planning"]);
 
-export const streamDone = (s: StreamSched, tasks: StreamInput["tasks"]) => s.tasks.every((id) => { const t = tasks.get(id); return !t || DONEISH.has(t.status); });
+export const streamDone = (s: StreamSched, tasks: StreamInput["tasks"]) =>
+  s.tasks.every((id) => {
+    const t = tasks.get(id);
+    return !t || DONEISH.has(t.status);
+  });
 
 /** A stream whose session exists but isn't running (interrupted, waiting for a usage limit, blocked on the user): resumed elsewhere, never started fresh. */
-export const streamOwned = (s: StreamSched, tasks: StreamInput["tasks"]) => s.tasks.some((id) => OWNED_AGENTS.has(tasks.get(id)?.agent ?? ""));
+export const streamOwned = (s: StreamSched, tasks: StreamInput["tasks"]) =>
+  s.tasks.some((id) => OWNED_AGENTS.has(tasks.get(id)?.agent ?? ""));
 
 export function scheduleStreams(input: StreamInput): StreamResult {
   const waiting = new Map<string, string>();
   const open = input.streams.filter((s) => !streamDone(s, input.tasks));
   if (!open.length) return { start: [], waiting };
   const phase = Math.min(...open.map((s) => s.phase));
-  const hold = (msg: string) => open.forEach((s) => !waiting.has(s.key) && !input.running.includes(s.key) && waiting.set(s.key, msg));
+  const hold = (msg: string) =>
+    open.forEach((s) => !waiting.has(s.key) && !input.running.includes(s.key) && waiting.set(s.key, msg));
   for (const s of open) if (s.phase > phase) waiting.set(s.key, `Waits for phase ${phase}`);
   if (input.paused && !input.oneShot) {
     hold("Queue stopped");
@@ -338,7 +344,9 @@ export function scheduleStreams(input: StreamInput): StreamResult {
       waiting.set(s.key, "Waits for a free agent slot");
       continue;
     }
-    const clash = [...busy, ...input.streams.filter((x) => start.includes(x.key))].find((b) => filesOverlap(s.files, b.files) !== null);
+    const clash = [...busy, ...input.streams.filter((x) => start.includes(x.key))].find(
+      (b) => filesOverlap(s.files, b.files) !== null,
+    );
     if (clash) {
       waiting.set(s.key, `Touches the same files as stream ${clash.key}`);
       continue;
@@ -350,5 +358,10 @@ export function scheduleStreams(input: StreamInput): StreamResult {
 
 /** The next task of a stream to work on: the first one that isn't in Review/Done. */
 export function nextStreamTask(s: Pick<StreamSched, "tasks">, tasks: StreamInput["tasks"]): string | null {
-  return s.tasks.find((id) => { const t = tasks.get(id); return t && !DONEISH.has(t.status); }) ?? null;
+  return (
+    s.tasks.find((id) => {
+      const t = tasks.get(id);
+      return t && !DONEISH.has(t.status);
+    }) ?? null
+  );
 }

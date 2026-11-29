@@ -43,12 +43,16 @@ export interface PrState {
 /** The Tauri bridge is missing when the UI runs in a plain browser (vite dev preview). */
 export const hasBackend = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export interface PlanFile { id: string; json: string }
+export interface PlanFile {
+  id: string;
+  json: string;
+}
 
 export const tasksApi = {
   plansLoad: (root: string) => invoke<PlanFile[]>("plans_load", { root }),
   planDelete: (root: string, id: string) => invoke<void>("plan_delete", { root, id }),
-  planSave: (root: string, id: string, json: string, markdown?: string) => invoke<void>("plan_save", { root, id, json, markdown: markdown ?? null }),
+  planSave: (root: string, id: string, json: string, markdown?: string) =>
+    invoke<void>("plan_save", { root, id, json, markdown: markdown ?? null }),
   load: (root: string) => invoke<BoardState>("tasks_load", { root }),
   init: (root: string) => invoke<BoardState>("tasks_init", { root }),
   create: (root: string, title: string, description: string, status: string) =>
@@ -60,7 +64,8 @@ export const tasksApi = {
   bulk: (root: string, ops: BulkOp[]) =>
     invoke<{ state: BoardState; failed: [string, string][] }>("task_bulk", { root, ops }),
   saveSettings: (root: string, settings: BoardSettings) => invoke<Board>("tasks_save_settings", { root, settings }),
-  setQueue: (root: string, queue: string[], batch?: string[]) => invoke<Board>("tasks_set_queue", { root, queue, batch: batch ?? null }),
+  setQueue: (root: string, queue: string[], batch?: string[]) =>
+    invoke<Board>("tasks_set_queue", { root, queue, batch: batch ?? null }),
   worktreeAdd: (root: string, taskId: string, deps: string[] = []) =>
     invoke<{ path: string; branch: string; base: string; from: string[] }>("task_worktree_add", { root, taskId, deps }),
   /** `mergedPr`: GitHub says the pull request merged (with `via`: the PR's head contains the branch). */
@@ -69,18 +74,20 @@ export const tasksApi = {
   worktreeList: (root: string, sizes = true) => invoke<WorktreeEntry[]>("task_worktree_list", { root, sizes }),
   /** Remove merged, clean worktrees and branches (local + origin), except `keep`. */
   worktreeClean: (root: string, keep: string[]) => invoke<CleanReport>("task_worktree_clean", { root, keep }),
-  worktreeRemoveLeftover: (root: string, path: string) => invoke<string>("task_worktree_remove_leftover", { root, path }),
+  worktreeRemoveLeftover: (root: string, path: string) =>
+    invoke<string>("task_worktree_remove_leftover", { root, path }),
   syncBase: (root: string) => invoke<string>("task_sync_base", { root }),
   prState: (root: string, url: string) => invoke<PrState>("task_pr_state", { root, url }),
   ciWarning: (root: string) => invoke<string | null>("task_ci_warning", { root }),
-  worktreeMerge: (root: string, branch: string, requires: string[] = []) => invoke<string>("task_worktree_merge", { root, branch, requires }),
-  worktreePr: (root: string, branch: string, title: string) => invoke<string>("task_worktree_pr", { root, branch, title }),
+  worktreeMerge: (root: string, branch: string, requires: string[] = []) =>
+    invoke<string>("task_worktree_merge", { root, branch, requires }),
+  worktreePr: (root: string, branch: string, title: string) =>
+    invoke<string>("task_worktree_pr", { root, branch, title }),
   integratePrepare: (root: string, branches: string[], stamp: string) =>
     invoke<Integration>("task_integrate_prepare", { root, branches, stamp }),
   integrateLand: (root: string, branch: string, target: string, title: string) =>
     invoke<string>("task_integrate_land", { root, branch, target, title }),
-  integratePrState: (root: string, branch: string) =>
-    invoke<string>("task_integrate_pr_state", { root, branch }),
+  integratePrState: (root: string, branch: string) => invoke<string>("task_integrate_pr_state", { root, branch }),
   /** Read-only overview of every given project root (the dashboard). */
   overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
 };

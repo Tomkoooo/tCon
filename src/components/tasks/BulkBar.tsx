@@ -29,7 +29,9 @@ export function BulkBar({
   const open = ids.filter((id) => state.tasks.find((t) => t.id === id)?.status !== "done");
   const s = state.board.settings;
   const integrable = s.reviewMode !== "off" ? reviewCandidates(state).filter((t) => ids.includes(t.id)) : [];
-  const landable = state.tasks.filter((t) => ids.includes(t.id) && isVerified(t) && !isPrOpen(t) && t.status !== "done" && !prOf(t));
+  const landable = state.tasks.filter(
+    (t) => ids.includes(t.id) && isVerified(t) && !isPrOpen(t) && t.status !== "done" && !prOf(t),
+  );
   const run = (fn: () => Promise<unknown>) => () => {
     void fn();
     onClear();
@@ -68,10 +70,16 @@ export function BulkBar({
             <Icon name="notes" size={12} />
             {compact ? "Plan" : "Plan with Claude"}
           </button>
-          <button className="btn small" disabled={!open.length} title="Start an agent on each (queued when the agent limit is reached)" onClick={run(async () => {
-            for (const id of open) await startAgent(root, id);
-          })}>
-            <ClaudeMark size={11} />{compact ? "Start" : "Start agents"}
+          <button
+            className="btn small"
+            disabled={!open.length}
+            title="Start an agent on each (queued when the agent limit is reached)"
+            onClick={run(async () => {
+              for (const id of open) await startAgent(root, id);
+            })}
+          >
+            <ClaudeMark size={11} />
+            {compact ? "Start" : "Start agents"}
           </button>
           <button
             className="btn small"

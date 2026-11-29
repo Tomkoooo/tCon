@@ -67,13 +67,23 @@ pub fn parse_log(sections: &str) -> Vec<LogEntry> {
         if !inside {
             continue;
         }
-        let Some(rest) = t.strip_prefix("- ") else { continue };
-        let Some(stamp) = rest.get(..16) else { continue };
+        let Some(rest) = t.strip_prefix("- ") else {
+            continue;
+        };
+        let Some(stamp) = rest.get(..16) else {
+            continue;
+        };
         if !is_stamp(stamp) {
             continue;
         }
-        let msg = rest[16..].trim_start().trim_start_matches(['—', '–', '-']).trim();
-        out.push(LogEntry { at: stamp.to_string(), msg: msg.to_string() });
+        let msg = rest[16..]
+            .trim_start()
+            .trim_start_matches(['—', '–', '-'])
+            .trim();
+        out.push(LogEntry {
+            at: stamp.to_string(),
+            msg: msg.to_string(),
+        });
     }
     out
 }
@@ -81,7 +91,15 @@ pub fn parse_log(sections: &str) -> Vec<LogEntry> {
 pub fn overview_of(root: &str) -> ProjectOverview {
     let initialized = tcon_dir(root).is_dir();
     if !initialized {
-        return ProjectOverview { root: root.to_string(), initialized, tasks: vec![], max_agents: 1, paused: false, queued: 0, columns: vec![] };
+        return ProjectOverview {
+            root: root.to_string(),
+            initialized,
+            tasks: vec![],
+            max_agents: 1,
+            paused: false,
+            queued: 0,
+            columns: vec![],
+        };
     }
     let board = read_board(root);
     let (tasks, _) = read_tasks(root);
@@ -107,7 +125,11 @@ pub fn overview_of(root: &str) -> ProjectOverview {
         max_agents: board.settings.max_agents.max(1),
         paused: board.settings.paused,
         queued: board.run_queue.len(),
-        columns: board.columns.iter().map(|c| (c.id.clone(), c.title.clone())).collect(),
+        columns: board
+            .columns
+            .iter()
+            .map(|c| (c.id.clone(), c.title.clone()))
+            .collect(),
     }
 }
 
@@ -124,7 +146,11 @@ mod tests {
     use std::fs;
 
     fn tmp() -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("tcon-overview-{}-{}", std::process::id(), uuid::Uuid::new_v4()));
+        let d = std::env::temp_dir().join(format!(
+            "tcon-overview-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
         fs::create_dir_all(&d).unwrap();
         d
     }
@@ -140,7 +166,13 @@ mod tests {
         let s = "## Plan\n- 2026-01-01 00:00 — not in the log\n\n## Progress log\n- 2026-11-27 10:00 — Created\n- 2026-11-28 09:30 - Blocked — which db?\nfree text\n- bad line\n\n## Verification\n";
         let l = parse_log(s);
         assert_eq!(l.len(), 2);
-        assert_eq!(l[0], LogEntry { at: "2026-11-27 10:00".into(), msg: "Created".into() });
+        assert_eq!(
+            l[0],
+            LogEntry {
+                at: "2026-11-27 10:00".into(),
+                msg: "Created".into()
+            }
+        );
         assert_eq!(l[1].at, "2026-11-28 09:30");
         assert_eq!(l[1].msg, "Blocked — which db?");
     }
@@ -155,18 +187,37 @@ mod tests {
 
         let dir = root.join(".tcon/tasks");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join("T-1.md"), task("T-1", "in-progress", "blocked", "- 2026-11-02 10:00 — Started\n- 2026-11-03 11:00 — Blocked — question\n")).unwrap();
-        fs::write(dir.join("T-2.md"), task("T-2", "inbox", "idle", "- 2026-11-01 10:00 — Created\n")).unwrap();
+        fs::write(
+            dir.join("T-1.md"),
+            task(
+                "T-1",
+                "in-progress",
+                "blocked",
+                "- 2026-11-02 10:00 — Started\n- 2026-11-03 11:00 — Blocked — question\n",
+            ),
+        )
+        .unwrap();
+        fs::write(
+            dir.join("T-2.md"),
+            task("T-2", "inbox", "idle", "- 2026-11-01 10:00 — Created\n"),
+        )
+        .unwrap();
         fs::write(dir.join("notes.txt"), "ignored").unwrap();
         let o = overview_of(&r);
         assert!(o.initialized);
         assert_eq!(o.tasks.len(), 2);
         let t1 = o.tasks.iter().find(|t| t.id == "T-1").unwrap();
-        assert_eq!((t1.status.as_str(), t1.agent.as_str()), ("in-progress", "blocked"));
+        assert_eq!(
+            (t1.status.as_str(), t1.agent.as_str()),
+            ("in-progress", "blocked")
+        );
         assert_eq!(t1.log.len(), 2);
         assert_eq!(t1.log[1].msg, "Blocked — question");
         assert!(o.columns.iter().any(|(id, _)| id == "review"));
-        assert!(!root.join(".tcon/board.json").exists(), "must not write the board");
+        assert!(
+            !root.join(".tcon/board.json").exists(),
+            "must not write the board"
+        );
         let _ = fs::remove_dir_all(root);
     }
 }

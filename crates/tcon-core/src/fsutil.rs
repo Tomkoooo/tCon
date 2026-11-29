@@ -9,9 +9,19 @@ use std::time::UNIX_EPOCH;
 pub fn write_text_sync(path: &str, content: &str) -> Result<(), String> {
     // Write through symlinks to the real file so the link itself is preserved.
     let target: PathBuf = fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
-    let dir = target.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let fname = target.file_name().ok_or("invalid file path")?.to_string_lossy().into_owned();
-    let nanos = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let dir = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let fname = target
+        .file_name()
+        .ok_or("invalid file path")?
+        .to_string_lossy()
+        .into_owned();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let tmp = dir.join(format!(".{fname}.tcon-tmp-{}-{nanos}", std::process::id()));
     let res = (|| -> std::io::Result<()> {
         let mut f = fs::File::create(&tmp)?;

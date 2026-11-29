@@ -31,7 +31,9 @@ fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         cmd,
         bind: "127.0.0.1:8787".into(),
-        work: std::env::var_os("TCON_WORK").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/work")),
+        work: std::env::var_os("TCON_WORK")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/work")),
         web: None,
         allow_origins: vec![],
         tmux_socket: None,
@@ -75,17 +77,30 @@ fn main() {
         return;
     }
     if created {
-        eprintln!("Created a new token in {}. Show it with `tcon-host token`.", args.token_file.display());
+        eprintln!(
+            "Created a new token in {}. Show it with `tcon-host token`.",
+            args.token_file.display()
+        );
     }
-    let bind: SocketAddr = args.bind.parse().unwrap_or_else(|e| fail(&format!("--bind {}: {e}", args.bind)));
+    let bind: SocketAddr = args
+        .bind
+        .parse()
+        .unwrap_or_else(|e| fail(&format!("--bind {}: {e}", args.bind)));
     if let Some(web) = &args.web
         && !web.join("index.html").is_file()
     {
         fail(&format!("--web {}: no index.html there", web.display()));
     }
     let home = dirs::home_dir().unwrap_or_default();
-    let st = AppState::new(Options { work: args.work, token: tok, allow_origins: args.allow_origins, tmux_socket: args.tmux_socket, claude: args.claude, home })
-        .unwrap_or_else(|e| fail(&e));
+    let st = AppState::new(Options {
+        work: args.work,
+        token: tok,
+        allow_origins: args.allow_origins,
+        tmux_socket: args.tmux_socket,
+        claude: args.claude,
+        home,
+    })
+    .unwrap_or_else(|e| fail(&e));
 
     let rt = tokio::runtime::Runtime::new().unwrap_or_else(|e| fail(&e.to_string()));
     rt.block_on(async move {
@@ -100,13 +115,21 @@ fn main() {
                 let _ = tokio::task::spawn_blocking(move || s.sweep()).await;
             }
         });
-        let listener = tokio::net::TcpListener::bind(bind).await.unwrap_or_else(|e| fail(&format!("can't listen on {bind}: {e}")));
-        eprintln!("tcon-host listening on http://{bind} (work folder {})", st.work.display());
+        let listener = tokio::net::TcpListener::bind(bind)
+            .await
+            .unwrap_or_else(|e| fail(&format!("can't listen on {bind}: {e}")));
+        eprintln!(
+            "tcon-host listening on http://{bind} (work folder {})",
+            st.work.display()
+        );
         let app = router(st, args.web).into_make_service_with_connect_info::<SocketAddr>();
         let shutdown = async {
             let _ = tokio::signal::ctrl_c().await;
         };
-        if let Err(e) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
+        if let Err(e) = axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown)
+            .await
+        {
             fail(&e.to_string());
         }
     });

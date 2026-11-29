@@ -7,7 +7,17 @@ import { api } from "../api";
 import type { Account, AuthStatus } from "../types";
 import { findPane, profileEnv, useWorkspace } from "./workspace";
 import { isSessionId, resumeCommand, sessionsApi } from "../claudeSessions";
-import { asWindow, isLimited, limitedUntil, pruneLimits, usageCurrent, type AccountLimit, type AccountUsage, type AccountUsageByWindow, type UsageWindow } from "../accountRotation";
+import {
+  asWindow,
+  isLimited,
+  limitedUntil,
+  pruneLimits,
+  usageCurrent,
+  type AccountLimit,
+  type AccountUsage,
+  type AccountUsageByWindow,
+  type UsageWindow,
+} from "../accountRotation";
 
 export const DEFAULT_ACCOUNT: Account = { id: "default", configDir: null };
 
@@ -110,8 +120,16 @@ export const useAccounts = create<AccountsState>((set, get) => ({
       const accounts = [DEFAULT_ACCOUNT, ...extra];
       const active = await api.settingGet("claudeActiveAccount");
       const dismissed = (await api.settingGet("accountsNudgeDismissed")) === "1";
-      set({ accounts, activeId: accounts.some((a) => a.id === active) ? active! : DEFAULT_ACCOUNT.id, nudgeDismissed: dismissed || accounts.length > 1 });
-      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as { v?: number; limits?: Record<string, AccountLimit>; usage?: Record<string, AccountUsageByWindow> };
+      set({
+        accounts,
+        activeId: accounts.some((a) => a.id === active) ? active! : DEFAULT_ACCOUNT.id,
+        nudgeDismissed: dismissed || accounts.length > 1,
+      });
+      const saved = JSON.parse((await api.settingGet("claudeAccountLimits")) || "{}") as {
+        v?: number;
+        limits?: Record<string, AccountLimit>;
+        usage?: Record<string, AccountUsageByWindow>;
+      };
       if (saved.v === LIMITS_VERSION) set({ limits: saved.limits ?? {}, usage: saved.usage ?? {} });
       else if (saved.limits || saved.usage) persistLimits({}, {});
       get().pruneLimits();

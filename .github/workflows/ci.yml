@@ -22,7 +22,7 @@ permissions: {}
 
 jobs:
   frontend:
-    name: Frontend (typecheck + build)
+    name: Frontend (typecheck, lint, test, build)
     # Draft pull requests run CI once they're marked ready for review.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
@@ -48,7 +48,7 @@ jobs:
       - run: npm run check:docs
 
   rust:
-    name: Rust (clippy + test)
+    name: Rust (fmt, clippy, test)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       contents: read
@@ -75,11 +75,10 @@ jobs:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # NOTE: `cargo fmt --check` is intentionally not run yet: the code base is not
-      # rustfmt-clean. Run `cargo fmt` once, then add the check here.
-      # NOTE: clippy runs without `-D warnings` until existing warnings are fixed.
+      - name: Format
+        run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets
+        run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
 

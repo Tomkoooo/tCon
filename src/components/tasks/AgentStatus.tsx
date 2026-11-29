@@ -82,7 +82,12 @@ function Row({ e, showProject }: { e: AgentEntry; showProject: boolean }) {
         </button>
       )}
       {(live || e.view.kind === "queued") && (
-        <button className="sb-icon-btn" title={e.view.kind === "queued" ? "Remove from queue" : "Stop agent"} aria-label={e.view.kind === "queued" ? "Remove from queue" : "Stop agent"} onClick={() => void stopAgent(e.root, e.task.id)}>
+        <button
+          className="sb-icon-btn"
+          title={e.view.kind === "queued" ? "Remove from queue" : "Stop agent"}
+          aria-label={e.view.kind === "queued" ? "Remove from queue" : "Stop agent"}
+          onClick={() => void stopAgent(e.root, e.task.id)}
+        >
           <Icon name={e.view.kind === "queued" ? "close" : "stop"} size={14} />
         </button>
       )}
@@ -150,8 +155,13 @@ export function AgentStatusItem() {
                 Resume all
               </button>
             ) : (
-              <button className="btn small ghost" onClick={() => roots.forEach((r) => void stopAfterCurrent(r))} title="Running agents finish their task; no new ones start, on every board">
-                <Icon name="pause" size={12} />Stop all after this one
+              <button
+                className="btn small ghost"
+                onClick={() => roots.forEach((r) => void stopAfterCurrent(r))}
+                title="Running agents finish their task; no new ones start, on every board"
+              >
+                <Icon name="pause" size={12} />
+                Stop all after this one
               </button>
             )}
           </div>
@@ -169,7 +179,9 @@ export function AgentStatusItem() {
                       Resume
                     </button>
                   ) : (
-                    <button className="tk-link" onClick={() => void stopAfterCurrent(root)}>Stop after this one</button>
+                    <button className="tk-link" onClick={() => void stopAfterCurrent(root)}>
+                      Stop after this one
+                    </button>
                   )}
                 </div>
                 {list.map((e) => (

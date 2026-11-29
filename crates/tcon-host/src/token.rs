@@ -4,7 +4,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub fn default_path() -> PathBuf {
-    dirs::home_dir().unwrap_or_default().join(".tcon").join("host-token")
+    dirs::home_dir()
+        .unwrap_or_default()
+        .join(".tcon")
+        .join("host-token")
 }
 
 fn generate() -> Result<String, String> {
@@ -36,7 +39,10 @@ pub fn load_or_create(path: &Path) -> Result<(String, bool), String> {
             return Ok((t, false));
         }
         if !t.is_empty() {
-            return Err(format!("{} holds a token that is too short; delete it to get a new one", path.display()));
+            return Err(format!(
+                "{} holds a token that is too short; delete it to get a new one",
+                path.display()
+            ));
         }
     }
     if let Some(dir) = path.parent() {
@@ -50,8 +56,11 @@ pub fn load_or_create(path: &Path) -> Result<(String, bool), String> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o600);
     }
-    let mut f = opts.open(path).map_err(|e| format!("can't write {}: {e}", path.display()))?;
-    f.write_all(format!("{token}\n").as_bytes()).map_err(|e| e.to_string())?;
+    let mut f = opts
+        .open(path)
+        .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+    f.write_all(format!("{token}\n").as_bytes())
+        .map_err(|e| e.to_string())?;
     restrict(path)?;
     Ok((token, true))
 }
@@ -82,7 +91,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
         assert!(matches(&a, &b));
         assert!(!matches(&a, &a[1..]));

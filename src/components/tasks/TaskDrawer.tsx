@@ -3,7 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useTasks } from "../../tasks/store";
 import { startActionLabel } from "../../tasks/agentStatus";
-import { canQueue, enqueue, hasAgentChat, livePane, openAgentChat, queueActive, planTasks, projectForRoot, startAgent, stopAgent } from "../../tasks/agent";
+import {
+  canQueue,
+  enqueue,
+  hasAgentChat,
+  livePane,
+  openAgentChat,
+  queueActive,
+  planTasks,
+  projectForRoot,
+  startAgent,
+  stopAgent,
+} from "../../tasks/agent";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
 import { useWorkspace } from "../../store/workspace";

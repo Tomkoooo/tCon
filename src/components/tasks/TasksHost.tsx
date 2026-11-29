@@ -86,10 +86,8 @@ export function TasksHost() {
           <div key={alertKey(e)} className="tk-toast attn" role="alert">
             <span className="sb-pip" />
             <div className="tk-toast-body">
-              <div className="tk-toast-title">{p.kind === "resume" ? `Resume the interrupted agent on ${p.taskId}?` : `Start the agent on ${p.taskId}?`}</div>
-              <div className="tk-toast-sub" title={p.title}>
-                {p.title}
-                {multi && project ? <span className="tk-toast-proj"> · {project.name}</span> : null}
+              <div className="tk-toast-title">
+                {e.task.id} {needsText(e.paneKind)}
               </div>
               <div className="tk-toast-sub" title={e.task.title}>
                 {e.task.title}
@@ -126,7 +124,7 @@ export function TasksHost() {
                 <div className="tk-toast-title">
                   {p.kind === "resume"
                     ? `Resume the interrupted agent on ${p.taskId}?`
-                    : `Start Claude on ${p.taskId}?`}
+                    : `Start the agent on ${p.taskId}?`}
                 </div>
                 <div className="tk-toast-sub" title={p.title}>
                   {p.title}

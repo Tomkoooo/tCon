@@ -5,8 +5,15 @@
 // init, so an agent without the skill installed (or in another account) reads the same files
 // by absolute path. Keep them short: reference tasks by id and path, never paste their text.
 
-export interface PromptTask { id: string; title: string }
-export interface PromptWorktree { path: string; branch: string; base: string }
+export interface PromptTask {
+  id: string;
+  title: string;
+}
+export interface PromptWorktree {
+  path: string;
+  branch: string;
+  base: string;
+}
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const trimRoot = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -64,10 +71,18 @@ export function reviewPrompt(i: ReviewPromptInput): string {
 }
 
 export function resumePrompt(id: string, root: string): string {
-  return oneLine(`Continue tCon task ${id}: check its ## Progress log in ${trimRoot(root)}/.tcon/tasks/${id}.md and the git state, then carry on with the protocol you were following.`);
+  return oneLine(
+    `Continue tCon task ${id}: check its ## Progress log in ${trimRoot(root)}/.tcon/tasks/${id}.md and the git state, then carry on with the protocol you were following.`,
+  );
 }
 
-export function fixesBackPrompt(cardId: string, root: string, fixIds: string[], branches: string[], verifiedLabel: string): string {
+export function fixesBackPrompt(
+  cardId: string,
+  root: string,
+  fixIds: string[],
+  branches: string[],
+  verifiedLabel: string,
+): string {
   return oneLine(`
     The fixes you asked for (${fixIds.join(", ")}) are back in Review. Continue as review agent ${cardId}: merge ${branches.join(", ") || "their branches"} into the integration branch
     (git merge --no-ff), rerun the checks and continue with step 2 of ${proto(root, "review-agent.md")}; finish with the "${verifiedLabel}" label. Card: ${trimRoot(root)}/.tcon/tasks/${cardId}.md.

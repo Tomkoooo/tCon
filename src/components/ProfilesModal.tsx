@@ -18,7 +18,12 @@ import { BackgroundSection } from "./BackgroundSettings";
 import { SettingRow, SettingsGroup, SettingsSearch, SettingsSection, useSetting } from "./settingsKit";
 import { USAGE_SHOW_WEEKLY_SETTING, usageText } from "../accountRotation";
 import { AUTO_SWITCH_SETTING } from "../autoSwitch";
-import { CLOSE_AGENT_TERMINALS_SETTING, USAGE_RESERVE_5H_SETTING, USAGE_RESERVE_WEEKLY_SETTING, USAGE_RESUME_SETTING } from "../tasks/agent";
+import {
+  CLOSE_AGENT_TERMINALS_SETTING,
+  USAGE_RESERVE_5H_SETTING,
+  USAGE_RESERVE_WEEKLY_SETTING,
+  USAGE_RESUME_SETTING,
+} from "../tasks/agent";
 import { AUTO_CLEANUP_SETTING } from "../tasks/landing";
 import { BrowserSection } from "./browser/BrowserSettings";
 import { SyncSection } from "./SyncSettings";
@@ -37,9 +42,17 @@ const SECTIONS = [
   },
   { id: "claude", label: "Claude", icon: "M8 1.5l1.6 4.1 4.4.3-3.4 2.8 1.1 4.3L8 10.6 4.3 13l1.1-4.3L2 5.9l4.4-.3z" },
   { id: "integration", label: "Claude integration", icon: "M5.5 2.5v3M10.5 2.5v3M4 5.5h8v2.5a4 4 0 0 1-8 0zM8 12v2" },
-  { id: "notifications", label: "Notifications", icon: "M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0" },
+  {
+    id: "notifications",
+    label: "Notifications",
+    icon: "M4 11V7a4 4 0 0 1 8 0v4l1.5 1.5h-11zM6.5 13.5a1.5 1.5 0 0 0 3 0",
+  },
   { id: "dashboard", label: "Dashboard", icon: "M2.5 2.5v11h11M5.5 10.5V8M8.5 10.5V5.5M11.5 10.5V7" },
-  { id: "appearance", label: "Appearance", icon: "M8 1.5a6.5 6.5 0 1 0 0 13c.8 0 1.2-.5 1.2-1.1 0-.8-.6-1-.6-1.7 0-.6.5-1 1.1-1H11a3.5 3.5 0 0 0 3.5-3.5C14.5 4 11.6 1.5 8 1.5z" },
+  {
+    id: "appearance",
+    label: "Appearance",
+    icon: "M8 1.5a6.5 6.5 0 1 0 0 13c.8 0 1.2-.5 1.2-1.1 0-.8-.6-1-.6-1.7 0-.6.5-1 1.1-1H11a3.5 3.5 0 0 0 3.5-3.5C14.5 4 11.6 1.5 8 1.5z",
+  },
   { id: "terminal", label: "Terminal", icon: "M2 3h12v10H2zM4.5 6l2 2-2 2M8 10.5h3.5" },
   {
     id: "browser",
@@ -48,7 +61,11 @@ const SECTIONS = [
   },
   { id: "background", label: "Quick panel & background", icon: "M2.5 3.5h11v9h-11zM5 6.5h6M5 9.5h3.5" },
   { id: "keyboard", label: "Keyboard Shortcuts", icon: "M1.5 4h13v8h-13zM4 6.5h1m2 0h1m2 0h1M4 9.5h8" },
-  { id: "security", label: "Security", icon: "M8 1.5l5 2v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4zM5.8 8l1.6 1.6 2.9-3" },
+  {
+    id: "security",
+    label: "Security",
+    icon: "M8 1.5l5 2v4c0 3.2-2.2 5.6-5 7-2.8-1.4-5-3.8-5-7v-4zM5.8 8l1.6 1.6 2.9-3",
+  },
   { id: "sync", label: "Sync", icon: "M13 6.5A5 5 0 0 0 3.6 5M3 2.5v3h3M3 9.5a5 5 0 0 0 9.4 1.5M13 13.5v-3h-3" },
   { id: "updates", label: "Updates", icon: "M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3" },
   { id: "advanced", label: "Advanced", icon: "M3 4h10M3 8h10M3 12h10M6 2.5v3M10 6.5v3M5 10.5v3" },

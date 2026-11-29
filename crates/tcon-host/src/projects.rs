@@ -14,13 +14,18 @@ pub struct Project {
 
 /// `work` must be canonical (the host canonicalizes it at startup).
 pub fn list(work: &Path) -> Vec<Project> {
-    let Ok(rd) = fs::read_dir(work) else { return vec![] };
+    let Ok(rd) = fs::read_dir(work) else {
+        return vec![];
+    };
     let mut out: Vec<Project> = rd
         .flatten()
         .filter(|e| e.path().join(".tcon").is_dir())
         .filter_map(|e| {
             let root = e.path().canonicalize().ok()?;
-            root.starts_with(work).then(|| Project { name: e.file_name().to_string_lossy().into_owned(), root: root.to_string_lossy().into_owned() })
+            root.starts_with(work).then(|| Project {
+                name: e.file_name().to_string_lossy().into_owned(),
+                root: root.to_string_lossy().into_owned(),
+            })
         })
         .collect();
     out.sort_by_key(|p| p.name.to_lowercase());
@@ -37,9 +42,13 @@ pub fn resolve_root(work: &Path, root: &str) -> Result<String, ApiError> {
     if !p.is_absolute() {
         return Err(ApiError::bad("root must be an absolute path"));
     }
-    let canon = p.canonicalize().map_err(|_| ApiError::bad(format!("no such folder: {root}")))?;
+    let canon = p
+        .canonicalize()
+        .map_err(|_| ApiError::bad(format!("no such folder: {root}")))?;
     if canon == work || !canon.starts_with(work) || !canon.is_dir() {
-        return Err(ApiError::forbidden(format!("{root} is not a project in the work folder")));
+        return Err(ApiError::forbidden(format!(
+            "{root} is not a project in the work folder"
+        )));
     }
     Ok(canon.to_string_lossy().into_owned())
 }

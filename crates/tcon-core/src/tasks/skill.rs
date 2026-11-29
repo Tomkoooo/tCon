@@ -10,13 +10,24 @@ pub const SKILL_MD: &str = include_str!("../../../../src-tauri/resources/tcon-ta
 /// Every file of the skill folder (the core `SKILL.md` plus the on-demand files agents read per job).
 pub const SKILL_FILES: &[(&str, &str)] = &[
     ("SKILL.md", SKILL_MD),
-    ("work.md", include_str!("../../../../src-tauri/resources/tcon-tasks/work.md")),
-    ("triage.md", include_str!("../../../../src-tauri/resources/tcon-tasks/triage.md")),
-    ("review-agent.md", include_str!("../../../../src-tauri/resources/tcon-tasks/review-agent.md")),
-    ("create-tasks.md", include_str!("../../../../src-tauri/resources/tcon-tasks/create-tasks.md")),
+    (
+        "work.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/work.md"),
+    ),
+    (
+        "triage.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/triage.md"),
+    ),
+    (
+        "review-agent.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/review-agent.md"),
+    ),
+    (
+        "create-tasks.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/create-tasks.md"),
+    ),
 ];
 pub(crate) const SKILL_NAME: &str = "tcon-tasks";
-
 
 /// Write the skill into `<config_dir>/skills/tcon-tasks/SKILL.md` for each config dir.
 pub fn install_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {

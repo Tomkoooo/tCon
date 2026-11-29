@@ -27,11 +27,17 @@ pub fn bus() -> Bus {
 }
 
 pub fn board_changed(root: &str) -> HostEvent {
-    HostEvent { name: "board-changed", data: json!({ "root": root }) }
+    HostEvent {
+        name: "board-changed",
+        data: json!({ "root": root }),
+    }
 }
 
 pub fn agent(root: &str, id: &str, state: &str) -> HostEvent {
-    HostEvent { name: "agent", data: json!({ "root": root, "id": id, "state": state }) }
+    HostEvent {
+        name: "agent",
+        data: json!({ "root": root, "id": id, "state": state }),
+    }
 }
 
 /// Watches `<root>/.tcon` of each project it is given and sends `board-changed` 300 ms after
@@ -54,7 +60,10 @@ impl Watchers {
         };
         let r = roots.clone();
         std::thread::spawn(move || debounce_loop(rx, r, bus));
-        Arc::new(Self { watcher: Mutex::new(watcher), roots })
+        Arc::new(Self {
+            watcher: Mutex::new(watcher),
+            roots,
+        })
     }
 
     /// Start watching `root` (canonical) if it has a `.tcon` folder and isn't watched yet.
@@ -76,10 +85,18 @@ impl Watchers {
 }
 
 fn root_of(roots: &HashSet<PathBuf>, path: &Path) -> Option<PathBuf> {
-    roots.iter().filter(|r| path.starts_with(r.join(".tcon"))).max_by_key(|r| r.as_os_str().len()).cloned()
+    roots
+        .iter()
+        .filter(|r| path.starts_with(r.join(".tcon")))
+        .max_by_key(|r| r.as_os_str().len())
+        .cloned()
 }
 
-fn debounce_loop(rx: mpsc::Receiver<notify::Result<notify::Event>>, roots: Arc<Mutex<HashSet<PathBuf>>>, bus: Bus) {
+fn debounce_loop(
+    rx: mpsc::Receiver<notify::Result<notify::Event>>,
+    roots: Arc<Mutex<HashSet<PathBuf>>>,
+    bus: Bus,
+) {
     let mut pending: HashMap<PathBuf, Instant> = HashMap::new();
     loop {
         match rx.recv_timeout(Duration::from_millis(100)) {
@@ -97,7 +114,11 @@ fn debounce_loop(rx: mpsc::Receiver<notify::Result<notify::Event>>, roots: Arc<M
             Ok(Err(_)) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
-        let due: Vec<PathBuf> = pending.iter().filter(|(_, t)| t.elapsed() >= DEBOUNCE).map(|(r, _)| r.clone()).collect();
+        let due: Vec<PathBuf> = pending
+            .iter()
+            .filter(|(_, t)| t.elapsed() >= DEBOUNCE)
+            .map(|(r, _)| r.clone())
+            .collect();
         for r in due {
             pending.remove(&r);
             let _ = bus.send(board_changed(&r.to_string_lossy()));
@@ -112,8 +133,14 @@ mod tests {
     #[test]
     fn maps_paths_to_the_deepest_root() {
         let roots: HashSet<PathBuf> = ["/w/a", "/w/ab"].iter().map(PathBuf::from).collect();
-        assert_eq!(root_of(&roots, Path::new("/w/ab/.tcon/tasks/T-1.md")), Some(PathBuf::from("/w/ab")));
-        assert_eq!(root_of(&roots, Path::new("/w/a/.tcon/board.json")), Some(PathBuf::from("/w/a")));
+        assert_eq!(
+            root_of(&roots, Path::new("/w/ab/.tcon/tasks/T-1.md")),
+            Some(PathBuf::from("/w/ab"))
+        );
+        assert_eq!(
+            root_of(&roots, Path::new("/w/a/.tcon/board.json")),
+            Some(PathBuf::from("/w/a"))
+        );
         assert_eq!(root_of(&roots, Path::new("/w/a/src/x.rs")), None);
     }
 }

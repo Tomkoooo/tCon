@@ -1,20 +1,35 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allStreams, parsePlan, planStats, streamBranch, streamOfTask, planMarkdown, filesOverlap } from "../src/tasks/plan.ts";
+import {
+  allStreams,
+  parsePlan,
+  planStats,
+  streamBranch,
+  streamOfTask,
+  planMarkdown,
+  filesOverlap,
+} from "../src/tasks/plan.ts";
 import { nextStreamTask, scheduleStreams, type StreamInput, type StreamSched } from "../src/tasks/scheduler.ts";
 
-const plan = (over: Record<string, unknown> = {}) => JSON.stringify({
-  id: "p1", title: "Demo", status: "approved",
-  phases: [
-    { id: 1, streams: [
-      { id: "a", title: "A", tasks: ["T-1", "T-2"], files: ["src/a"], land: "pr" },
-      { id: "b", title: "B", tasks: ["T-3"], files: ["src/b"], land: "pr" },
-    ] },
-    { id: 2, streams: [{ id: "c", title: "C", tasks: ["T-4"], base: "a", files: ["src/a/x.ts"], land: "pr" }] },
-  ],
-  mergeOrder: ["a", "b", "c"], ...over,
-});
+const plan = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    id: "p1",
+    title: "Demo",
+    status: "approved",
+    phases: [
+      {
+        id: 1,
+        streams: [
+          { id: "a", title: "A", tasks: ["T-1", "T-2"], files: ["src/a"], land: "pr" },
+          { id: "b", title: "B", tasks: ["T-3"], files: ["src/b"], land: "pr" },
+        ],
+      },
+      { id: 2, streams: [{ id: "c", title: "C", tasks: ["T-4"], base: "a", files: ["src/a/x.ts"], land: "pr" }] },
+    ],
+    mergeOrder: ["a", "b", "c"],
+    ...over,
+  });
 
 test("a valid plan parses and gets branch names and stats", () => {
   const c = parsePlan(plan());
@@ -65,10 +80,19 @@ test("too-big streams only warn", () => {
 
 // ---- scheduling ----
 
-const sched = (p: ReturnType<typeof parsePlan>["plan"]): StreamSched[] => allStreams(p!).map((r) => ({ key: r.key, phase: r.phase.id, tasks: r.stream.tasks, files: r.stream.files }));
-const states = (m: Record<string, [string, string]>) => new Map(Object.entries(m).map(([id, [status, agent]]) => [id, { status, agent }]));
+const sched = (p: ReturnType<typeof parsePlan>["plan"]): StreamSched[] =>
+  allStreams(p!).map((r) => ({ key: r.key, phase: r.phase.id, tasks: r.stream.tasks, files: r.stream.files }));
+const states = (m: Record<string, [string, string]>) =>
+  new Map(Object.entries(m).map(([id, [status, agent]]) => [id, { status, agent }]));
 const todo = (...ids: string[]) => Object.fromEntries(ids.map((id) => [id, ["todo", "queued"] as [string, string]]));
-const si = (over: Partial<StreamInput>): StreamInput => ({ streams: sched(parsePlan(plan()).plan), tasks: states(todo("T-1", "T-2", "T-3", "T-4")), running: [], maxAgents: 2, paused: false, ...over });
+const si = (over: Partial<StreamInput>): StreamInput => ({
+  streams: sched(parsePlan(plan()).plan),
+  tasks: states(todo("T-1", "T-2", "T-3", "T-4")),
+  running: [],
+  maxAgents: 2,
+  paused: false,
+  ...over,
+});
 
 test("streams start in phase order, up to maxAgents", () => {
   assert.deepEqual(scheduleStreams(si({})).start, ["p1-a", "p1-b"]);
@@ -81,9 +105,19 @@ test("streams start in phase order, up to maxAgents", () => {
 });
 
 test("phase 2 starts once phase 1 is in review/done", () => {
-  const t = states({ "T-1": ["review", "done"], "T-2": ["review", "done"], "T-3": ["done", "done"], "T-4": ["todo", "queued"] });
+  const t = states({
+    "T-1": ["review", "done"],
+    "T-2": ["review", "done"],
+    "T-3": ["done", "done"],
+    "T-4": ["todo", "queued"],
+  });
   assert.deepEqual(scheduleStreams(si({ tasks: t })).start, ["p1-c"]);
-  const half = states({ ...todo("T-4"), "T-1": ["review", "done"], "T-2": ["in-progress", "running"], "T-3": ["review", "done"] });
+  const half = states({
+    ...todo("T-4"),
+    "T-1": ["review", "done"],
+    "T-2": ["in-progress", "running"],
+    "T-3": ["review", "done"],
+  });
   assert.deepEqual(scheduleStreams(si({ tasks: half, running: ["p1-a"] })).start, []);
 });
 
@@ -94,8 +128,17 @@ test("a stream with a resumable or failed session isn't started fresh; shared fi
   assert.match(r.waiting.get("p1-a")!, /resume/);
   const failed = states({ ...todo("T-2", "T-3", "T-4"), "T-1": ["in-progress", "failed"] });
   assert.match(scheduleStreams(si({ tasks: failed })).waiting.get("p1-a")!, /failed/);
-  const shared = [{ key: "x-a", phase: 1, tasks: ["T-1"], files: ["src/a"] }, { key: "x-b", phase: 1, tasks: ["T-2"], files: ["src/a/f.ts"] }];
-  const r2 = scheduleStreams({ streams: shared, tasks: states(todo("T-1", "T-2")), running: [], maxAgents: 3, paused: false });
+  const shared = [
+    { key: "x-a", phase: 1, tasks: ["T-1"], files: ["src/a"] },
+    { key: "x-b", phase: 1, tasks: ["T-2"], files: ["src/a/f.ts"] },
+  ];
+  const r2 = scheduleStreams({
+    streams: shared,
+    tasks: states(todo("T-1", "T-2")),
+    running: [],
+    maxAgents: 3,
+    paused: false,
+  });
   assert.deepEqual(r2.start, ["x-a"]);
   assert.match(r2.waiting.get("x-b")!, /same files/);
 });

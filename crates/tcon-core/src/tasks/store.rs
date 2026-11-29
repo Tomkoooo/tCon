@@ -11,13 +11,18 @@ pub(crate) const EXCLUDE_LINE: &str = ".tcon/";
 pub(crate) const EXCLUDE_COMMENT: &str = "# tCon task board (local only)";
 
 pub(crate) fn id_num(id: &str) -> u32 {
-    id.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+    id.rsplit('-')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }
 
 pub fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
     let mut tasks = Vec::new();
     let mut errors = Vec::new();
-    let Ok(rd) = fs::read_dir(tasks_dir(root)) else { return (tasks, errors) };
+    let Ok(rd) = fs::read_dir(tasks_dir(root)) else {
+        return (tasks, errors);
+    };
     let mut seen = HashSet::new();
     for ent in rd.flatten() {
         let p = ent.path();
@@ -65,7 +70,9 @@ pub(crate) fn exclude_file(root: &str) -> Option<PathBuf> {
 /// Add (`exclude = true`) or remove the `.tcon/` line in `.git/info/exclude`.
 pub fn set_exclude_in(path: &Path, exclude: bool) -> Result<(), String> {
     let cur = fs::read_to_string(path).unwrap_or_default();
-    let has = cur.lines().any(|l| l.trim() == EXCLUDE_LINE || l.trim() == "/.tcon/" || l.trim() == ".tcon");
+    let has = cur
+        .lines()
+        .any(|l| l.trim() == EXCLUDE_LINE || l.trim() == "/.tcon/" || l.trim() == ".tcon");
     let next = if exclude {
         if has {
             return Ok(());
@@ -83,7 +90,15 @@ pub fn set_exclude_in(path: &Path, exclude: bool) -> Result<(), String> {
         if !has {
             return Ok(());
         }
-        let kept: Vec<&str> = cur.lines().filter(|l| !matches!(l.trim(), EXCLUDE_LINE | "/.tcon/" | ".tcon" | EXCLUDE_COMMENT)).collect();
+        let kept: Vec<&str> = cur
+            .lines()
+            .filter(|l| {
+                !matches!(
+                    l.trim(),
+                    EXCLUDE_LINE | "/.tcon/" | ".tcon" | EXCLUDE_COMMENT
+                )
+            })
+            .collect();
         let mut s = kept.join("\n");
         if !s.is_empty() {
             s.push('\n');
@@ -147,7 +162,13 @@ pub fn load(root: &str) -> BoardState {
     let board = read_board(root);
     let (tasks, errors) = read_tasks(root);
     let columns = reconcile(&board, &tasks);
-    BoardState { board, tasks, columns, initialized, errors }
+    BoardState {
+        board,
+        tasks,
+        columns,
+        initialized,
+        errors,
+    }
 }
 
 /// The app is quitting: agents that were running or blocked (and have a Claude session to
@@ -186,7 +207,9 @@ pub fn create(root: &str, title: &str, description: &str, status: &str) -> Resul
     let _g = LOCK.lock();
     let mut board = ensure_init(root)?;
     let (tasks, _) = read_tasks(root);
-    let mut n = board.next_id.max(tasks.iter().map(|t| id_num(&t.id)).max().unwrap_or(0) + 1);
+    let mut n = board
+        .next_id
+        .max(tasks.iter().map(|t| id_num(&t.id)).max().unwrap_or(0) + 1);
     let mut id = format!("T-{n}");
     while task_path(root, &id)?.exists() {
         n += 1;
@@ -232,7 +255,11 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
         t.priority = v;
     }
     if let Some(v) = patch.labels {
-        t.labels = v.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        t.labels = v
+            .into_iter()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
     }
     if let Some(v) = patch.agent {
         t.agent = v;
@@ -250,7 +277,11 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
         t.worktree = v;
     }
     if let Some(v) = patch.depends {
-        t.depends = v.into_iter().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).collect();
+        t.depends = v
+            .into_iter()
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+            .collect();
     }
     if let Some(v) = patch.description {
         t.description = v.trim().to_string();
@@ -262,7 +293,10 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
         }
     }
     if let Some(keys) = patch.plan_keys {
-        for (k, v) in keys.into_iter().filter(|(k, _)| matches!(k.as_str(), "plan" | "phase" | "stream")) {
+        for (k, v) in keys
+            .into_iter()
+            .filter(|(k, _)| matches!(k.as_str(), "plan" | "phase" | "stream"))
+        {
             t.extra.retain(|(ek, _)| *ek != k);
             if !v.trim().is_empty() {
                 t.extra.push((k, quote(v.trim())));
@@ -286,7 +320,12 @@ pub fn move_task(root: &str, id: &str, to_col: &str, index: usize) -> Result<Boa
         }
         let mut t = read_task(root, id)?;
         if column_of(&board, &t.status) != to_col || t.status != to_col {
-            let title = board.columns.iter().find(|c| c.id == to_col).map(|c| c.title.clone()).unwrap_or_default();
+            let title = board
+                .columns
+                .iter()
+                .find(|c| c.id == to_col)
+                .map(|c| c.title.clone())
+                .unwrap_or_default();
             t.status = to_col.to_string();
             t.updated = now_iso();
             t.sections = append_log(&t.sections, &log_line(&format!("Moved to {title}")));
@@ -309,7 +348,11 @@ pub fn delete(root: &str, id: &str) -> Result<(), String> {
     }
     let mut board = read_board(root);
     let mut changed = false;
-    for v in board.order.values_mut().chain([&mut board.run_queue, &mut board.batch]) {
+    for v in board
+        .order
+        .values_mut()
+        .chain([&mut board.run_queue, &mut board.batch])
+    {
         let before = v.len();
         v.retain(|x| x != id);
         changed |= v.len() != before;
@@ -359,7 +402,10 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
                     if p.exists() {
                         fs::remove_file(&p).map_err(|e| e.to_string())?;
                     }
-                    for v in order.values_mut().chain([&mut board.run_queue, &mut board.batch]) {
+                    for v in order
+                        .values_mut()
+                        .chain([&mut board.run_queue, &mut board.batch])
+                    {
                         v.retain(|x| x != &op.id);
                     }
                     order_dirty = true;
@@ -369,14 +415,20 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
                     update_locked(root, &op.id, patch)?;
                 }
                 if let Some(col) = op.column {
-                    let Some(title) = board.columns.iter().find(|c| c.id == col).map(|c| c.title.clone()) else {
+                    let Some(title) = board
+                        .columns
+                        .iter()
+                        .find(|c| c.id == col)
+                        .map(|c| c.title.clone())
+                    else {
                         return Err(format!("unknown column: {col}"));
                     };
                     let mut t = read_task(root, &op.id)?;
                     if t.status != col {
                         t.status = col.clone();
                         t.updated = now_iso();
-                        t.sections = append_log(&t.sections, &log_line(&format!("Moved to {title}")));
+                        t.sections =
+                            append_log(&t.sections, &log_line(&format!("Moved to {title}")));
                         write_task(root, &t)?;
                     }
                     let len = order.get(&col).map(|v| v.len()).unwrap_or(0);
@@ -398,15 +450,25 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
 }
 
 /// Replace the run queue (and the current batch). Unknown ids are dropped.
-pub fn set_queue(root: &str, queue: Vec<String>, batch: Option<Vec<String>>) -> Result<Board, String> {
+pub fn set_queue(
+    root: &str,
+    queue: Vec<String>,
+    batch: Option<Vec<String>>,
+) -> Result<Board, String> {
     let _g = LOCK.lock();
     let mut board = ensure_init(root)?;
     let (tasks, _) = read_tasks(root);
     let known: HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
     let mut seen = HashSet::new();
-    board.run_queue = queue.into_iter().filter(|id| known.contains(id.as_str()) && seen.insert(id.clone())).collect();
+    board.run_queue = queue
+        .into_iter()
+        .filter(|id| known.contains(id.as_str()) && seen.insert(id.clone()))
+        .collect();
     if let Some(b) = batch {
-        board.batch = b.into_iter().filter(|id| known.contains(id.as_str())).collect();
+        board.batch = b
+            .into_iter()
+            .filter(|id| known.contains(id.as_str()))
+            .collect();
     }
     write_board(root, &board)?;
     Ok(board)

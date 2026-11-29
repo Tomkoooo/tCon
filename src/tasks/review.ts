@@ -14,26 +14,63 @@ import { prOf } from "./landingLogic";
 import { notifyTask } from "../notify";
 import type { BoardSettings, BoardState, Task } from "./types";
 import {
-  FIX_LABEL, MAX_AUTO_REVIEWS, REVIEW_LABEL, VERIFIED_LABEL, isPrOpen, isReviewCard, isVerified, openReviewCard, parseReviewInfo,
-  isWorkBranch, reviewCandidates, reviewCapped, type ReviewInfo,
+  FIX_LABEL,
+  MAX_AUTO_REVIEWS,
+  REVIEW_LABEL,
+  VERIFIED_LABEL,
+  isPrOpen,
+  isReviewCard,
+  isVerified,
+  openReviewCard,
+  parseReviewInfo,
+  isWorkBranch,
+  reviewCandidates,
+  reviewCapped,
+  type ReviewInfo,
 } from "./reviewSelect";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const note = (text: string, error = false) => useTasks.getState().setNotice(text, error);
 
 export {
-  FIX_LABEL, MAX_AUTO_REVIEWS, PR_OPEN_LABEL, REVIEW_LABEL, VERIFIED_LABEL,
-  isPrOpen, isReviewCard, isVerified, isWorkBranch, openReviewCard, parseReviewInfo, reviewCandidates, reviewCapped,
+  FIX_LABEL,
+  MAX_AUTO_REVIEWS,
+  PR_OPEN_LABEL,
+  REVIEW_LABEL,
+  VERIFIED_LABEL,
+  isPrOpen,
+  isReviewCard,
+  isVerified,
+  isWorkBranch,
+  openReviewCard,
+  parseReviewInfo,
+  reviewCandidates,
+  reviewCapped,
 } from "./reviewSelect";
 export type { ReviewInfo } from "./reviewSelect";
 
 const stampNow = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
-export function buildReviewPrompt(card: Task, root: string, info: ReviewInfo, tasks: Task[], conflicts: [string, string][], s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">): string {
+export function buildReviewPrompt(
+  card: Task,
+  root: string,
+  info: ReviewInfo,
+  tasks: Task[],
+  conflicts: [string, string][],
+  s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">,
+): string {
   return reviewPrompt({
-    cardId: card.id, root, worktree: info.worktree, branch: info.branch, base: info.base,
-    tasks: tasks.map((t) => ({ id: t.id, title: t.title, branch: t.branch })), conflicts,
-    autoFix: s.reviewAutoFix, target: s.reviewTarget, fixLabel: FIX_LABEL, verifiedLabel: VERIFIED_LABEL,
+    cardId: card.id,
+    root,
+    worktree: info.worktree,
+    branch: info.branch,
+    base: info.base,
+    tasks: tasks.map((t) => ({ id: t.id, title: t.title, branch: t.branch })),
+    conflicts,
+    autoFix: s.reviewAutoFix,
+    target: s.reviewTarget,
+    fixLabel: FIX_LABEL,
+    verifiedLabel: VERIFIED_LABEL,
   });
 }
 
@@ -52,7 +89,10 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
       .map((id) => state.tasks.find((t) => t.id === id))
       .filter((t): t is Task => !!t && t.status === "review" && isWorkBranch(t.branch) && !isReviewCard(t));
     if (!tasks.length) {
-      note("Nothing to integrate: the review agent works on Review cards that have their own tcon/ branch (a stream or a task worktree).", true);
+      note(
+        "Nothing to integrate: the review agent works on Review cards that have their own tcon/ branch (a stream or a task worktree).",
+        true,
+      );
       return false;
     }
     const s = state.board.settings;
@@ -128,21 +168,30 @@ export async function landReview(root: string, id: string): Promise<boolean> {
       return false;
     }
     // The integrated tasks plus the fix tasks the review agent merged in.
-    const sources = [...new Set([...info.tasks, ...card.depends])].map((tid) => taskById(root, tid)).filter((t): t is Task => !!t && t.id !== id);
+    const sources = [...new Set([...info.tasks, ...card.depends])]
+      .map((tid) => taskById(root, tid))
+      .filter((t): t is Task => !!t && t.id !== id);
     if (target === "push-main") {
       await finishTasks(root, sources, info, `Integrated and pushed by review agent ${id}`);
-      await useTasks.getState().update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
+      await useTasks
+        .getState()
+        .update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
     } else {
       // tCon watches the pull request (landing.ts): when it merges, the cards move to Done and
       // their worktrees and branches are removed; when it's closed, they're blocked. The card stays
       // in Review meanwhile, so its tasks stay claimed and auto mode doesn't integrate them again (T-78).
       const pr = /^https:\/\//.test(msg) ? msg : "";
-      for (const t of sources) await useTasks.getState().update(root, t.id, { pr, log: `Pull request from review agent ${id}: ${msg || "opened"}` });
+      for (const t of sources)
+        await useTasks
+          .getState()
+          .update(root, t.id, { pr, log: `Pull request from review agent ${id}: ${msg || "opened"}` });
       await useTasks.getState().update(root, id, {
         pr,
         status: pr ? "review" : "done",
         agent: pr ? "waiting" : "done",
-        log: pr ? `Pull request opened — ${msg}. Waiting for it to merge; tCon cleans up afterwards.` : `Pull request opened — ${msg || "see GitHub"}`,
+        log: pr
+          ? `Pull request opened — ${msg}. Waiting for it to merge; tCon cleans up afterwards.`
+          : `Pull request opened — ${msg || "see GitHub"}`,
       });
       void warnAboutCi(root);
     }
@@ -191,7 +240,13 @@ async function wakeWaiting(root: string, state: BoardState) {
     if (resuming.has(key)) continue;
     resuming.add(key);
     try {
-      const prompt = fixesBackPrompt(card.id, root, deps.map((d) => d!.id), deps.map((d) => d!.branch).filter(Boolean), VERIFIED_LABEL);
+      const prompt = fixesBackPrompt(
+        card.id,
+        root,
+        deps.map((d) => d!.id),
+        deps.map((d) => d!.branch).filter(Boolean),
+        VERIFIED_LABEL,
+      );
       await resumeAgent(root, card.id, "Fixes arrived", prompt);
     } finally {
       resuming.delete(key);
@@ -208,7 +263,10 @@ function warnCapped(root: string, state: BoardState) {
   if (!fresh.length) return;
   fresh.forEach((t) => warned.add(`${root}::${t.id}`));
   const ids = fresh.map((t) => t.id).join(", ");
-  note(`${ids}: already reviewed ${MAX_AUTO_REVIEWS}× without landing — auto review skips ${fresh.length === 1 ? "it" : "them"}. Use Integrate to try again.`, true);
+  note(
+    `${ids}: already reviewed ${MAX_AUTO_REVIEWS}× without landing — auto review skips ${fresh.length === 1 ? "it" : "them"}. Use Integrate to try again.`,
+    true,
+  );
 }
 let installed = false;
 
@@ -237,7 +295,8 @@ export function installReviewRuntime(): () => void {
     }
     void wakeWaiting(root, next);
     if (s.reviewMode === "auto") {
-      for (const t of next.tasks) if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+      for (const t of next.tasks)
+        if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
       if (prev && !openReviewCard(next) && !s.paused) {
         warnCapped(root, next);
         const cands = reviewCandidates(next, { auto: true });
