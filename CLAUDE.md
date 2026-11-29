@@ -11,7 +11,8 @@ contributing) are in `docs/README.md`; when you change a feature, update its gui
 
 ## Before you commit
 
-- Run `npx tsc --noEmit` and `cargo test --workspace` (CI also runs `npm run build` and `cargo clippy --workspace --all-targets`).
+- Run `npm run check`: `tsc`, oxlint, prettier, the tests, `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test --workspace` and the build
+  (the same as CI). `npm run format` and `cargo fmt --all` fix formatting.
 - Add a line under `## [Unreleased]` in `CHANGELOG.md` for every user-facing change
   (Added / Changed / Fixed / Removed / Security). Write it for users, not for reviewers. Skip pure refactors.
 - Commit only your own files, with an explicit pathspec (`git add path/…`, never `-A` or `-a`).
@@ -68,6 +69,19 @@ key is in `tauri.conf.json` → `plugins.updater.pubkey`. Don't change the key: 
 - **Shared files** (`lib.rs`, `Cargo.toml`, `tauri.conf.json`, capabilities, `ProfilesModal.tsx`,
   `App.tsx`, `commands.ts`): keep edits small and additive, re-read right before editing, and put
   feature code in its own module.
+
+## Agents ⇄ tCon (agent-first rule)
+
+tCon is driven by Claude agents as much as by people. Every board, queue, plan, agent, worktree or account feature must be:
+
+1. **Reachable by agents**: a tool in the shared registry (CLI `tcon …`, MCP and host API use the same one), or listed as UI-only
+   with a reason in `docs/agent-interface.md`. Never ship a feature that only has a button.
+2. **Described in the skill**: update `src-tauri/resources/tcon-tasks/` (SKILL.md or its reference files) in the same commit and bump
+   its `version`. `.tcon/PROTOCOL.md` and every installed copy update from it automatically.
+3. **Visible in the task files**: anything an agent needs to decide on (phase, stream, branch, PR, session, state) is a frontmatter
+   key the protocol documents, not text the UI parses.
+4. **Clean by default**: worktrees, branches, remote branches and caches tCon creates have an owner and are removed after they land.
+   Push only to land. No feature may trigger CI runs on every push.
 
 ## Security rules
 
