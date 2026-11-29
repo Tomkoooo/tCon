@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.3] - 2026-11-29
+
 ### Changed
 - `tcon-host` now runs approved plan streams (one agent session and worktree per stream, phase by phase), holds the queue while your usage reserve is exceeded, and only treats a limit message as a real limit when Claude's transcript confirms it. It also runs the review agent (integrates tasks in Review, lands verified work), starts agents with the model from `claude.model` / `claude.projectModels` in `~/.tcon/settings.json`, and can switch to the next account listed in `agents.accounts` when a board has automatic account switching on.
 - The run queue now asks the same engine that runs on `tcon-host` which tasks and plan streams start, and why the others wait. Behavior in the app is unchanged. Terminals moved to the shared core with a scrollback buffer per session, a step towards agents that keep running with no window open.
@@ -160,7 +162,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...HEAD
+[0.4.0-alpha.3]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...v0.4.0-alpha.3
 [0.4.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...v0.4.0-alpha.1
 [0.3.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.1...v0.3.0-alpha.2
