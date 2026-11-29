@@ -45,17 +45,31 @@ export function parseReviewInfo(task: Task): ReviewInfo {
  *  finished, and not already part of an open review card. */
 export function reviewCandidates(state: BoardState): Task[] {
   const claimed = new Set<string>();
-  for (const t of state.tasks) if (isReviewCard(t) && t.status !== "done") parseReviewInfo(t).tasks.forEach((id) => claimed.add(id));
+  for (const t of state.tasks)
+    if (isReviewCard(t) && t.status !== "done") parseReviewInfo(t).tasks.forEach((id) => claimed.add(id));
   return state.tasks.filter(
-    (t) => t.status === "review" && t.agent === "done" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t) && !claimed.has(t.id),
+    (t) =>
+      t.status === "review" &&
+      t.agent === "done" &&
+      /^tcon\/T-\d+$/.test(t.branch) &&
+      !isReviewCard(t) &&
+      !claimed.has(t.id),
   );
 }
 
-export const openReviewCard = (state: BoardState) => state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+export const openReviewCard = (state: BoardState) =>
+  state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
 
 const stampNow = () => new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 
-export function buildReviewPrompt(card: Task, root: string, info: ReviewInfo, tasks: Task[], conflicts: [string, string][], s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">): string {
+export function buildReviewPrompt(
+  card: Task,
+  root: string,
+  info: ReviewInfo,
+  tasks: Task[],
+  conflicts: [string, string][],
+  s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">,
+): string {
   root = trim(root);
   const list = tasks.map((t) => `${t.id} ("${oneLine(t.title)}", branch ${t.branch})`).join("; ");
   const conflictText = conflicts.length
@@ -92,13 +106,20 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
       .map((id) => state.tasks.find((t) => t.id === id))
       .filter((t): t is Task => !!t && t.status === "review" && /^tcon\/T-\d+$/.test(t.branch) && !isReviewCard(t));
     if (!tasks.length) {
-      note("Nothing to integrate: the review agent works on Review cards that have a tcon/T-n branch (isolation: Worktree per task).", true);
+      note(
+        "Nothing to integrate: the review agent works on Review cards that have a tcon/T-n branch (isolation: Worktree per task).",
+        true,
+      );
       return false;
     }
     const s = state.board.settings;
     let info;
     try {
-      info = await tasksApi.integratePrepare(root, tasks.map((t) => t.branch), stampNow());
+      info = await tasksApi.integratePrepare(
+        root,
+        tasks.map((t) => t.branch),
+        stampNow(),
+      );
     } catch (e) {
       note(`Couldn't prepare the integration: ${e}`, true);
       return false;
@@ -117,12 +138,24 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
     const title = `Review: integrate ${tasks.map((t) => t.id).join(", ")}`;
     const card = await useTasks.getState().create(root, title, lines.join("\n"), "in-progress");
     if (!card) return false;
-    await useTasks.getState().update(root, card.id, { labels: [REVIEW_LABEL], worktree: info.path, branch: info.branch, priority: "high" });
-    for (const t of tasks) await useTasks.getState().update(root, t.id, { log: `Picked up by review agent ${card.id} (integration ${info.branch})` });
+    await useTasks
+      .getState()
+      .update(root, card.id, { labels: [REVIEW_LABEL], worktree: info.path, branch: info.branch, priority: "high" });
+    for (const t of tasks)
+      await useTasks
+        .getState()
+        .update(root, t.id, { log: `Picked up by review agent ${card.id} (integration ${info.branch})` });
     const fresh = taskById(root, card.id) ?? card;
     const prompt = buildReviewPrompt(fresh, root, parseReviewInfo(fresh), tasks, info.conflicts, s);
-    const ok = await launchCustomAgent(root, fresh, info.path, prompt, `Review agent started for ${tasks.map((t) => t.id).join(", ")}`);
-    if (!ok) await useTasks.getState().update(root, card.id, { agent: "failed", log: "Couldn't start the review agent" });
+    const ok = await launchCustomAgent(
+      root,
+      fresh,
+      info.path,
+      prompt,
+      `Review agent started for ${tasks.map((t) => t.id).join(", ")}`,
+    );
+    if (!ok)
+      await useTasks.getState().update(root, card.id, { agent: "failed", log: "Couldn't start the review agent" });
     else note(`Review agent ${card.id} started for ${tasks.length} task${tasks.length === 1 ? "" : "s"}.`);
     return ok;
   } finally {
@@ -157,14 +190,23 @@ export async function landReview(root: string, id: string): Promise<boolean> {
     const sources = info.tasks.map((tid) => taskById(root, tid)).filter((t): t is Task => !!t);
     if (target === "push-main") {
       for (const t of sources) {
-        await useTasks.getState().update(root, t.id, { status: "done", log: `Integrated and pushed by review agent ${id}` });
+        await useTasks
+          .getState()
+          .update(root, t.id, { status: "done", log: `Integrated and pushed by review agent ${id}` });
         if (t.worktree) await removeTaskWorktree(root, taskById(root, t.id) ?? t);
       }
       await tasksApi.worktreeRemove(root, info.worktree, info.branch, false).catch(() => undefined);
-      await useTasks.getState().update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
+      await useTasks
+        .getState()
+        .update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
     } else {
-      for (const t of sources) await useTasks.getState().update(root, t.id, { log: `Pull request from review agent ${id}: ${msg || "opened"}` });
-      await useTasks.getState().update(root, id, { status: "done", agent: "done", log: `Pull request opened — ${msg || "see GitHub"}` });
+      for (const t of sources)
+        await useTasks
+          .getState()
+          .update(root, t.id, { log: `Pull request from review agent ${id}: ${msg || "opened"}` });
+      await useTasks
+        .getState()
+        .update(root, id, { status: "done", agent: "done", log: `Pull request opened — ${msg || "see GitHub"}` });
     }
     note(`${id}: ${msg || "landed"}`);
     return true;
@@ -180,13 +222,20 @@ async function wakeWaiting(root: string, state: BoardState) {
   for (const card of state.tasks) {
     if (!isReviewCard(card) || card.agent !== "waiting" || livePane(card)) continue;
     const deps = card.depends.map((d) => state.tasks.find((t) => t.id === d));
-    if (!deps.length || deps.some((d) => !d || !["review", "done"].includes(d.status) || d.agent === "running")) continue;
+    if (!deps.length || deps.some((d) => !d || !["review", "done"].includes(d.status) || d.agent === "running"))
+      continue;
     const key = `${root}::${card.id}`;
     if (resuming.has(key)) continue;
     resuming.add(key);
     try {
-      const prompt = oneLine(`The fixes you asked for (${deps.map((d) => d!.id).join(", ")}) are back in Review. Continue as review agent ${card.id}: merge their branches
-        (${deps.map((d) => d!.branch).filter(Boolean).join(", ") || "see their task files"}) into the integration branch with git merge --no-ff, rerun all the checks, record the results
+      const prompt =
+        oneLine(`The fixes you asked for (${deps.map((d) => d!.id).join(", ")}) are back in Review. Continue as review agent ${card.id}: merge their branches
+        (${
+          deps
+            .map((d) => d!.branch)
+            .filter(Boolean)
+            .join(", ") || "see their task files"
+        }) into the integration branch with git merge --no-ff, rerun all the checks, record the results
         in your card's ## Verification, and either wait for more fixes again (agent: waiting + depends) or finish with the "${VERIFIED_LABEL}" label, status: review, agent: done.
         Check the ## Progress log in ${trim(root)}/.tcon/tasks/${card.id}.md first.`);
       await resumeAgent(root, card.id, "Fixes arrived", prompt);
@@ -209,12 +258,23 @@ export function installReviewRuntime(): () => void {
     const s = next.board.settings;
     const before = new Map((prev?.tasks ?? []).map((t) => [t.id, t.status]));
     if (prev && s.reviewAutoFix) {
-      const fixes = next.tasks.filter((t) => t.labels.includes(FIX_LABEL) && t.status === "todo" && before.get(t.id) !== "todo" && (t.agent === "idle" || !t.agent));
-      if (fixes.length) void enqueue(root, fixes.map((t) => t.id));
+      const fixes = next.tasks.filter(
+        (t) =>
+          t.labels.includes(FIX_LABEL) &&
+          t.status === "todo" &&
+          before.get(t.id) !== "todo" &&
+          (t.agent === "idle" || !t.agent),
+      );
+      if (fixes.length)
+        void enqueue(
+          root,
+          fixes.map((t) => t.id),
+        );
     }
     void wakeWaiting(root, next);
     if (s.reviewMode === "auto") {
-      for (const t of next.tasks) if (isVerified(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+      for (const t of next.tasks)
+        if (isVerified(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
       if (prev && !openReviewCard(next) && !s.paused) {
         const cands = reviewCandidates(next);
         if (cands.length) {
@@ -222,7 +282,11 @@ export function installReviewRuntime(): () => void {
           // A short pause so tasks finishing together share one integration.
           autoTimer = window.setTimeout(() => {
             const st = useTasks.getState().boards[root]?.state;
-            if (st && st.board.settings.reviewMode === "auto" && !openReviewCard(st)) void startReview(root, reviewCandidates(st).map((t) => t.id));
+            if (st && st.board.settings.reviewMode === "auto" && !openReviewCard(st))
+              void startReview(
+                root,
+                reviewCandidates(st).map((t) => t.id),
+              );
           }, 20000);
         }
       }

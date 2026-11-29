@@ -23,7 +23,13 @@ export interface MenuOpenOpts {
 }
 
 export function useContextMenu() {
-  const [state, setState] = useState<{ x: number; y: number; items: MenuItem[]; minWidth?: number; alignEnd?: boolean } | null>(null);
+  const [state, setState] = useState<{
+    x: number;
+    y: number;
+    items: MenuItem[];
+    minWidth?: number;
+    alignEnd?: boolean;
+  } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   const open = useCallback((e: React.MouseEvent, items: MenuItem[], opts?: MenuOpenOpts) => {
@@ -83,7 +89,9 @@ export function useContextMenu() {
         ) : "custom" in item ? (
           <div key={i}>{item.custom}</div>
         ) : "header" in item ? (
-          <div key={i} className="ctx-header">{item.header}</div>
+          <div key={i} className="ctx-header">
+            {item.header}
+          </div>
         ) : (
           <div
             key={i}

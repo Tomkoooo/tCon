@@ -23,14 +23,16 @@ Project rules and code conventions (also followed by AI coding agents) are in
 
 ## Checks
 
-Run these before opening a pull request (CI runs them too):
+Run this before opening a pull request (CI runs the same things):
 
 ```sh
-npx tsc --noEmit
-npm run build
-cd src-tauri && cargo test
-cd src-tauri && cargo clippy --all-targets
+npm run check
 ```
+
+It runs `tsc --noEmit`, `oxlint`, `prettier --check`, the unit tests, `version:check`,
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and the production build.
+Fix formatting with `npm run format` and `cd src-tauri && cargo fmt`. The layer rules the linter enforces
+are in [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## Pull request workflow
 

@@ -136,8 +136,18 @@ function bump(arg, dry) {
   if (lock.packages?.[""]) lock.packages[""].version = version;
   edits[files.lock] = `${JSON.stringify(lock, null, 2)}\n`;
 
-  edits[files.cargo] = replaceOnce(read(files.cargo), /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m, `$1${version}$2`, files.cargo);
-  edits[files.cargoLock] = replaceOnce(read(files.cargoLock), /^(name = "tcon"\nversion = ")[^"]+(")/m, `$1${version}$2`, files.cargoLock);
+  edits[files.cargo] = replaceOnce(
+    read(files.cargo),
+    /^(\[package\][^[]*?^version\s*=\s*")[^"]+(")/m,
+    `$1${version}$2`,
+    files.cargo,
+  );
+  edits[files.cargoLock] = replaceOnce(
+    read(files.cargoLock),
+    /^(name = "tcon"\nversion = ")[^"]+(")/m,
+    `$1${version}$2`,
+    files.cargoLock,
+  );
   // tauri.conf.json: textual edit keeps the file's formatting
   edits[files.tauri] = replaceOnce(read(files.tauri), /^(  "version":\s*")[^"]+(")/m, `$1${version}$2`, files.tauri);
   edits[files.changelog] = changelog(read(files.changelog), version, current);
@@ -147,7 +157,8 @@ function bump(arg, dry) {
     else writeFileSync(join(root, f), text);
   }
   console.log(`${current} -> ${version}`);
-  if (!dry) console.log(`Next: fill in the CHANGELOG section for ${version}, commit ("Release v${version}") and push to main.`);
+  if (!dry)
+    console.log(`Next: fill in the CHANGELOG section for ${version}, commit ("Release v${version}") and push to main.`);
 }
 
 const args = process.argv.slice(2);

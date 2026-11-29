@@ -19,14 +19,27 @@ export function PageIcon({ src, size = 14, className }: { src?: string | null; s
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   if (!src || failed) return <Icon name="globe" size={size} className={className} />;
-  return <img className={`br-favicon${className ? ` ${className}` : ""}`} src={src} width={size} height={size} alt="" onError={() => setFailed(true)} />;
+  return (
+    <img
+      className={`br-favicon${className ? ` ${className}` : ""}`}
+      src={src}
+      width={size}
+      height={size}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /** Editor tab label parts for a browser tab. */
 export function BrowserTabIcon({ tabId }: { tabId: string }) {
   const favicon = useBrowser((s) => s.pages[tabId]?.favicon);
   const loading = useBrowser((s) => !!s.pages[tabId]?.loading);
-  return loading ? <span className="br-spinner ed-tab-icon" aria-label="Loading" /> : <PageIcon src={favicon} className="ed-tab-icon" />;
+  return loading ? (
+    <span className="br-spinner ed-tab-icon" aria-label="Loading" />
+  ) : (
+    <PageIcon src={favicon} className="ed-tab-icon" />
+  );
 }
 export function BrowserTabName({ tab }: { tab: EditorTab }) {
   const title = useBrowser((s) => s.pages[tab.id]?.title);
@@ -73,7 +86,8 @@ export function BrowserTab({ project, tab }: { project: Project; tab: EditorTab 
   }, [tab.id, project.id, patchPage]);
 
   const run = (action: "back" | "forward" | "reload" | "stop" | "devtools") => {
-    if (isReady(tab.id)) void browserApi.action(tab.id, action).catch((err) => patchPage(tab.id, { error: String(err) }));
+    if (isReady(tab.id))
+      void browserApi.action(tab.id, action).catch((err) => patchPage(tab.id, { error: String(err) }));
   };
 
   const go = (raw: string) => {
@@ -87,7 +101,8 @@ export function BrowserTab({ project, tab }: { project: Project; tab: EditorTab 
     patchPage(tab.id, { url: next, error: null, notice: null, loading: true });
     useWorkspace.getState().setEditorTabPath(project.id, tab.id, next);
     if (retry(tab.id, next)) return;
-    if (isReady(tab.id)) void browserApi.navigate(tab.id, next).catch((err) => patchPage(tab.id, { error: String(err), loading: false }));
+    if (isReady(tab.id))
+      void browserApi.navigate(tab.id, next).catch((err) => patchPage(tab.id, { error: String(err), loading: false }));
   };
 
   const loading = !!page?.loading;
@@ -96,9 +111,17 @@ export function BrowserTab({ project, tab }: { project: Project; tab: EditorTab 
       e,
       [
         { label: "Open in Default Browser", action: () => void openUrl(url).catch(() => {}) },
-        { label: "Open in tCon Chrome", title: "The managed Chrome profile, with extensions and Chrome DevTools", action: () => void openInChrome(url) },
+        {
+          label: "Open in tCon Chrome",
+          title: "The managed Chrome profile, with extensions and Chrome DevTools",
+          action: () => void openInChrome(url),
+        },
         "sep",
-        { label: "Pin to Sidebar…", title: "Add this page to the activity bar with its own icon and color", action: () => newPin(project.rootPath, { url, title: page?.title, favicon: page?.favicon }) },
+        {
+          label: "Pin to Sidebar…",
+          title: "Add this page to the activity bar with its own icon and color",
+          action: () => newPin(project.rootPath, { url, title: page?.title, favicon: page?.favicon }),
+        },
         { label: "Copy URL", action: () => void writeText(url) },
         { label: "Developer Tools", hint: "Web Inspector", action: () => run("devtools") },
       ],
@@ -114,7 +137,12 @@ export function BrowserTab({ project, tab }: { project: Project; tab: EditorTab 
         <button className="icon-btn" title="Forward" aria-label="Forward" onClick={() => run("forward")}>
           <Icon name="arrowRight" />
         </button>
-        <button className="icon-btn" title={loading ? "Stop" : "Reload"} aria-label={loading ? "Stop" : "Reload"} onClick={() => run(loading ? "stop" : "reload")}>
+        <button
+          className="icon-btn"
+          title={loading ? "Stop" : "Reload"}
+          aria-label={loading ? "Stop" : "Reload"}
+          onClick={() => run(loading ? "stop" : "reload")}
+        >
           <Icon name={loading ? "close" : "refresh"} />
         </button>
         <form
@@ -150,10 +178,20 @@ export function BrowserTab({ project, tab }: { project: Project; tab: EditorTab 
             }}
           />
         </form>
-        <button className="icon-btn" title="Developer Tools (Web Inspector)" aria-label="Developer Tools" onClick={() => run("devtools")}>
+        <button
+          className="icon-btn"
+          title="Developer Tools (Web Inspector)"
+          aria-label="Developer Tools"
+          onClick={() => run("devtools")}
+        >
           <Icon name="inspect" />
         </button>
-        <button className="icon-btn" title="Open in Default Browser" aria-label="Open in Default Browser" onClick={() => void openUrl(url).catch(() => {})}>
+        <button
+          className="icon-btn"
+          title="Open in Default Browser"
+          aria-label="Open in Default Browser"
+          onClick={() => void openUrl(url).catch(() => {})}
+        >
           <Icon name="external" />
         </button>
         <button className="icon-btn" title="More" aria-label="More" onClick={openMore}>

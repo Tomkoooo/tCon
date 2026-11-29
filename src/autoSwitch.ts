@@ -42,7 +42,7 @@ const nameOf = (id: string) => {
 /** Config dir a pane runs with (what it was started with; the active account as a fallback). */
 function paneDir(paneId: string): string | null {
   const d = paneConfigDir(paneId);
-  return d === undefined ? accountEnv().CLAUDE_CONFIG_DIR ?? null : d;
+  return d === undefined ? (accountEnv().CLAUDE_CONFIG_DIR ?? null) : d;
 }
 
 let wakeTimer: number | undefined;
@@ -76,7 +76,12 @@ async function wake() {
  * Task agents are moved by the agent runtime (it watches account switches); for other
  * sessions pass `restartPane` and the session is resumed on the new account here.
  */
-export async function handleLimit(paneId: string, message: string, resetAtSec: number | null, opts: { boardOptIn?: boolean; restartPane?: boolean } = {}): Promise<LimitOutcome> {
+export async function handleLimit(
+  paneId: string,
+  message: string,
+  resetAtSec: number | null,
+  opts: { boardOptIn?: boolean; restartPane?: boolean } = {},
+): Promise<LimitOutcome> {
   const acc = useAccounts.getState();
   const prevConfig = paneDir(paneId);
   const account = accountForConfigDir(prevConfig);
@@ -95,14 +100,19 @@ export async function handleLimit(paneId: string, message: string, resetAtSec: n
     const to = nextAccount(order, active, usable, limits, now);
     if (to) {
       await useAccounts.getState().setActive(to, { promptRestart: false });
-      void notifyTask("Claude account switched", `${nameOf(account.id)} hit its usage limit. New sessions and limited agents now use ${nameOf(to)}.`);
+      void notifyTask(
+        "Claude account switched",
+        `${nameOf(account.id)} hit its usage limit. New sessions and limited agents now use ${nameOf(to)}.`,
+      );
       outcome = { kind: "switched", to, prevConfig };
     } else {
       const next = earliestReset(order, usable, limits, now);
       if (next) scheduleWake(next.at);
       void notifyTask(
         "Every Claude account is limited",
-        next ? `tCon switches to ${nameOf(next.id)} when its limit resets (${formatReset(next.at)}).` : "No reset time is known yet. Switch accounts by hand when one is free again.",
+        next
+          ? `tCon switches to ${nameOf(next.id)} when its limit resets (${formatReset(next.at)}).`
+          : "No reset time is known yet. Switch accounts by hand when one is free again.",
       );
       return { kind: "exhausted", nextAt: next?.at ?? null };
     }
@@ -118,17 +128,27 @@ let installed = false;
 export function installAutoSwitch(): () => void {
   if (installed) return () => {};
   installed = true;
-  const off = listen<{ paneId: string; usage: { message: string; percent: number | null; resetAt: number | null } }>("pane-usage", ({ payload }) => {
-    const account = accountForConfigDir(paneDir(payload.paneId));
-    if (!account) return;
-    const { message, percent, resetAt } = payload.usage;
-    useAccounts.getState().noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() });
-  });
+  const off = listen<{ paneId: string; usage: { message: string; percent: number | null; resetAt: number | null } }>(
+    "pane-usage",
+    ({ payload }) => {
+      const account = accountForConfigDir(paneDir(payload.paneId));
+      if (!account) return;
+      const { message, percent, resetAt } = payload.usage;
+      useAccounts
+        .getState()
+        .noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() });
+    },
+  );
   // Every account limited when tCon was last closed: pick the wake-up up again.
   const resume = window.setTimeout(() => {
     const acc = useAccounts.getState();
     if (autoSwitchMode() !== "everywhere" || !isLimited(acc.limits[acc.activeId], Date.now())) return;
-    const next = earliestReset(acc.accounts.map((a) => a.id), usable, acc.limits, Date.now());
+    const next = earliestReset(
+      acc.accounts.map((a) => a.id),
+      usable,
+      acc.limits,
+      Date.now(),
+    );
     if (next) scheduleWake(next.at);
   }, 5000);
   // Expired limits drop off the chip and the account list.

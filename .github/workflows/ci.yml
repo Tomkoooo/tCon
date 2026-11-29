@@ -17,7 +17,7 @@ permissions: {}
 
 jobs:
   frontend:
-    name: Frontend (typecheck + build)
+    name: Frontend (typecheck, lint, test, build)
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -31,12 +31,15 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
       - run: npm run build
       # package.json, Cargo.toml/Cargo.lock and tauri.conf.json must carry the same version
       - run: npm run version:check
 
   rust:
-    name: Rust (clippy + test)
+    name: Rust (fmt, clippy, test)
     permissions:
       contents: read
     runs-on: ubuntu-22.04
@@ -60,16 +63,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
           toolchain: stable
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-      # NOTE: `cargo fmt --check` is intentionally not run yet: the code base is not
-      # rustfmt-clean. Run `cargo fmt` in src-tauri once, then add the check here.
-      # NOTE: clippy runs without `-D warnings` until existing warnings are fixed.
+      - name: Format
+        working-directory: src-tauri
+        run: cargo fmt --check
       - name: Clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings
       - name: Test
         working-directory: src-tauri
         run: cargo test

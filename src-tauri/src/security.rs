@@ -33,7 +33,10 @@ pub fn keychain_service(config_dir: Option<&str>) -> String {
     match config_dir.filter(|d| !d.is_empty()) {
         None => "Claude Code-credentials".to_string(),
         Some(d) => {
-            let hex: String = Sha256::digest(d.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+            let hex: String = Sha256::digest(d.as_bytes())
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
             format!("Claude Code-credentials-{}", &hex[..8])
         }
     }
@@ -45,7 +48,9 @@ pub fn keychain_service(config_dir: Option<&str>) -> String {
 /// own settings (the project env editor rejects them too).
 pub fn is_secret_env_name(name: &str) -> bool {
     let n = name.to_ascii_uppercase();
-    ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"].iter().any(|s| n.contains(s))
+    ["KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"]
+        .iter()
+        .any(|s| n.contains(s))
 }
 
 /// Inherited variables that belong to tCon's own build/launch (e.g. `npm run tauri dev`,
@@ -63,7 +68,10 @@ pub fn is_build_env_name(name: &str) -> bool {
         "APPLE_TEAM_ID",
         "KEYCHAIN_PASSWORD",
     ];
-    name.starts_with("TAURI_") || name.starts_with("npm_") || name.starts_with("NPM_CONFIG_") || EXACT.contains(&name)
+    name.starts_with("TAURI_")
+        || name.starts_with("npm_")
+        || name.starts_with("NPM_CONFIG_")
+        || EXACT.contains(&name)
 }
 
 /// Names of variables in tCon's own environment that spawned processes must not inherit.
@@ -93,7 +101,10 @@ fn resolve(p: &Path) -> PathBuf {
             }
             return out;
         }
-        match (existing.file_name().map(|s| s.to_os_string()), existing.parent()) {
+        match (
+            existing.file_name().map(|s| s.to_os_string()),
+            existing.parent(),
+        ) {
             (Some(name), Some(parent)) => {
                 rest.push(name);
                 existing = parent.to_path_buf();
@@ -128,17 +139,31 @@ pub fn check_fs_access_in(home: &Path, path: &str) -> Result<(), String> {
         return Err("empty path".into());
     }
     let p = resolve(Path::new(path));
-    let deny_dirs = [home.join(".ssh"), home.join(".gnupg"), home.join("Library/Keychains"), home.join(".claude-accounts")];
+    let deny_dirs = [
+        home.join(".ssh"),
+        home.join(".gnupg"),
+        home.join("Library/Keychains"),
+        home.join(".claude-accounts"),
+    ];
     for d in deny_dirs {
         let d = canon(d);
         if p.starts_with(&d) {
-            return Err(format!("tCon does not open files in {} (it holds credentials)", d.display()));
+            return Err(format!(
+                "tCon does not open files in {} (it holds credentials)",
+                d.display()
+            ));
         }
     }
     let home_c = canon(home.to_path_buf());
     if let Ok(rel) = p.strip_prefix(&home_c) {
-        let in_claude = rel.components().next().is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(".claude"));
-        let name = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let in_claude = rel
+            .components()
+            .next()
+            .is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(".claude"));
+        let name = p
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if in_claude && is_credential_file(&name) {
             return Err("tCon does not open Claude Code credential files".into());
         }
@@ -223,7 +248,14 @@ struct Walk {
 
 /// Walk `root` without following symlinks.
 fn walk(root: &Path) -> Walk {
-    let mut w = Walk { loose_dirs: vec![], loose_files: vec![], symlinks: vec![], credentials: vec![], scanned: 0, truncated: false };
+    let mut w = Walk {
+        loose_dirs: vec![],
+        loose_files: vec![],
+        symlinks: vec![],
+        credentials: vec![],
+        scanned: 0,
+        truncated: false,
+    };
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(rd) = fs::read_dir(&dir) else { continue };
@@ -234,7 +266,9 @@ fn walk(root: &Path) -> Walk {
             }
             w.scanned += 1;
             let p = ent.path();
-            let Ok(m) = fs::symlink_metadata(&p) else { continue };
+            let Ok(m) = fs::symlink_metadata(&p) else {
+                continue;
+            };
             let ft = m.file_type();
             let name = ent.file_name().to_string_lossy().into_owned();
             if ft.is_symlink() {
@@ -287,10 +321,18 @@ fn account_dir(home: &Path, config_dir: Option<&str>) -> PathBuf {
 /// Extra files outside the config dir that belong to the account (the default account's
 /// state file lives at ~/.claude.json).
 fn account_side_files(home: &Path, config_dir: Option<&str>) -> Vec<PathBuf> {
-    if config_dir.filter(|d| !d.is_empty()).is_none() { vec![home.join(".claude.json")] } else { vec![] }
+    if config_dir.filter(|d| !d.is_empty()).is_none() {
+        vec![home.join(".claude.json")]
+    } else {
+        vec![]
+    }
 }
 
-pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &dyn Fn(&str) -> Option<bool>) -> AccountAudit {
+pub fn audit_account_in(
+    home: &Path,
+    config_dir: Option<&str>,
+    keychain_check: &dyn Fn(&str) -> Option<bool>,
+) -> AccountAudit {
     let dir = account_dir(home, config_dir);
     let mut out = AccountAudit {
         config_dir: config_dir.map(str::to_string),
@@ -321,7 +363,10 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
     let mut loose_files = Vec::new();
     // The dir itself, and ~/.claude-accounts for extra accounts.
     let mut own_dirs = vec![dir.clone()];
-    if let Some(parent) = dir.parent().filter(|p| p.file_name().is_some_and(|n| n == ".claude-accounts")) {
+    if let Some(parent) = dir
+        .parent()
+        .filter(|p| p.file_name().is_some_and(|n| n == ".claude-accounts"))
+    {
         own_dirs.push(parent.to_path_buf());
     }
     for d in own_dirs {
@@ -335,10 +380,11 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
         }
     }
     for f in account_side_files(home, config_dir) {
-        if let Ok(m) = fs::symlink_metadata(&f) {
-            if m.is_file() && is_loose(mode_of(&m)) {
-                loose_files.push(f);
-            }
+        if let Ok(m) = fs::symlink_metadata(&f)
+            && m.is_file()
+            && is_loose(mode_of(&m))
+        {
+            loose_files.push(f);
         }
     }
 
@@ -354,14 +400,22 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
     let mut shared_creds = Vec::new();
     for (link, target) in &w.symlinks {
         let t = resolve(target);
-        let name = link.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = link
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         if is_credential_file(&name) {
             shared_creds.push(link.clone());
         } else if !t.starts_with(&shared_root) && !t.starts_with(&dir_c) {
             external.push(link.clone());
         }
     }
-    let plain: Vec<PathBuf> = w.credentials.iter().filter(|p| !shared_creds.contains(p)).cloned().collect();
+    let plain: Vec<PathBuf> = w
+        .credentials
+        .iter()
+        .filter(|p| !shared_creds.contains(p))
+        .cloned()
+        .collect();
     out.credential_files = plain.iter().map(|p| tilde(home, p)).collect();
 
     if !plain.is_empty() {
@@ -383,7 +437,9 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
         out.issues.push(Issue {
             severity: "warn",
             kind: "shared-credentials",
-            message: "A credential file is a symlink, so this account shares its login with another one.".into(),
+            message:
+                "A credential file is a symlink, so this account shares its login with another one."
+                    .into(),
             paths: examples(home, &shared_creds),
             count: shared_creds.len(),
             fixable: false,
@@ -403,7 +459,11 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
         out.issues.push(Issue {
             severity: "warn",
             kind: "loose-dir",
-            message: format!("{} director{} can be listed by other users on this Mac (should be 0700).", loose_dirs.len(), if loose_dirs.len() == 1 { "y" } else { "ies" }),
+            message: format!(
+                "{} director{} can be listed by other users on this Mac (should be 0700).",
+                loose_dirs.len(),
+                if loose_dirs.len() == 1 { "y" } else { "ies" }
+            ),
             paths: examples(home, &loose_dirs),
             count: loose_dirs.len(),
             fixable: true,
@@ -413,7 +473,11 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
         out.issues.push(Issue {
             severity: "warn",
             kind: "loose-file",
-            message: format!("{} file{} can be read by other users (should be 0600).", loose_files.len(), if loose_files.len() == 1 { "" } else { "s" }),
+            message: format!(
+                "{} file{} can be read by other users (should be 0600).",
+                loose_files.len(),
+                if loose_files.len() == 1 { "" } else { "s" }
+            ),
             paths: examples(home, &loose_files),
             count: loose_files.len(),
             fixable: true,
@@ -424,7 +488,9 @@ pub fn audit_account_in(home: &Path, config_dir: Option<&str>, keychain_check: &
 
 /// Only ~/.claude and tCon's own account dirs (~/.claude-accounts/<id>) may be chmod-ed.
 fn fixable_root(home: &Path, dir: &Path) -> bool {
-    let Ok(d) = fs::canonicalize(dir) else { return false };
+    let Ok(d) = fs::canonicalize(dir) else {
+        return false;
+    };
     let base = canon(home.join(".claude"));
     let accounts = canon(home.join(".claude-accounts"));
     d == base || d.parent() == Some(accounts.as_path())
@@ -457,13 +523,19 @@ pub fn fix_permissions_in(home: &Path, config_dirs: &[Option<String>]) -> Result
             continue;
         }
         if !fixable_root(home, &dir) {
-            return Err(format!("{} is not a Claude config dir managed by tCon", dir.display()));
+            return Err(format!(
+                "{} is not a Claude config dir managed by tCon",
+                dir.display()
+            ));
         }
         if !seen.insert(canon(dir.clone())) {
             continue;
         }
         let mut targets = vec![dir.clone()];
-        if let Some(parent) = dir.parent().filter(|p| p.file_name().is_some_and(|n| n == ".claude-accounts")) {
+        if let Some(parent) = dir
+            .parent()
+            .filter(|p| p.file_name().is_some_and(|n| n == ".claude-accounts"))
+        {
             targets.push(parent.to_path_buf());
         }
         targets.extend(account_side_files(home, cd));
@@ -471,7 +543,9 @@ pub fn fix_permissions_in(home: &Path, config_dirs: &[Option<String>]) -> Result
         targets.extend(w.loose_dirs);
         targets.extend(w.loose_files);
         for t in targets {
-            let Ok(m) = fs::symlink_metadata(&t) else { continue };
+            let Ok(m) = fs::symlink_metadata(&t) else {
+                continue;
+            };
             if m.file_type().is_symlink() {
                 continue;
             }
@@ -524,16 +598,27 @@ pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
     for item in dump.split("keychain: \"").skip(1) {
         let service = item.lines().find_map(|l| {
             let l = l.trim();
-            l.strip_prefix("\"svce\"<blob>=\"").and_then(|r| r.strip_suffix('"')).map(str::to_string)
+            l.strip_prefix("\"svce\"<blob>=\"")
+                .and_then(|r| r.strip_suffix('"'))
+                .map(str::to_string)
         });
-        let Some(service) = service.filter(|s| s.starts_with("Claude Code-credentials")) else { continue };
-        let mut acl = KeychainAcl { service, ..Default::default() };
+        let Some(service) = service.filter(|s| s.starts_with("Claude Code-credentials")) else {
+            continue;
+        };
+        let mut acl = KeychainAcl {
+            service,
+            ..Default::default()
+        };
         let mut auths = String::new();
         let mut in_apps = false;
         let mut apps: Option<Vec<String>> = None;
         let mut no_password = false;
         let mut description = String::new();
-        let flush = |auths: &str, apps: &Option<Vec<String>>, no_password: bool, description: &str, acl: &mut KeychainAcl| {
+        let flush = |auths: &str,
+                     apps: &Option<Vec<String>>,
+                     no_password: bool,
+                     description: &str,
+                     acl: &mut KeychainAcl| {
             if auths.split_whitespace().any(|a| a == "decrypt") {
                 match apps {
                     None => acl.any_application = true,
@@ -542,7 +627,12 @@ pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
                 acl.requires_password |= !no_password;
             }
             if auths.split_whitespace().any(|a| a == "partition_id") && !description.is_empty() {
-                acl.partitions.extend(description.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+                acl.partitions.extend(
+                    description
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty()),
+                );
             }
         };
         let mut started = false;
@@ -559,7 +649,10 @@ pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
                 no_password = false;
                 description.clear();
             } else if let Some(rest) = t.strip_prefix("authorizations") {
-                auths = rest.split_once(':').map(|x| x.1.to_string()).unwrap_or_default();
+                auths = rest
+                    .split_once(':')
+                    .map(|x| x.1.to_string())
+                    .unwrap_or_default();
             } else if t == "don't-require-password" {
                 no_password = true;
             } else if let Some(d) = t.strip_prefix("description: ") {
@@ -570,14 +663,16 @@ pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
             } else if t.starts_with("applications (") {
                 apps = Some(vec![]);
                 in_apps = true;
-            } else if in_apps {
-                if let Some((idx, rest)) = t.split_once(": ") {
-                    if idx.chars().all(|c| c.is_ascii_digit()) {
-                        let app = rest.trim_end_matches(" (OK)").trim_end_matches(" (status 0)").to_string();
-                        if let Some(v) = apps.as_mut() {
-                            v.push(app);
-                        }
-                    }
+            } else if in_apps
+                && let Some((idx, rest)) = t.split_once(": ")
+                && idx.chars().all(|c| c.is_ascii_digit())
+            {
+                let app = rest
+                    .trim_end_matches(" (OK)")
+                    .trim_end_matches(" (status 0)")
+                    .to_string();
+                if let Some(v) = apps.as_mut() {
+                    v.push(app);
                 }
             }
         }
@@ -593,7 +688,9 @@ pub fn parse_keychain_acls(dump: &str) -> Vec<KeychainAcl> {
 
 // ---------------------------------------------------------------- commands
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(e2s)?
 }
 
@@ -602,7 +699,10 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
 pub async fn security_audit(config_dirs: Vec<Option<String>>) -> Result<Vec<AccountAudit>, String> {
     blocking(move || {
         let h = home()?;
-        Ok(config_dirs.iter().map(|cd| audit_account_in(&h, cd.as_deref(), &keychain_has)).collect())
+        Ok(config_dirs
+            .iter()
+            .map(|cd| audit_account_in(&h, cd.as_deref(), &keychain_has))
+            .collect())
     })
     .await
 }
@@ -662,21 +762,40 @@ mod tests {
         assert_eq!(keychain_service(Some("")), "Claude Code-credentials");
         // sha256("/Users/x/.claude-accounts/abc")[..8]
         let s = keychain_service(Some("/Users/x/.claude-accounts/abc"));
-        assert!(s.starts_with("Claude Code-credentials-") && s.len() == "Claude Code-credentials-".len() + 8, "{s}");
+        assert!(
+            s.starts_with("Claude Code-credentials-")
+                && s.len() == "Claude Code-credentials-".len() + 8,
+            "{s}"
+        );
         assert_eq!(s, keychain_service(Some("/Users/x/.claude-accounts/abc")));
         // First 8 hex chars of sha256("abc"), matching what Claude Code appends.
-        assert_eq!(keychain_service(Some("abc")), "Claude Code-credentials-ba7816bf");
+        assert_eq!(
+            keychain_service(Some("abc")),
+            "Claude Code-credentials-ba7816bf"
+        );
     }
 
     #[test]
     fn env_name_classification() {
-        for n in ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "db_password", "AWS_SECRET_ACCESS_KEY", "GOOGLE_APPLICATION_CREDENTIALS"] {
+        for n in [
+            "ANTHROPIC_API_KEY",
+            "GITHUB_TOKEN",
+            "db_password",
+            "AWS_SECRET_ACCESS_KEY",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+        ] {
             assert!(is_secret_env_name(n), "{n}");
         }
         for n in ["CLAUDE_CONFIG_DIR", "NODE_ENV", "PATH", "ANTHROPIC_MODEL"] {
             assert!(!is_secret_env_name(n), "{n}");
         }
-        for n in ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_ENV_DEBUG", "npm_config__authToken", "APPLE_PASSWORD", "APPLE_CERTIFICATE"] {
+        for n in [
+            "TAURI_SIGNING_PRIVATE_KEY",
+            "TAURI_ENV_DEBUG",
+            "npm_config__authToken",
+            "APPLE_PASSWORD",
+            "APPLE_CERTIFICATE",
+        ] {
             assert!(is_build_env_name(n), "{n}");
         }
         assert!(!is_build_env_name("HOME") && !is_build_env_name("CLAUDE_CONFIG_DIR"));
@@ -685,7 +804,13 @@ mod tests {
     #[test]
     fn fs_guard_blocks_secrets_but_not_projects() {
         let home = tmp("guard");
-        for d in [".ssh", ".claude", ".claude-accounts/a1", "proj/src", ".gnupg"] {
+        for d in [
+            ".ssh",
+            ".claude",
+            ".claude-accounts/a1",
+            "proj/src",
+            ".gnupg",
+        ] {
             fs::create_dir_all(home.join(d)).unwrap();
         }
         fs::write(home.join(".ssh/id_ed25519"), "k").unwrap();
@@ -705,7 +830,10 @@ mod tests {
         assert!(ok(".claude/CLAUDE.md").is_ok());
         assert!(ok(".claude/settings.json").is_ok());
         assert!(ok("proj/src/main.rs").is_ok());
-        assert!(ok("proj/.credentials.json").is_ok(), "only Claude's credential files are special");
+        assert!(
+            ok("proj/.credentials.json").is_ok(),
+            "only Claude's credential files are special"
+        );
         assert!(check_fs_access_in(&home, "").is_err());
 
         // A symlink from a project into ~/.ssh is resolved and refused.
@@ -714,7 +842,8 @@ mod tests {
             std::os::unix::fs::symlink(home.join(".ssh"), home.join("proj/keys")).unwrap();
             assert!(ok("proj/keys/id_ed25519").is_err());
             // ...while an account's shared item that resolves into ~/.claude is fine.
-            std::os::unix::fs::symlink(home.join(".claude/CLAUDE.md"), home.join("proj/CLAUDE.md")).unwrap();
+            std::os::unix::fs::symlink(home.join(".claude/CLAUDE.md"), home.join("proj/CLAUDE.md"))
+                .unwrap();
             assert!(ok("proj/CLAUDE.md").is_ok());
         }
         fs::remove_dir_all(&home).ok();
@@ -744,7 +873,11 @@ mod tests {
         chmod(&acct.join(".credentials.json"), 0o644);
         std::os::unix::fs::symlink(base.join("projects"), acct.join("projects")).unwrap();
         std::os::unix::fs::symlink(home.join("elsewhere"), acct.join("plugins")).unwrap();
-        std::os::unix::fs::symlink(base.join(".credentials.json"), acct.join("credentials.json")).unwrap();
+        std::os::unix::fs::symlink(
+            base.join(".credentials.json"),
+            acct.join("credentials.json"),
+        )
+        .unwrap();
 
         let kc = |s: &str| Some(s == "Claude Code-credentials");
         let a = audit_account_in(&home, None, &kc);
@@ -752,7 +885,10 @@ mod tests {
         assert_eq!(a.dir_mode.as_deref(), Some("0755"));
         assert!(a.keychain.as_ref().unwrap().present);
         let kinds: Vec<&str> = a.issues.iter().map(|i| i.kind).collect();
-        assert!(kinds.contains(&"loose-dir") && kinds.contains(&"loose-file"), "{kinds:?}");
+        assert!(
+            kinds.contains(&"loose-dir") && kinds.contains(&"loose-file"),
+            "{kinds:?}"
+        );
         let lf = a.issues.iter().find(|i| i.kind == "loose-file").unwrap();
         assert_eq!(lf.count, 2, "history.jsonl + ~/.claude.json: {lf:?}");
         assert!(a.credential_files.is_empty());
@@ -761,14 +897,30 @@ mod tests {
         let b = audit_account_in(&home, Some(&dir), &kc);
         assert!(!b.keychain.as_ref().unwrap().present);
         let kinds: Vec<&str> = b.issues.iter().map(|i| i.kind).collect();
-        for k in ["plaintext-credentials", "shared-credentials", "external-symlink", "loose-dir", "loose-file"] {
+        for k in [
+            "plaintext-credentials",
+            "shared-credentials",
+            "external-symlink",
+            "loose-dir",
+            "loose-file",
+        ] {
             assert!(kinds.contains(&k), "{k} missing from {kinds:?}");
         }
-        assert_eq!(b.credential_files, vec!["~/.claude-accounts/a1/.credentials.json".to_string()]);
-        let ext = b.issues.iter().find(|i| i.kind == "external-symlink").unwrap();
+        assert_eq!(
+            b.credential_files,
+            vec!["~/.claude-accounts/a1/.credentials.json".to_string()]
+        );
+        let ext = b
+            .issues
+            .iter()
+            .find(|i| i.kind == "external-symlink")
+            .unwrap();
         assert_eq!(ext.paths, vec!["~/.claude-accounts/a1/plugins".to_string()]);
         let ld = b.issues.iter().find(|i| i.kind == "loose-dir").unwrap();
-        assert_eq!(ld.count, 2, "the account dir and ~/.claude-accounts: {ld:?}");
+        assert_eq!(
+            ld.count, 2,
+            "the account dir and ~/.claude-accounts: {ld:?}"
+        );
 
         // Fix: only chmod, contents untouched, symlinks untouched.
         let n = fix_permissions_in(&home, &[None, Some(dir.clone())]).unwrap();
@@ -780,13 +932,30 @@ mod tests {
         assert_eq!(mode(&acct), 0o700);
         assert_eq!(mode(&home.join(".claude-accounts")), 0o700);
         assert_eq!(mode(&acct.join(".credentials.json")), 0o600);
-        assert_eq!(mode(&home.join("elsewhere")), 0o755, "symlink targets outside are not touched");
-        assert_eq!(fs::read_to_string(acct.join(".credentials.json")).unwrap(), "{}");
+        assert_eq!(
+            mode(&home.join("elsewhere")),
+            0o755,
+            "symlink targets outside are not touched"
+        );
+        assert_eq!(
+            fs::read_to_string(acct.join(".credentials.json")).unwrap(),
+            "{}"
+        );
         let after = audit_account_in(&home, Some(&dir), &kc);
-        assert!(!after.issues.iter().any(|i| i.fixable), "{:?}", after.issues);
+        assert!(
+            !after.issues.iter().any(|i| i.fixable),
+            "{:?}",
+            after.issues
+        );
 
         // Refuses dirs tCon doesn't manage.
-        assert!(fix_permissions_in(&home, &[Some(home.join("elsewhere").to_string_lossy().into_owned())]).is_err());
+        assert!(
+            fix_permissions_in(
+                &home,
+                &[Some(home.join("elsewhere").to_string_lossy().into_owned())]
+            )
+            .is_err()
+        );
         fs::remove_dir_all(&home).ok();
     }
 

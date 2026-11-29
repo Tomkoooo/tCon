@@ -31,7 +31,9 @@ export interface EditorPaneProps {
 export function EditorPane(props: EditorPaneProps) {
   if (props.diff) {
     const d = props.diff;
-    return <DiffView key={`${props.root}|${d.file ?? ""}|${d.staged}`} root={props.root} file={d.file} staged={d.staged} />;
+    return (
+      <DiffView key={`${props.root}|${d.file ?? ""}|${d.staged}`} root={props.root} file={d.file} staged={d.staged} />
+    );
   }
   // Keyed by path: a path change fully remounts (and destroys the old EditorView).
   return <FileEditor key={props.path} tabId={props.tabId} path={props.path} root={props.root} />;
@@ -39,7 +41,12 @@ export function EditorPane(props: EditorPaneProps) {
 
 /** VS Code-style breadcrumb: path relative to the project root. */
 function Breadcrumb({ path, root, children }: { path: string; root: string; children?: React.ReactNode }) {
-  const rel = path === root ? root.slice(root.lastIndexOf("/") + 1) : path.startsWith(root + "/") ? path.slice(root.length + 1) : path;
+  const rel =
+    path === root
+      ? root.slice(root.lastIndexOf("/") + 1)
+      : path.startsWith(root + "/")
+        ? path.slice(root.length + 1)
+        : path;
   const parts = rel.split("/").filter(Boolean);
   return (
     <div className="ed-header">
@@ -84,12 +91,21 @@ const colorTheme = (dark: boolean) =>
         { backgroundColor: "var(--editor-selection) !important" },
       ".cm-activeLine": { backgroundColor: "var(--editor-line-highlight)" },
       ".cm-selectionMatch": { backgroundColor: "var(--editor-match)" },
-      "&.cm-focused .cm-matchingBracket, &.cm-focused .cm-nonmatchingBracket": { backgroundColor: "var(--editor-bracket-match)" },
+      "&.cm-focused .cm-matchingBracket, &.cm-focused .cm-nonmatchingBracket": {
+        backgroundColor: "var(--editor-bracket-match)",
+      },
       ".cm-gutters": { backgroundColor: "var(--editor-gutter-bg)", color: "var(--editor-line-number)", border: "none" },
       ".cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--editor-line-number-active)" },
       ".cm-foldPlaceholder": { backgroundColor: "transparent", border: "none", color: "var(--editor-fold)" },
-      ".cm-tooltip, .cm-panels": { backgroundColor: "var(--menu-bg)", color: "var(--menu-fg)", border: "1px solid var(--menu-border)" },
-      ".cm-tooltip-autocomplete > ul > li[aria-selected]": { backgroundColor: "var(--menu-selection-bg)", color: "var(--menu-selection-fg)" },
+      ".cm-tooltip, .cm-panels": {
+        backgroundColor: "var(--menu-bg)",
+        color: "var(--menu-fg)",
+        border: "1px solid var(--menu-border)",
+      },
+      ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+        backgroundColor: "var(--menu-selection-bg)",
+        color: "var(--menu-selection-fg)",
+      },
       ".cm-searchMatch": { backgroundColor: "var(--editor-match)", outline: "1px solid var(--accent)" },
       ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--editor-selection)" },
     },
@@ -111,7 +127,9 @@ function useFsChanged(handler: (ev: FsChangedEvent) => void) {
         if (disposed) u();
         else unlisten = u;
       })
-      .catch(() => { /* not running inside Tauri */ });
+      .catch(() => {
+        /* not running inside Tauri */
+      });
     return () => {
       disposed = true;
       unlisten?.();
@@ -188,43 +206,63 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
   useEffect(() => {
     let cancelled = false;
     setLoad({ kind: "loading" });
-    api.fsReadText(path).then((fc) => {
-      if (cancelled) return;
-      if (fc.isBinary) { setLoad({ kind: "binary", size: fc.size }); return; }
-      if (fc.tooLarge) { setLoad({ kind: "tooLarge", size: fc.size }); return; }
-      const host = hostRef.current;
-      if (!host) return;
-      const state = EditorState.create({
-        doc: fc.content,
-        extensions: [
-          Prec.highest(keymap.of([{ key: "Mod-s", preventDefault: true, run: () => { void saveRef.current(); return true; } }])),
-          basicSetup,
-          languageFor(path),
-          baseTheme,
-          themeComp.current.of(themeFor(darkRef.current)),
-          EditorView.updateListener.of((u) => {
-            if (!u.docChanged) return;
-            const saved = savedDocRef.current;
-            setDirty(saved ? !u.state.doc.eq(saved) : true);
-            if (isMd) {
-              clearTimeout(previewTimer.current);
-              previewTimer.current = setTimeout(() => setPreviewSrc(u.state.doc.toString()), 150);
-            }
-          }),
-        ],
+    api
+      .fsReadText(path)
+      .then((fc) => {
+        if (cancelled) return;
+        if (fc.isBinary) {
+          setLoad({ kind: "binary", size: fc.size });
+          return;
+        }
+        if (fc.tooLarge) {
+          setLoad({ kind: "tooLarge", size: fc.size });
+          return;
+        }
+        const host = hostRef.current;
+        if (!host) return;
+        const state = EditorState.create({
+          doc: fc.content,
+          extensions: [
+            Prec.highest(
+              keymap.of([
+                {
+                  key: "Mod-s",
+                  preventDefault: true,
+                  run: () => {
+                    void saveRef.current();
+                    return true;
+                  },
+                },
+              ]),
+            ),
+            basicSetup,
+            languageFor(path),
+            baseTheme,
+            themeComp.current.of(themeFor(darkRef.current)),
+            EditorView.updateListener.of((u) => {
+              if (!u.docChanged) return;
+              const saved = savedDocRef.current;
+              setDirty(saved ? !u.state.doc.eq(saved) : true);
+              if (isMd) {
+                clearTimeout(previewTimer.current);
+                previewTimer.current = setTimeout(() => setPreviewSrc(u.state.doc.toString()), 150);
+              }
+            }),
+          ],
+        });
+        savedDocRef.current = state.doc;
+        viewRef.current?.destroy();
+        viewRef.current = new EditorView({ state, parent: host });
+        const created = viewRef.current;
+        requestAnimationFrame(() => created.requestMeasure());
+        setPreviewSrc(fc.content);
+        setDirty(false);
+        setLoad({ kind: "ready" });
+        requestAnimationFrame(() => applyReveal(path, created));
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setLoad({ kind: "error", message: String(e) });
       });
-      savedDocRef.current = state.doc;
-      viewRef.current?.destroy();
-      viewRef.current = new EditorView({ state, parent: host });
-      const created = viewRef.current;
-      requestAnimationFrame(() => created.requestMeasure());
-      setPreviewSrc(fc.content);
-      setDirty(false);
-      setLoad({ kind: "ready" });
-      requestAnimationFrame(() => applyReveal(path, created));
-    }).catch((e: unknown) => {
-      if (!cancelled) setLoad({ kind: "error", message: String(e) });
-    });
     return () => {
       cancelled = true;
       clearTimeout(previewTimer.current);
@@ -242,34 +280,40 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
     viewRef.current?.dispatch({ effects: themeComp.current.reconfigure(themeFor(dark)) });
   }, [dark]);
 
-  const reloadFromDisk = useCallback(async (force: boolean) => {
-    const view = viewRef.current;
-    if (!view) return;
-    let content: string;
-    try {
-      const fc = await api.fsReadText(path);
-      if (fc.isBinary || fc.tooLarge) return;
-      content = fc.content;
-    } catch {
-      return; // deleted or unreadable — keep the buffer
-    }
-    if (viewRef.current !== view) return;
-    const saved = savedDocRef.current;
-    if (!force && saved && saved.toString() === content) return; // our own save, or no real change
-    if (!force && dirtyRef.current) { setDiskChanged(true); return; }
-    if (view.state.doc.toString() !== content) {
-      const sel = view.state.selection.main;
-      const head = Math.min(sel.head, content.length);
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: content },
-        selection: { anchor: head },
-      });
-    }
-    savedDocRef.current = view.state.doc;
-    setDirty(false);
-    setDiskChanged(false);
-    if (isMd) setPreviewSrc(content);
-  }, [path, isMd]);
+  const reloadFromDisk = useCallback(
+    async (force: boolean) => {
+      const view = viewRef.current;
+      if (!view) return;
+      let content: string;
+      try {
+        const fc = await api.fsReadText(path);
+        if (fc.isBinary || fc.tooLarge) return;
+        content = fc.content;
+      } catch {
+        return; // deleted or unreadable — keep the buffer
+      }
+      if (viewRef.current !== view) return;
+      const saved = savedDocRef.current;
+      if (!force && saved && saved.toString() === content) return; // our own save, or no real change
+      if (!force && dirtyRef.current) {
+        setDiskChanged(true);
+        return;
+      }
+      if (view.state.doc.toString() !== content) {
+        const sel = view.state.selection.main;
+        const head = Math.min(sel.head, content.length);
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: content },
+          selection: { anchor: head },
+        });
+      }
+      savedDocRef.current = view.state.doc;
+      setDirty(false);
+      setDiskChanged(false);
+      if (isMd) setPreviewSrc(content);
+    },
+    [path, isMd],
+  );
 
   useFsChanged((ev) => {
     // Empty `paths` = the watcher lost events and asks for a full rescan.
@@ -303,7 +347,11 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
         {isMd && ready && (
           <div className="ed-seg" role="group" aria-label="Markdown view mode">
             {(["edit", "split", "preview"] as const).map((m) => (
-              <button key={m} className={`ed-seg-btn${mdMode === m ? " ed-seg-active" : ""}`} onClick={() => setMdMode(m)}>
+              <button
+                key={m}
+                className={`ed-seg-btn${mdMode === m ? " ed-seg-active" : ""}`}
+                onClick={() => setMdMode(m)}
+              >
                 {m === "edit" ? "Edit" : m === "split" ? "Split" : "Preview"}
               </button>
             ))}
@@ -316,15 +364,21 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
         <div className="ed-banner ed-banner-warn">
           <span>File changed on disk.</span>
           <span className="ed-spacer" />
-          <button className="ed-btn" onClick={() => void reloadFromDisk(true)}>Reload</button>
-          <button className="ed-btn" onClick={() => setDiskChanged(false)}>Keep mine</button>
+          <button className="ed-btn" onClick={() => void reloadFromDisk(true)}>
+            Reload
+          </button>
+          <button className="ed-btn" onClick={() => setDiskChanged(false)}>
+            Keep mine
+          </button>
         </div>
       )}
       {saveError && (
         <div className="ed-banner ed-banner-error">
           <span>Save failed: {saveError}</span>
           <span className="ed-spacer" />
-          <button className="ed-btn" onClick={() => setSaveError(null)}>Dismiss</button>
+          <button className="ed-btn" onClick={() => setSaveError(null)}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -332,7 +386,9 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
         {load.kind === "loading" && <div className="ed-message">Loading…</div>}
         {load.kind === "error" && <div className="ed-message ed-message-error">{load.message}</div>}
         {load.kind === "binary" && <div className="ed-message">Binary file ({formatSize(load.size)}) — not shown.</div>}
-        {load.kind === "tooLarge" && <div className="ed-message">File is too large to open ({formatSize(load.size)}).</div>}
+        {load.kind === "tooLarge" && (
+          <div className="ed-message">File is too large to open ({formatSize(load.size)}).</div>
+        )}
         <div className={`ed-split${ready ? "" : " ed-hidden"}`}>
           <div ref={hostRef} className={`ed-cm${showEditor ? "" : " ed-hidden"}`} />
           {showPreview && (
@@ -350,10 +406,19 @@ const MAX_DIFF_LINES = 20000;
 
 export function lineClass(line: string): string {
   if (line.startsWith("@@")) return "ed-diff-hunk";
-  if (line.startsWith("diff ") || line.startsWith("index ") || line.startsWith("+++ ") || line.startsWith("--- ")
-    || line.startsWith("new file") || line.startsWith("deleted file") || line.startsWith("similarity ")
-    || line.startsWith("rename ") || line.startsWith("old mode") || line.startsWith("new mode")
-    || line.startsWith("Binary files")) {
+  if (
+    line.startsWith("diff ") ||
+    line.startsWith("index ") ||
+    line.startsWith("+++ ") ||
+    line.startsWith("--- ") ||
+    line.startsWith("new file") ||
+    line.startsWith("deleted file") ||
+    line.startsWith("similarity ") ||
+    line.startsWith("rename ") ||
+    line.startsWith("old mode") ||
+    line.startsWith("new mode") ||
+    line.startsWith("Binary files")
+  ) {
     return "ed-diff-meta";
   }
   if (line.startsWith("+")) return "ed-diff-add";
@@ -369,13 +434,16 @@ function DiffView({ root, file, staged }: { root: string; file: string | null; s
 
   const load = useCallback(() => {
     const g = ++gen.current;
-    api.gitDiff(root, file, staged).then((t) => {
-      if (g !== gen.current) return;
-      setText(t);
-      setError(null);
-    }).catch((e: unknown) => {
-      if (g === gen.current) setError(String(e));
-    });
+    api
+      .gitDiff(root, file, staged)
+      .then((t) => {
+        if (g !== gen.current) return;
+        setText(t);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (g === gen.current) setError(String(e));
+      });
   }, [root, file, staged]);
 
   useEffect(() => {
@@ -403,8 +471,13 @@ function DiffView({ root, file, staged }: { root: string; file: string | null; s
   return (
     <div className="ed-root">
       <Breadcrumb path={file ? `${root}/${file}` : root} root={root}>
-        <span className="ed-dim">{file ? "" : "All files · "}{staged ? "Staged" : "Working tree"}</span>
-        <button className="ed-btn" onClick={load}>Reload</button>
+        <span className="ed-dim">
+          {file ? "" : "All files · "}
+          {staged ? "Staged" : "Working tree"}
+        </span>
+        <button className="ed-btn" onClick={load}>
+          Reload
+        </button>
       </Breadcrumb>
       <div className="ed-body">
         {error && <div className="ed-message ed-message-error">{error}</div>}
@@ -413,7 +486,9 @@ function DiffView({ root, file, staged }: { root: string; file: string | null; s
         {!error && lines.length > 0 && (
           <div className="ed-diff">
             {shown.map((l, i) => (
-              <div key={i} className={`ed-diff-line ${lineClass(l)}`}>{l || " "}</div>
+              <div key={i} className={`ed-diff-line ${lineClass(l)}`}>
+                {l || " "}
+              </div>
             ))}
             {lines.length > MAX_DIFF_LINES && (
               <div className="ed-diff-line ed-diff-meta">… {lines.length - MAX_DIFF_LINES} more lines not shown</div>

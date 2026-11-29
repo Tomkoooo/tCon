@@ -47,34 +47,84 @@ export function livePane(task: Task): string | null {
   return found && !found[1].exited ? task.paneId : null;
 }
 
-export type AgentViewKind = "none" | "queued" | "planning" | "working" | "waiting" | "blocked" | "interrupted" | "limited" | "done" | "failed" | "detached";
-export interface AgentView { kind: AgentViewKind; label: string; title: string }
+export type AgentViewKind =
+  | "none"
+  | "queued"
+  | "planning"
+  | "working"
+  | "waiting"
+  | "blocked"
+  | "interrupted"
+  | "limited"
+  | "done"
+  | "failed"
+  | "detached";
+export interface AgentView {
+  kind: AgentViewKind;
+  label: string;
+  title: string;
+}
 
 /** What to show for a task's agent: the file's `agent:` state refined by the live pane status. */
 export function agentView(task: Task, pane: PaneStatus | undefined, alive: boolean): AgentView {
   const a = task.agent;
-  if (alive && pane?.state === "blocked") return { kind: "blocked", label: "Needs you", title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}` };
-  if (a === "blocked") return { kind: "blocked", label: "Blocked", title: "The agent is blocked and asked a question (see the progress log)" };
-  if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return { kind: "failed", label: "Failed", title: "The agent failed — see the progress log" };
+  if (alive && pane?.state === "blocked")
+    return {
+      kind: "blocked",
+      label: "Needs you",
+      title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}`,
+    };
+  if (a === "blocked")
+    return {
+      kind: "blocked",
+      label: "Blocked",
+      title: "The agent is blocked and asked a question (see the progress log)",
+    };
+  if (a === "failed" || (alive && pane?.state === "error" && a === "running"))
+    return { kind: "failed", label: "Failed", title: "The agent failed — see the progress log" };
   if (a === "queued") return { kind: "queued", label: "Queued", title: "Waiting for a free agent slot" };
-  if (a === "interrupted") return { kind: "interrupted", label: "Interrupted", title: "The agent's session ended unexpectedly (app closed, restart, crash); it can resume where it left off" };
-  if (a === "limited") return { kind: "limited", label: "Usage limit", title: "Paused by a Claude usage limit; resumes after the reset or when the account switches (by hand or with auto-switch)" };
+  if (a === "interrupted")
+    return {
+      kind: "interrupted",
+      label: "Interrupted",
+      title: "The agent's session ended unexpectedly (app closed, restart, crash); it can resume where it left off",
+    };
+  if (a === "limited")
+    return {
+      kind: "limited",
+      label: "Usage limit",
+      title:
+        "Paused by a Claude usage limit; resumes after the reset or when the account switches (by hand or with auto-switch)",
+    };
   if (a === "planning") {
-    if (task.paneId && !alive) return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
+    if (task.paneId && !alive)
+      return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
     return { kind: "planning", label: "Planning", title: "Claude is planning this task (no code changes)" };
   }
-  if (a === "waiting") return { kind: "queued", label: "Waiting for fixes", title: "The review agent created fix tasks and continues when they reach Review" };
+  if (a === "waiting")
+    return {
+      kind: "queued",
+      label: "Waiting for fixes",
+      title: "The review agent created fix tasks and continues when they reach Review",
+    };
   if (a === "done") return { kind: "done", label: "Agent done", title: "Claude finished this task" };
   if (a === "running") {
-    if (!task.paneId) return { kind: "working", label: "Working", title: "A Claude session outside tCon is working on this" };
+    if (!task.paneId)
+      return { kind: "working", label: "Working", title: "A Claude session outside tCon is working on this" };
     if (!alive) return { kind: "detached", label: "Session ended", title: "The agent's terminal is gone" };
-    if (pane?.state === "idle" || pane?.state === "done") return { kind: "waiting", label: "Waiting", title: "Claude finished its turn — open the terminal to continue" };
+    if (pane?.state === "idle" || pane?.state === "done")
+      return { kind: "waiting", label: "Waiting", title: "Claude finished its turn — open the terminal to continue" };
     return { kind: "working", label: "Working", title: pane?.title || "Claude is working on this task" };
   }
   return { kind: "none", label: "", title: "" };
 }
 
-export interface WorktreeInfo { path: string; branch: string; base: string; from?: string[] }
+export interface WorktreeInfo {
+  path: string;
+  branch: string;
+  base: string;
+  from?: string[];
+}
 
 export function buildPrompt(task: Task, root: string, mode: AgentMode = "work", wt?: WorktreeInfo): string {
   if (mode === "plan") return buildPlanPrompt([task], root);
@@ -138,7 +188,12 @@ function busyCount(state: BoardState): number {
  *  Then "Add to queue" is offered next to "start now". */
 export function queueActive(state: BoardState | null | undefined): boolean {
   if (!state) return false;
-  return !!state.board.settings.paused || state.tasks.some((t) => t.agent === "queued" || (["running", "blocked", "planning"].includes(t.agent) && !!livePane(t)));
+  return (
+    !!state.board.settings.paused ||
+    state.tasks.some(
+      (t) => t.agent === "queued" || (["running", "blocked", "planning"].includes(t.agent) && !!livePane(t)),
+    )
+  );
 }
 
 /** An open task that can join the run queue: not queued, no live agent, and no interrupted
@@ -154,12 +209,19 @@ export function canQueue(task: Task): boolean {
 export function queueOrder(state: BoardState): string[] {
   const queued = new Map(state.tasks.filter((t) => t.agent === "queued").map((t) => [t.id, t]));
   const out = (state.board.runQueue ?? []).filter((id) => queued.has(id));
-  const rest = [...queued.values()].filter((t) => !out.includes(t.id)).sort((a, b) => a.updated.localeCompare(b.updated));
+  const rest = [...queued.values()]
+    .filter((t) => !out.includes(t.id))
+    .sort((a, b) => a.updated.localeCompare(b.updated));
   return [...out, ...rest.map((t) => t.id)];
 }
 
 function schedTasks(state: BoardState): Map<string, SchedTask> {
-  return new Map(state.tasks.map((t) => [t.id, { id: t.id, status: t.status, agent: t.agent, priority: t.priority, meta: planMeta(t) }]));
+  return new Map(
+    state.tasks.map((t) => [
+      t.id,
+      { id: t.id, status: t.status, agent: t.agent, priority: t.priority, meta: planMeta(t) },
+    ]),
+  );
 }
 
 export function schedInput(state: BoardState, oneShotRun = false): SchedInput {
@@ -220,7 +282,11 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   if (mode === "work" && settings?.isolation === "worktree" && hasBackend()) {
     try {
       // Unmerged dependency branches are the starting point, so their code is in the worktree.
-      wt = await tasksApi.worktreeAdd(project.rootPath, task.id, planMeta(task).depends.map((d) => `tcon/${d}`));
+      wt = await tasksApi.worktreeAdd(
+        project.rootPath,
+        task.id,
+        planMeta(task).depends.map((d) => `tcon/${d}`),
+      );
     } catch (e) {
       useTasks.getState().setNotice(`${task.id}: couldn't create a worktree (${e}). Not started.`, true);
       await useTasks.getState().update(root, task.id, { agent: "failed", log: `Couldn't create a git worktree: ${e}` });
@@ -247,19 +313,36 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   });
   if (!paneId) return false;
   if (mode === "plan") {
-    await useTasks.getState().update(root, task.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
+    await useTasks
+      .getState()
+      .update(root, task.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
     return true;
   }
   const status = task.status === "inbox" || task.status === "todo" ? "in-progress" : undefined;
   const wtPatch = wt ? { worktree: wt.path, branch: wt.branch } : {};
   retries.delete(keyOf(root, task.id));
-  await useTasks.getState().update(root, task.id, { agent: "running", paneId, status, session, ...wtPatch, log: wt ? `Claude agent started in tCon (worktree ${wt.branch}${wt.from?.length ? `, based on ${wt.from.join(" + ")}` : ""})` : "Claude agent started in tCon" });
+  await useTasks.getState().update(root, task.id, {
+    agent: "running",
+    paneId,
+    status,
+    session,
+    ...wtPatch,
+    log: wt
+      ? `Claude agent started in tCon (worktree ${wt.branch}${wt.from?.length ? `, based on ${wt.from.join(" + ")}` : ""})`
+      : "Claude agent started in tCon",
+  });
   return true;
 }
 
 /** Start a Claude agent for a card with a custom prompt in `cwd` (the review agent). It gets
  *  its own session id, so it can be resumed like any task agent. */
-export async function launchCustomAgent(root: string, task: Task, cwd: string, prompt: string, log: string): Promise<boolean> {
+export async function launchCustomAgent(
+  root: string,
+  task: Task,
+  cwd: string,
+  prompt: string,
+  log: string,
+): Promise<boolean> {
   const project = projectForRoot(root);
   if (!project) return false;
   const key = keyOf(root, task.id);
@@ -271,7 +354,13 @@ export async function launchCustomAgent(root: string, task: Task, cwd: string, p
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const session = crypto.randomUUID();
     const cmd = `cd ${shq(cwd)} && claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
-    const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: `${task.id} · ${oneLine(task.title)}`.slice(0, 60), ephemeral: true, ...AGENT_TAB });
+    const paneId = useWorkspace.getState().addTerminal(project.id, {
+      claude: true,
+      command: cmd,
+      title: `${task.id} · ${oneLine(task.title)}`.slice(0, 60),
+      ephemeral: true,
+      ...AGENT_TAB,
+    });
     if (!paneId) return false;
     await useTasks.getState().update(root, task.id, { agent: "running", paneId, session, log });
     return true;
@@ -305,7 +394,10 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
   }
   const tasks = ids
     .map((id) => state.tasks.find((t) => t.id === id))
-    .filter((t): t is Task => !!t && t.status !== "done" && !(livePane(t) && ["running", "blocked", "planning"].includes(t.agent)));
+    .filter(
+      (t): t is Task =>
+        !!t && t.status !== "done" && !(livePane(t) && ["running", "blocked", "planning"].includes(t.agent)),
+    );
   if (!tasks.length) return 0;
   if (hasBackend()) await tasksApi.init(root).catch(() => {});
   const model = projectModel(project);
@@ -317,10 +409,22 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
     keys.forEach((k) => busyKeys.add(k));
     try {
       const cmd = `cd ${shq(project.rootPath)} && claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath))}`;
-      const title = group.length === 1 ? `Plan ${group[0].id} · ${oneLine(group[0].title)}` : `Plan ${group.map((t) => t.id).join(", ")}`;
-      const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: title.slice(0, 60), ephemeral: true, ...AGENT_TAB });
+      const title =
+        group.length === 1
+          ? `Plan ${group[0].id} · ${oneLine(group[0].title)}`
+          : `Plan ${group.map((t) => t.id).join(", ")}`;
+      const paneId = useWorkspace.getState().addTerminal(project.id, {
+        claude: true,
+        command: cmd,
+        title: title.slice(0, 60),
+        ephemeral: true,
+        ...AGENT_TAB,
+      });
       if (!paneId) continue;
-      for (const t of group) await useTasks.getState().update(root, t.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
+      for (const t of group)
+        await useTasks
+          .getState()
+          .update(root, t.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
       started += group.length;
     } finally {
       keys.forEach((k) => busyKeys.delete(k));
@@ -365,10 +469,16 @@ export async function enqueue(root: string, ids: string[], position?: string): P
   });
   if (!fresh.length) return;
   for (const id of fresh) {
-    if (byId.get(id)?.agent !== "queued") await store.update(root, id, { agent: "queued", log: "Queued for a Claude agent" });
+    if (byId.get(id)?.agent !== "queued")
+      await store.update(root, id, { agent: "queued", log: "Queued for a Claude agent" });
   }
   const cur = useTasks.getState().boards[root]?.state ?? state;
-  const order = insertIntoQueue(queueOrder(cur).filter((id) => !fresh.includes(id)), fresh, position ?? cur.board.settings.pickupPosition ?? "end", (id) => byId.get(id)?.priority ?? "none");
+  const order = insertIntoQueue(
+    queueOrder(cur).filter((id) => !fresh.includes(id)),
+    fresh,
+    position ?? cur.board.settings.pickupPosition ?? "end",
+    (id) => byId.get(id)?.priority ?? "none",
+  );
   await store.setQueue(root, order);
   void pumpQueue(root);
 }
@@ -406,7 +516,8 @@ export async function resumeQueue(root: string): Promise<void> {
 export async function startNextOnly(root: string): Promise<void> {
   root = trim(root);
   oneShot.add(root);
-  if (!useTasks.getState().boards[root]?.state?.board.settings.paused) await useTasks.getState().saveSettings(root, { paused: true });
+  if (!useTasks.getState().boards[root]?.state?.board.settings.paused)
+    await useTasks.getState().saveSettings(root, { paused: true });
   void pumpQueue(root);
 }
 
@@ -423,7 +534,8 @@ export async function stopAllNow(root: string): Promise<void> {
 }
 
 /** Roots of loaded boards (for the global stop / resume). */
-export const boardRoots = () => Object.keys(useTasks.getState().boards).filter((r) => useTasks.getState().boards[r]?.state && projectForRoot(r));
+export const boardRoots = () =>
+  Object.keys(useTasks.getState().boards).filter((r) => useTasks.getState().boards[r]?.state && projectForRoot(r));
 
 /** Notify once a stopped queue has drained, or when all queued work is finished. */
 const hadWork = new Set<string>();
@@ -459,9 +571,17 @@ export async function stopAgent(root: string, id: string, opts: { pump?: boolean
       else void api.ptyWrite(pane, "\x1b\x03").catch(() => {});
     }
   }
-  await useTasks.getState().update(root, id, { agent: "idle", paneId: "", log: task.agent === "queued" ? "Removed from the agent queue" : "Agent stopped by user" });
+  await useTasks.getState().update(root, id, {
+    agent: "idle",
+    paneId: "",
+    log: task.agent === "queued" ? "Removed from the agent queue" : "Agent stopped by user",
+  });
   const st = useTasks.getState().boards[root]?.state;
-  if (st?.board.runQueue?.includes(id)) await useTasks.getState().setQueue(root, st.board.runQueue.filter((x) => x !== id));
+  if (st?.board.runQueue?.includes(id))
+    await useTasks.getState().setQueue(
+      root,
+      st.board.runQueue.filter((x) => x !== id),
+    );
   if (opts.pump !== false) void pumpQueue(root);
 }
 
@@ -504,7 +624,8 @@ export function openAgentChat(root: string, id: string): boolean {
  *  waiting to be resumed as an agent (interrupted / limited agents resume instead). */
 export function hasAgentChat(task: Task): boolean {
   if (livePane(task)) return true;
-  if (task.agent === "interrupted" || task.agent === "limited" || task.agent === "running" || task.agent === "blocked") return false;
+  if (task.agent === "interrupted" || task.agent === "limited" || task.agent === "running" || task.agent === "blocked")
+    return false;
   return isSessionId(task.session);
 }
 
@@ -523,7 +644,8 @@ function closeWhenFinished(paneId: string, stillFinished: () => boolean) {
     if (!found || !closeAgentTerminals() || !stillFinished()) return void closing.delete(paneId);
     const [project, pane] = found;
     const tab = project.terminalTabs.find((t) => paneIds(t.layout).includes(paneId));
-    const watching = ws.activeProjectId === project.id && project.activeTerminalTabId === tab?.id && !project.panelHidden;
+    const watching =
+      ws.activeProjectId === project.id && project.activeTerminalTabId === tab?.id && !project.panelHidden;
     const working = !pane.exited && ws.statuses[paneId]?.state === "working";
     const others = Object.keys(project.panes).length > 1 || project.editorGroups.some((g) => g.tabs.length);
     if (others && !watching && !working) {
@@ -549,7 +671,8 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
       closeWhenFinished(pane, () => taskById(root, t.id)?.agent === "done");
     } else if (was.agent === "planning" && t.agent !== "planning") {
       // One planner can plan several tasks: close it when none of them is still planning.
-      const planning = () => !!useTasks.getState().boards[root]?.state?.tasks.some((x) => x.paneId === pane && x.agent === "planning");
+      const planning = () =>
+        !!useTasks.getState().boards[root]?.state?.tasks.some((x) => x.paneId === pane && x.agent === "planning");
       if (!planning()) closeWhenFinished(pane, () => !planning());
     }
   }
@@ -570,19 +693,30 @@ const globalReserve = (): UsageReserve => {
 
 /** The reserve and resume choice that apply to a board (its own override, else the global one). */
 export function boardUsagePolicy(settings: BoardState["board"]["settings"]) {
-  const reserve = effectiveReserve({ session: settings.usageReserve5h ?? -1, weekly: settings.usageReserveWeekly ?? -1 }, globalReserve());
-  const resume = effectiveResume(settings.usageResume ?? "global", useTheming.getState().settings[USAGE_RESUME_SETTING] === true);
+  const reserve = effectiveReserve(
+    { session: settings.usageReserve5h ?? -1, weekly: settings.usageReserveWeekly ?? -1 },
+    globalReserve(),
+  );
+  const resume = effectiveResume(
+    settings.usageResume ?? "global",
+    useTheming.getState().settings[USAGE_RESUME_SETTING] === true,
+  );
   return { reserve, resume };
 }
 
-export interface UsageHold { reason: string; resetAt: number | null; resume: boolean }
+export interface UsageHold {
+  reason: string;
+  resetAt: number | null;
+  resume: boolean;
+}
 /** Boards whose queue waits to protect the usage reserve (root → why). Shown in the Run queue panel. */
 export const useUsageHolds = create<{ holds: Record<string, UsageHold> }>(() => ({ holds: {} }));
 const setHold = (root: string, hold: UsageHold | null) =>
   useUsageHolds.setState((s) => {
     const cur = s.holds[root];
     if (!hold && !cur) return s;
-    if (hold && cur && cur.reason === hold.reason && cur.resetAt === hold.resetAt && cur.resume === hold.resume) return s;
+    if (hold && cur && cur.reason === hold.reason && cur.resetAt === hold.resetAt && cur.resume === hold.resume)
+      return s;
     const holds = { ...s.holds };
     if (hold) holds[root] = hold;
     else delete holds[root];
@@ -609,16 +743,25 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
   if (!holdNotified.has(root)) {
     holdNotified.add(root);
     const when = check.resetAt ? formatReset(check.resetAt) : null;
-    void notifyTask(`${name} · usage reserve`, `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`);
+    void notifyTask(
+      `${name} · usage reserve`,
+      `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`,
+    );
   }
   if (!resume) {
     // No automatic continuation: stop the queue like "Stop after current" so it stays stopped after the reset.
     if (!state.board.settings.paused) void useTasks.getState().saveSettings(root, { paused: true });
   } else if (check.resetAt && !holdTimers.has(root)) {
-    holdTimers.set(root, window.setTimeout(() => {
-      holdTimers.delete(root);
-      void pumpQueue(root);
-    }, resumeDelay(check.resetAt, Date.now())));
+    holdTimers.set(
+      root,
+      window.setTimeout(
+        () => {
+          holdTimers.delete(root);
+          void pumpQueue(root);
+        },
+        resumeDelay(check.resetAt, Date.now()),
+      ),
+    );
   }
   return hold;
 }
@@ -677,7 +820,9 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
   const project = projectForRoot(root);
   if (!task || !project) return false;
   if (!isSessionId(task.session)) {
-    await useTasks.getState().update(root, id, { agent: "idle", paneId: "", log: `${why} — no session to resume, start it again` });
+    await useTasks
+      .getState()
+      .update(root, id, { agent: "idle", paneId: "", log: `${why} — no session to resume, start it again` });
     return false;
   }
   if (livePane(task)) return false;
@@ -686,10 +831,18 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const cwd = task.worktree || project.rootPath;
-    const prompt = customPrompt ?? oneLine(`Continue tCon task ${id} where you left off: check the ## Progress log in
+    const prompt =
+      customPrompt ??
+      oneLine(`Continue tCon task ${id} where you left off: check the ## Progress log in
       ${trim(project.rootPath)}/.tcon/tasks/${id}.md and the git state, then carry on with the protocol.`);
     const cmd = `cd ${shq(cwd)} && claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
-    const paneId = useWorkspace.getState().addTerminal(project.id, { claude: true, command: cmd, title: `${id} · ${oneLine(task.title)}`.slice(0, 60), ephemeral: true, ...AGENT_TAB });
+    const paneId = useWorkspace.getState().addTerminal(project.id, {
+      claude: true,
+      command: cmd,
+      title: `${id} · ${oneLine(task.title)}`.slice(0, 60),
+      ephemeral: true,
+      ...AGENT_TAB,
+    });
     if (!paneId) return false;
     await useTasks.getState().update(root, id, { agent: "running", paneId, log: `${why} — Claude session resumed` });
     return true;
@@ -706,7 +859,11 @@ async function waitForNetwork(root: string, id: string, why: string) {
   const key = keyOf(root, id);
   const first = !netWaiting.has(key);
   netWaiting.add(key);
-  await useTasks.getState().update(root, id, { agent: "interrupted", paneId: "", ...(first ? { log: `${why} — offline, will resume when the connection is back` } : {}) });
+  await useTasks.getState().update(root, id, {
+    agent: "interrupted",
+    paneId: "",
+    ...(first ? { log: `${why} — offline, will resume when the connection is back` } : {}),
+  });
 }
 
 /** The connection is back: continue the parked agents and let the queues start more. */
@@ -737,16 +894,29 @@ async function reapDeadAgents(root: string) {
   for (const stale of state.tasks) {
     const key = keyOf(root, stale.id);
     const t = taskById(root, stale.id);
-    if (!t || busyKeys.has(key) || !t.paneId || !(t.agent === "running" || t.agent === "blocked" || t.agent === "planning") || livePane(t)) continue;
+    if (
+      !t ||
+      busyKeys.has(key) ||
+      !t.paneId ||
+      !(t.agent === "running" || t.agent === "blocked" || t.agent === "planning") ||
+      livePane(t)
+    )
+      continue;
     busyKeys.add(key);
     changed = true;
     try {
       if (t.agent === "planning") {
-        await useTasks.getState().update(root, t.id, { agent: "idle", paneId: "", log: "Planner terminal closed before the plan was finished" });
+        await useTasks.getState().update(root, t.id, {
+          agent: "idle",
+          paneId: "",
+          log: "Planner terminal closed before the plan was finished",
+        });
         continue;
       }
       if (!isSessionId(t.session)) {
-        await useTasks.getState().update(root, t.id, { agent: "idle", paneId: "", log: "Agent terminal closed — session ended" });
+        await useTasks
+          .getState()
+          .update(root, t.id, { agent: "idle", paneId: "", log: "Agent terminal closed — session ended" });
         continue;
       }
       const found = findPane(useWorkspace.getState(), t.paneId);
@@ -760,7 +930,10 @@ async function reapDeadAgents(root: string) {
       if (errored && n < MAX_RETRIES) {
         retries.set(key, n + 1);
         const delay = 5000 * 4 ** n;
-        await useTasks.getState().update(root, t.id, { agent: "interrupted", log: `Claude exited with an error — retrying in ${Math.round(delay / 1000)} s (${n + 1}/${MAX_RETRIES})` });
+        await useTasks.getState().update(root, t.id, {
+          agent: "interrupted",
+          log: `Claude exited with an error — retrying in ${Math.round(delay / 1000)} s (${n + 1}/${MAX_RETRIES})`,
+        });
         window.setTimeout(() => {
           const cur = taskById(root, t.id);
           if (cur?.agent !== "interrupted") return;
@@ -772,10 +945,18 @@ async function reapDeadAgents(root: string) {
         }, delay);
       } else if (errored) {
         retries.delete(key);
-        await useTasks.getState().update(root, t.id, { agent: "failed", paneId: "", log: `Claude kept exiting with an error (${MAX_RETRIES} retries) — giving up` });
+        await useTasks.getState().update(root, t.id, {
+          agent: "failed",
+          paneId: "",
+          log: `Claude kept exiting with an error (${MAX_RETRIES} retries) — giving up`,
+        });
         void notifyTask(`${projectForRoot(root)?.name ?? root} · ${t.id} failed`, "Claude kept exiting with an error.");
       } else {
-        await useTasks.getState().update(root, t.id, { agent: "interrupted", paneId: "", log: "Interrupted — the agent's terminal is gone; its session can be resumed" });
+        await useTasks.getState().update(root, t.id, {
+          agent: "interrupted",
+          paneId: "",
+          log: "Interrupted — the agent's terminal is gone; its session can be resumed",
+        });
       }
     } finally {
       busyKeys.delete(key);
@@ -796,7 +977,8 @@ function offerResume(root: string, state: BoardState) {
       continue;
     }
     askedResume.add(key);
-    if (state.board.settings.resumeInterrupted === "auto") void resumeAgent(root, t.id, "Resumed after an interruption");
+    if (state.board.settings.resumeInterrupted === "auto")
+      void resumeAgent(root, t.id, "Resumed after an interruption");
     else useTasks.getState().pushPrompt({ root, taskId: t.id, title: t.title, kind: "resume" });
   }
 }
@@ -810,8 +992,12 @@ async function onLimit(paneId: string, message: string, resetAt: number | null) 
     const st = useTasks.getState().boards[root]?.state;
     const t = st?.tasks.find((x) => x.paneId === paneId && (x.agent === "running" || x.agent === "blocked"));
     if (!st || !t) continue;
-    const when = resetAt ? new Date(resetAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
-    await useTasks.getState().update(root, t.id, { agent: "limited", log: `Paused — usage limit${when ? `, resets ${when}` : ""}` });
+    const when = resetAt
+      ? new Date(resetAt * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : null;
+    await useTasks
+      .getState()
+      .update(root, t.id, { agent: "limited", log: `Paused — usage limit${when ? `, resets ${when}` : ""}` });
     if (!st.board.settings.paused) {
       limitPaused.add(root);
       await useTasks.getState().saveSettings(root, { paused: true });
@@ -821,19 +1007,26 @@ async function onLimit(paneId: string, message: string, resetAt: number | null) 
     if (outcome.kind === "move") void onAccountSwitch(outcome.prevConfig);
     const name = projectForRoot(root)?.name ?? root;
     if (outcome.kind !== "switched" && outcome.kind !== "move") {
-      void notifyTask(`${name} · usage limit`, `${t.id} paused${when ? ` until ${when}` : ""}.${outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`);
+      void notifyTask(
+        `${name} · usage limit`,
+        `${t.id} paused${when ? ` until ${when}` : ""}.${outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`,
+      );
     }
     if (resetAt) {
       window.clearTimeout(limitTimers.get(root));
       const ms = Math.max(30_000, resetAt * 1000 - Date.now() + 60_000);
-      limitTimers.set(root, window.setTimeout(() => void resumeLimited(root, "Usage limit reset"), ms));
+      limitTimers.set(
+        root,
+        window.setTimeout(() => void resumeLimited(root, "Usage limit reset"), ms),
+      );
     }
     return;
   }
   // Not a task agent: switch accounts (and resume it there) or tell the user about the session.
   const found = findPane(useWorkspace.getState(), paneId);
   const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true });
-  if (found && (outcome.kind === "off" || outcome.kind === "foreign")) void notifyTask(`${found[0].name} · Claude usage limit`, message);
+  if (found && (outcome.kind === "off" || outcome.kind === "foreign"))
+    void notifyTask(`${found[0].name} · Claude usage limit`, message);
 }
 
 /** Continue agents paused by a usage limit (after the reset, or on another account). */
@@ -880,7 +1073,13 @@ async function onAccountSwitch(prevConfig: string | null) {
 
 async function skillDirs(): Promise<string[]> {
   const home = await api.homeDir();
-  return [`${home}/.claude`, ...useAccounts.getState().accounts.map((a) => a.configDir).filter((d): d is string => !!d)];
+  return [
+    `${home}/.claude`,
+    ...useAccounts
+      .getState()
+      .accounts.map((a) => a.configDir)
+      .filter((d): d is string => !!d),
+  ];
 }
 
 /** Install the tcon-tasks skill into ~/.claude and every configured account's config dir. */
@@ -893,7 +1092,12 @@ async function refreshInstalledSkill() {
   if (!hasBackend()) return;
   try {
     const updated = await tasksApi.refreshSkill(await skillDirs());
-    if (updated.length) useTasks.getState().setNotice(`Updated the tcon-tasks skill to this tCon version (${updated.length} location${updated.length === 1 ? "" : "s"}).`);
+    if (updated.length)
+      useTasks
+        .getState()
+        .setNotice(
+          `Updated the tcon-tasks skill to this tCon version (${updated.length} location${updated.length === 1 ? "" : "s"}).`,
+        );
   } catch {
     /* best effort */
   }
@@ -910,7 +1114,8 @@ function notifyTransitions(root: string, prev: BoardState, next: BoardState) {
     if (was === undefined || was === t.agent) continue;
     if (t.agent === "blocked") void notifyTask(`${name} · ${t.id} needs you`, t.title, t.paneId);
     else if (t.agent === "failed") void notifyTask(`${name} · ${t.id} failed`, t.title);
-    else if (t.agent === "done" && (was === "running" || was === "blocked")) void notifyTask(`${name} · ${t.id} is ready for review`, t.title);
+    else if (t.agent === "done" && (was === "running" || was === "blocked"))
+      void notifyTask(`${name} · ${t.id} is ready for review`, t.title);
   }
 }
 
@@ -949,12 +1154,19 @@ export function installAgentRuntime(): () => void {
       if (entered.length && s.autoPickup === "ask") {
         for (const t of entered) useTasks.getState().pushPrompt({ root, taskId: t.id, title: t.title });
       } else if (entered.length && s.autoPickup === "auto") {
-        void enqueue(root, entered.map((t) => t.id));
+        void enqueue(
+          root,
+          entered.map((t) => t.id),
+        );
       }
       // New Inbox cards get a planner.
       if (s.inboxAutoPlan && !s.paused) {
         const fresh = next.tasks.filter((t) => !before.has(t.id) && t.status === "inbox" && idle(t));
-        if (fresh.length) schedulePlan(root, fresh.map((t) => t.id));
+        if (fresh.length)
+          schedulePlan(
+            root,
+            fresh.map((t) => t.id),
+          );
       }
     }
     if (prev) {
@@ -984,8 +1196,9 @@ export function installAgentRuntime(): () => void {
     }, 800);
   });
 
-  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null } }>("pane-limit", ({ payload }) =>
-    void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt),
+  const offLimit = listen<{ paneId: string; hit: { message: string; resetAt: number | null } }>(
+    "pane-limit",
+    ({ payload }) => void onLimit(payload.paneId, payload.hit.message, payload.hit.resetAt),
   );
   let lastConfig = accountEnv().CLAUDE_CONFIG_DIR ?? null;
   const offAcct = useAccounts.subscribe((s, prev) => {

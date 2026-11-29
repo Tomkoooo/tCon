@@ -1,12 +1,23 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { earliestReset, isLimited, nextAccount, pruneLimits, NO_RESET_COOLDOWN, type AccountLimit } from "../src/accountRotation.ts";
+import {
+  earliestReset,
+  isLimited,
+  nextAccount,
+  pruneLimits,
+  NO_RESET_COOLDOWN,
+  type AccountLimit,
+} from "../src/accountRotation.ts";
 
 const NOW = 1_800_000_000_000;
 const order = ["a", "b", "c"];
 const all = () => true;
-const lim = (resetIn: number | null, ago = 0): AccountLimit => ({ limitedAt: NOW - ago, resetAt: resetIn === null ? null : NOW + resetIn, message: "limit" });
+const lim = (resetIn: number | null, ago = 0): AccountLimit => ({
+  limitedAt: NOW - ago,
+  resetAt: resetIn === null ? null : NOW + resetIn,
+  message: "limit",
+});
 
 test("picks the next account in order, wrapping around", () => {
   assert.equal(nextAccount(order, "a", all, {}, NOW), "b");
@@ -15,7 +26,10 @@ test("picks the next account in order, wrapping around", () => {
 
 test("skips limited and unusable accounts", () => {
   assert.equal(nextAccount(order, "a", all, { b: lim(60_000) }, NOW), "c");
-  assert.equal(nextAccount(order, "a", (id) => id !== "b", {}, NOW), "c");
+  assert.equal(
+    nextAccount(order, "a", (id) => id !== "b", {}, NOW),
+    "c",
+  );
 });
 
 test("stops instead of looping when it comes back around", () => {
@@ -32,7 +46,10 @@ test("a lifted limit makes the account usable again", () => {
 test("earliest reset among limited accounts", () => {
   const limits = { a: lim(90_000), b: lim(30_000), c: lim(null) };
   assert.deepEqual(earliestReset(order, all, limits, NOW), { id: "b", at: NOW + 30_000 });
-  assert.deepEqual(earliestReset(order, (id) => id !== "b", limits, NOW), { id: "a", at: NOW + 90_000 });
+  assert.deepEqual(
+    earliestReset(order, (id) => id !== "b", limits, NOW),
+    { id: "a", at: NOW + 90_000 },
+  );
   assert.equal(earliestReset(order, all, {}, NOW), null);
 });
 

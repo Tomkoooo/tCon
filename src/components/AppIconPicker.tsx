@@ -2,7 +2,14 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTheming } from "../theming/store";
-import { APP_ICON_KEY, APP_ICON_VARIANTS, appIconPreview, appIconSpec, applyAppIcon, isBuiltinAppIcon } from "../theming/appIcon";
+import {
+  APP_ICON_KEY,
+  APP_ICON_VARIANTS,
+  appIconPreview,
+  appIconSpec,
+  applyAppIcon,
+  isBuiltinAppIcon,
+} from "../theming/appIcon";
 import "./AppIconPicker.css";
 
 const isMac = navigator.userAgent.includes("Mac");
@@ -57,14 +64,22 @@ export function AppIconPicker() {
         ))}
         {custom && (
           <button type="button" role="radio" aria-checked className="app-icon-tile on" title={custom}>
-            {preview ? <img src={preview} alt={name} draggable={false} /> : <span className="app-icon-ext">{custom.split(".").pop()?.toUpperCase()}</span>}
+            {preview ? (
+              <img src={preview} alt={name} draggable={false} />
+            ) : (
+              <span className="app-icon-ext">{custom.split(".").pop()?.toUpperCase()}</span>
+            )}
           </button>
         )}
       </div>
       <div className="app-icon-actions">
-        <button type="button" className="btn small ghost" onClick={() => void pick()}>Choose image…</button>
+        <button type="button" className="btn small ghost" onClick={() => void pick()}>
+          Choose image…
+        </button>
         {custom && (
-          <button type="button" className="btn small ghost" onClick={() => void choose("default")} title={custom}>Reset</button>
+          <button type="button" className="btn small ghost" onClick={() => void choose("default")} title={custom}>
+            Reset
+          </button>
         )}
       </div>
       {error && <div className="settings-error">{error}</div>}

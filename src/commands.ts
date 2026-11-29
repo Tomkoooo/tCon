@@ -9,12 +9,26 @@ import { useTheming } from "./theming/store";
 import { refreshWorkspace } from "./refresh";
 import { useTasks } from "./tasks/store";
 import { useSearchUI } from "./search/Pickers";
-import { openBoard, planInbox, quickAddTask, resumeActiveQueue, resumeAllQueues, showTasksView, stopAllQueues, stopQueueAfterCurrent } from "./tasks/actions";
+import {
+  openBoard,
+  planInbox,
+  quickAddTask,
+  resumeActiveQueue,
+  resumeAllQueues,
+  showTasksView,
+  stopAllQueues,
+  stopQueueAfterCurrent,
+} from "./tasks/actions";
 import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actions";
 import { checkForUpdates } from "./updater";
 import { pinActivePage } from "./browser/pins";
 
-export interface Keybinding { key: string; command: string; when?: string; args?: unknown }
+export interface Keybinding {
+  key: string;
+  command: string;
+  when?: string;
+  args?: unknown;
+}
 
 interface Command {
   id: string;
@@ -67,9 +81,17 @@ export const COMMANDS: Command[] = [
   { id: "tcon.newProject", title: "Open Project…", run: () => ws().setModal({ kind: "newProject" }) },
   { id: "tcon.refresh", title: "Refresh Files and Git Status", run: () => refreshWorkspace(proj()?.rootPath) },
   { id: "tcon.openSettings", title: "Settings", run: () => ws().setModal({ kind: "profiles" }) },
-  { id: "tcon.manageAccounts", title: "Manage Claude Accounts…", run: () => ws().setModal({ kind: "profiles", section: "accounts" }) },
+  {
+    id: "tcon.manageAccounts",
+    title: "Manage Claude Accounts…",
+    run: () => ws().setModal({ kind: "profiles", section: "accounts" }),
+  },
   { id: "tcon.openSettingsJson", title: "Open Settings (JSON)", run: () => void openConfigFile("settings.json") },
-  { id: "tcon.openKeybindingsJson", title: "Open Keyboard Shortcuts (JSON)", run: () => void openConfigFile("keybindings.json") },
+  {
+    id: "tcon.openKeybindingsJson",
+    title: "Open Keyboard Shortcuts (JSON)",
+    run: () => void openConfigFile("keybindings.json"),
+  },
   { id: "tcon.help", title: "Help: Show All Features", run: openHelp },
   { id: "tcon.jumpToAttention", title: "Jump to Session Needing Attention", run: jumpToAttention },
   {
@@ -89,11 +111,37 @@ export const COMMANDS: Command[] = [
   { id: "workbench.action.nextTab", title: "Next Tab (editor or terminal)", run: () => ws().cycleTab(1) },
   { id: "workbench.action.previousTab", title: "Previous Tab (editor or terminal)", run: () => ws().cycleTab(-1) },
   { id: "terminal.new", title: "New Terminal", run: withProject((id) => ws().addTerminal(id, { claude: false })) },
-  { id: "terminal.newClaude", title: "New Claude Code Terminal", run: withProject((id) => ws().addTerminal(id, { claude: true })) },
-  { id: "terminal.splitRight", title: "Split Terminal Right", run: withProject((id) => ws().addTerminal(id, { claude: false, split: "row" })) },
-  { id: "terminal.splitDown", title: "Split Terminal Down", run: withProject((id) => ws().addTerminal(id, { claude: false, split: "column" })) },
-  { id: "terminal.clear", title: "Clear Terminal", run: () => { const p = proj(); if (p?.focusedPaneId) terminals.clear(p.focusedPaneId); } },
-  { id: "terminal.kill", title: "Kill Focused Terminal", run: () => { const p = proj(); if (p?.focusedPaneId) ws().closePane(p.id, p.focusedPaneId); } },
+  {
+    id: "terminal.newClaude",
+    title: "New Claude Code Terminal",
+    run: withProject((id) => ws().addTerminal(id, { claude: true })),
+  },
+  {
+    id: "terminal.splitRight",
+    title: "Split Terminal Right",
+    run: withProject((id) => ws().addTerminal(id, { claude: false, split: "row" })),
+  },
+  {
+    id: "terminal.splitDown",
+    title: "Split Terminal Down",
+    run: withProject((id) => ws().addTerminal(id, { claude: false, split: "column" })),
+  },
+  {
+    id: "terminal.clear",
+    title: "Clear Terminal",
+    run: () => {
+      const p = proj();
+      if (p?.focusedPaneId) terminals.clear(p.focusedPaneId);
+    },
+  },
+  {
+    id: "terminal.kill",
+    title: "Kill Focused Terminal",
+    run: () => {
+      const p = proj();
+      if (p?.focusedPaneId) ws().closePane(p.id, p.focusedPaneId);
+    },
+  },
   {
     id: "tcon.close",
     title: "Close Editor or Terminal (by focus)",
@@ -105,10 +153,32 @@ export const COMMANDS: Command[] = [
       else if (p.focusedPaneId) ws().closePane(p.id, p.focusedPaneId);
     },
   },
-  { id: "workbench.action.closeActiveEditor", title: "Close Editor", run: () => { const ed = activeEditorTab(); if (ed) void closeEditors(ed.p.id, [ed.tabId]); } },
-  { id: "workbench.action.splitEditor", title: "Move Editor to New Group (Split)", run: () => { const ed = activeEditorTab(); if (ed) ws().moveEditorTab(ed.p.id, ed.tabId, "new"); } },
-  { id: "workbench.action.togglePanel", title: "Toggle Terminal Panel", run: withProject((id) => ws().togglePanel(id)) },
-  { id: "workbench.action.toggleMaximizedPanel", title: "Maximize Terminal Panel", run: withProject((id) => ws().togglePanelMaximized(id)) },
+  {
+    id: "workbench.action.closeActiveEditor",
+    title: "Close Editor",
+    run: () => {
+      const ed = activeEditorTab();
+      if (ed) void closeEditors(ed.p.id, [ed.tabId]);
+    },
+  },
+  {
+    id: "workbench.action.splitEditor",
+    title: "Move Editor to New Group (Split)",
+    run: () => {
+      const ed = activeEditorTab();
+      if (ed) ws().moveEditorTab(ed.p.id, ed.tabId, "new");
+    },
+  },
+  {
+    id: "workbench.action.togglePanel",
+    title: "Toggle Terminal Panel",
+    run: withProject((id) => ws().togglePanel(id)),
+  },
+  {
+    id: "workbench.action.toggleMaximizedPanel",
+    title: "Maximize Terminal Panel",
+    run: withProject((id) => ws().togglePanelMaximized(id)),
+  },
   {
     id: "workbench.action.toggleSidebarVisibility",
     title: "Toggle Sidebar",
@@ -180,14 +250,31 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
 
 const MOD_ORDER = ["ctrl", "shift", "alt", "cmd"] as const;
 const ALIASES: Record<string, string> = {
-  meta: "cmd", command: "cmd", win: "cmd", super: "cmd", option: "alt", opt: "alt", control: "ctrl",
-  esc: "escape", return: "enter", arrowleft: "left", arrowright: "right", arrowup: "up", arrowdown: "down",
-  del: "delete", space: "space", backquote: "`", backslash: "\\",
+  meta: "cmd",
+  command: "cmd",
+  win: "cmd",
+  super: "cmd",
+  option: "alt",
+  opt: "alt",
+  control: "ctrl",
+  esc: "escape",
+  return: "enter",
+  arrowleft: "left",
+  arrowright: "right",
+  arrowup: "up",
+  arrowdown: "down",
+  del: "delete",
+  space: "space",
+  backquote: "`",
+  backslash: "\\",
 };
 
 /** Normalize "Cmd+Shift+T" → "ctrl?+shift+alt?+cmd+t" with a fixed modifier order. */
 export function normalizeKey(key: string): string {
-  const parts = key.toLowerCase().split("+").map((p) => p.trim());
+  const parts = key
+    .toLowerCase()
+    .split("+")
+    .map((p) => p.trim());
   // "cmd++" style: an empty last part means the key is "+"
   if (key.endsWith("++")) parts.splice(parts.length - 2, 2, "+");
   const mods = new Set<string>();
@@ -201,10 +288,32 @@ export function normalizeKey(key: string): string {
 }
 
 const CODE_KEYS: Record<string, string> = {
-  Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";",
-  Quote: "'", Comma: ",", Period: ".", Slash: "/", IntlBackslash: "§", Space: "space", Enter: "enter", Tab: "tab",
-  Escape: "escape", Backspace: "backspace", Delete: "delete", ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up",
-  ArrowDown: "down", Home: "home", End: "end", PageUp: "pageup", PageDown: "pagedown",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  IntlBackslash: "§",
+  Space: "space",
+  Enter: "enter",
+  Tab: "tab",
+  Escape: "escape",
+  Backspace: "backspace",
+  Delete: "delete",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
+  ArrowDown: "down",
+  Home: "home",
+  End: "end",
+  PageUp: "pageup",
+  PageDown: "pagedown",
 };
 
 /**
@@ -214,7 +323,8 @@ const CODE_KEYS: Record<string, string> = {
 export function eventKey(e: KeyboardEvent): string {
   let main: string;
   if (/^[a-z]$/i.test(e.key)) main = e.key.toLowerCase();
-  else if (e.altKey && /^Key[A-Z]$/.test(e.code)) main = e.code.slice(3).toLowerCase(); // ⌥ turns letters into symbols on macOS
+  else if (e.altKey && /^Key[A-Z]$/.test(e.code))
+    main = e.code.slice(3).toLowerCase(); // ⌥ turns letters into symbols on macOS
   else if (/^Digit\d$/.test(e.code)) main = e.code.slice(5);
   else if (/^Numpad\d$/.test(e.code)) main = e.code.slice(6);
   else if (/^F\d{1,2}$/.test(e.code)) main = e.code.toLowerCase();
@@ -228,7 +338,17 @@ export function keyLabel(key: string): string {
   const parts = normalizeKey(key).split("+");
   const main = parts.pop() ?? "";
   const sym: Record<string, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
-  const names: Record<string, string> = { left: "←", right: "→", up: "↑", down: "↓", enter: "↵", tab: "⇥", escape: "⎋", backspace: "⌫", space: "Space" };
+  const names: Record<string, string> = {
+    left: "←",
+    right: "→",
+    up: "↑",
+    down: "↓",
+    enter: "↵",
+    tab: "⇥",
+    escape: "⎋",
+    backspace: "⌫",
+    space: "Space",
+  };
   return parts.map((m) => sym[m]).join("") + (names[main] ?? main.toUpperCase());
 }
 
@@ -285,7 +405,9 @@ export function keyFor(command: string, bindings: Keybinding[]): string | undefi
 }
 
 // Help → tCon Help in the app menu (build_menu in src-tauri/src/lib.rs) arrives as "menu-command".
-listen<string>("menu-command", (e) => e.payload === "tcon.help" && openHelp()).catch(() => { /* not running inside Tauri */ });
+listen<string>("menu-command", (e) => e.payload === "tcon.help" && openHelp()).catch(() => {
+  /* not running inside Tauri */
+});
 
 async function openConfigFile(name: "settings.json" | "keybindings.json") {
   const dir = await useTheming.getState().ensureDir();

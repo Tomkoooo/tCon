@@ -84,7 +84,8 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
         });
       } else {
         set({ phase: "upToDate", available: null });
-        if (manual) window.setTimeout(() => get().phase === "upToDate" && get().manual && set({ noticeOpen: false }), 4000);
+        if (manual)
+          window.setTimeout(() => get().phase === "upToDate" && get().manual && set({ noticeOpen: false }), 4000);
       }
     } catch (e) {
       set({ phase: "error", error: String(e), lastChecked: Date.now(), noticeOpen: manual && get().noticeOpen });
@@ -93,7 +94,9 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
 
   async install() {
     if (!pending || get().phase !== "available") return;
-    const busy = Object.values(useWorkspace.getState().statuses).filter((s) => s.state === "working" || s.state === "blocked").length;
+    const busy = Object.values(useWorkspace.getState().statuses).filter(
+      (s) => s.state === "working" || s.state === "blocked",
+    ).length;
     if (busy > 0) {
       const ok = await ask(
         `${busy} Claude session${busy > 1 ? "s are" : " is"} still running. Restarting tCon closes all terminals.\n\nInstall the update and restart now?`,
@@ -124,7 +127,10 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
 export function startUpdateChecks(): () => void {
   void useUpdater.getState().loadVersion();
   // app menu → "Check for Updates…" (src-tauri/src/lib.rs). The check itself ignores duplicates.
-  const offMenu = listen<string>("menu-command", ({ payload }) => payload === "tcon.checkForUpdates" && checkForUpdates());
+  const offMenu = listen<string>(
+    "menu-command",
+    ({ payload }) => payload === "tcon.checkForUpdates" && checkForUpdates(),
+  );
   const stopMenu = () => void offMenu.then((f) => f());
   // dev builds have no signed release to compare against
   if (import.meta.env.DEV) return stopMenu;

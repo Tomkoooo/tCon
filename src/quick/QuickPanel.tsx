@@ -61,8 +61,10 @@ const store = {
 const api = {
   projects: () => invoke<QuickProject[]>("quick_projects"),
   load: (root: string) => invoke<BoardState>("tasks_load", { root }),
-  create: (root: string, title: string, description: string, status: string) => invoke<Task>("task_create", { root, title, description, status }),
-  update: (root: string, id: string, patch: { priority?: string; labels?: string[] }) => invoke<Task>("task_update", { root, id, patch }),
+  create: (root: string, title: string, description: string, status: string) =>
+    invoke<Task>("task_create", { root, title, description, status }),
+  update: (root: string, id: string, patch: { priority?: string; labels?: string[] }) =>
+    invoke<Task>("task_update", { root, id, patch }),
   hide: () => invoke<void>("quick_hide"),
   open: (root: string, taskId: string | null) => invoke<void>("quick_open", { root, taskId }),
   startDrag: () => invoke<void>("quick_start_drag"),
@@ -157,7 +159,7 @@ export function QuickPanel() {
 
   // Switching project: cached board at once, then the disk.
   useEffect(() => {
-    setBoard(root ? boardCache.get(root) ?? null : null);
+    setBoard(root ? (boardCache.get(root) ?? null) : null);
     setError(null);
     if (root) {
       store.set(LAST_ROOT_KEY, root);
@@ -179,7 +181,8 @@ export function QuickPanel() {
       // Task files changed (only reported for projects open in the main window).
       listen<{ root: string; paths: string[] }>("fs-changed", ({ payload }) => {
         const r = rootRef.current;
-        if (r && payload.root.replace(/\/+$/, "") === r && payload.paths.some((p) => p.includes("/.tcon/"))) void reload(r);
+        if (r && payload.root.replace(/\/+$/, "") === r && payload.paths.some((p) => p.includes("/.tcon/")))
+          void reload(r);
       }),
     ];
     const onFocus = () => void reload();
@@ -211,14 +214,25 @@ export function QuickPanel() {
     try {
       let t = await api.create(r, parsed.title, parsed.description, status);
       if (parsed.priority || parsed.labels.length) {
-        t = await api.update(r, t.id, { ...(parsed.priority ? { priority: parsed.priority } : {}), ...(parsed.labels.length ? { labels: parsed.labels } : {}) });
+        t = await api.update(r, t.id, {
+          ...(parsed.priority ? { priority: parsed.priority } : {}),
+          ...(parsed.labels.length ? { labels: parsed.labels } : {}),
+        });
       }
       setText("");
       setFresh(t.id);
       window.setTimeout(() => setFresh((f) => (f === t.id ? null : f)), 1600);
       setNotice({ text: `Added ${t.id} to ${status === "todo" ? "Todo" : "Inbox"}` });
       // Show it right away; the reload confirms.
-      setBoard((b) => (b && rootRef.current === r ? { ...b, tasks: [...b.tasks, t], columns: { ...b.columns, [t.status]: [...(b.columns[t.status] ?? []), t.id] } } : b));
+      setBoard((b) =>
+        b && rootRef.current === r
+          ? {
+              ...b,
+              tasks: [...b.tasks, t],
+              columns: { ...b.columns, [t.status]: [...(b.columns[t.status] ?? []), t.id] },
+            }
+          : b,
+      );
       void reload(r);
     } catch (e) {
       setNotice({ text: errText(e), error: true });
@@ -298,7 +312,9 @@ export function QuickPanel() {
 
   return (
     <div className="qp">
-      <div className="qp-grip" title="Drag to move · double-click to re-centre" {...dragProps}><span /></div>
+      <div className="qp-grip" title="Drag to move · double-click to re-centre" {...dragProps}>
+        <span />
+      </div>
       <div className="qp-projects" ref={chipsRef} role="tablist" aria-label="Project" {...dragProps}>
         {projects.length === 0 && <span className="qp-dim">No projects yet. Open one in tCon first.</span>}
         {projects.map((p, i) => (
@@ -315,7 +331,12 @@ export function QuickPanel() {
           >
             <span className="qp-dot" style={{ background: p.color ?? "var(--fg-dim)", opacity: p.open ? 1 : 0.45 }} />
             {p.name}
-            {i < 9 && <span className="qp-kbd">{MOD}{i + 1}</span>}
+            {i < 9 && (
+              <span className="qp-kbd">
+                {MOD}
+                {i + 1}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -340,7 +361,9 @@ export function QuickPanel() {
           <div className="qp-tokens">
             {parsed.priority && <span className={`qp-tag qp-prio-${parsed.priority}`}>!{parsed.priority}</span>}
             {parsed.labels.map((l) => (
-              <span key={l} className="qp-tag">#{l}</span>
+              <span key={l} className="qp-tag">
+                #{l}
+              </span>
             ))}
           </div>
         )}
@@ -370,7 +393,12 @@ export function QuickPanel() {
           (board.initialized || board.tasks.length > 0) &&
           columns.map((c) =>
             HIDDEN_COLS.has(c.id) && !showDone && !filter ? (
-              <button key={c.id} className="qp-col qp-col-collapsed" onClick={() => setShowDone(true)} title={`Show ${c.title}`}>
+              <button
+                key={c.id}
+                className="qp-col qp-col-collapsed"
+                onClick={() => setShowDone(true)}
+                title={`Show ${c.title}`}
+              >
                 <StatusGlyph status={c.id} />
                 <span className="qp-col-vtitle">{c.title}</span>
                 <span className="qp-count">{c.tasks.length}</span>
@@ -393,7 +421,9 @@ export function QuickPanel() {
                       <div className="qp-card-top">
                         <span className="qp-id">{t.id}</span>
                         <PriorityGlyph priority={t.priority} />
-                        {t.agent && t.agent !== "idle" && <span className={`qp-agent qp-agent-${t.agent}`}>{t.agent}</span>}
+                        {t.agent && t.agent !== "idle" && (
+                          <span className={`qp-agent qp-agent-${t.agent}`}>{t.agent}</span>
+                        )}
                       </div>
                       <div className="qp-title">{t.title}</div>
                       {t.labels.length > 0 && (
@@ -412,17 +442,29 @@ export function QuickPanel() {
       </div>
 
       <footer className="qp-foot" {...dragProps}>
-        <span><kbd>↵</kbd> Inbox</span>
-        <span><kbd>{MOD}↵</kbd> Todo</span>
-        <span><kbd>⇧↵</kbd> Description</span>
-        <span><kbd>#label</kbd> <kbd>!high</kbd></span>
-        <span><kbd>⇥</kbd> Project</span>
+        <span>
+          <kbd>↵</kbd> Inbox
+        </span>
+        <span>
+          <kbd>{MOD}↵</kbd> Todo
+        </span>
+        <span>
+          <kbd>⇧↵</kbd> Description
+        </span>
+        <span>
+          <kbd>#label</kbd> <kbd>!high</kbd>
+        </span>
+        <span>
+          <kbd>⇥</kbd> Project
+        </span>
         {project && (
           <button className="qp-link" onClick={() => root && void api.open(root, null)}>
             Open in tCon
           </button>
         )}
-        <span><kbd>esc</kbd> Close</span>
+        <span>
+          <kbd>esc</kbd> Close
+        </span>
       </footer>
     </div>
   );
@@ -437,12 +479,38 @@ function StatusGlyph({ status }: { status: string }) {
       {status === "done" ? (
         <>
           <circle cx="7" cy="7" r="6.5" fill="currentColor" />
-          <path d="M4.3 7.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--bg)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M4.3 7.2l1.8 1.8 3.6-3.8"
+            fill="none"
+            stroke="var(--bg)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </>
       ) : (
         <>
-          <circle cx="7" cy="7" r={r} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={status === "inbox" ? "2 1.6" : undefined} />
-          {frac > 0 && <circle cx="7" cy="7" r={r / 2} fill="none" stroke="currentColor" strokeWidth={r} strokeDasharray={`${(c / 2) * frac} ${c}`} transform="rotate(-90 7 7)" />}
+          <circle
+            cx="7"
+            cy="7"
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray={status === "inbox" ? "2 1.6" : undefined}
+          />
+          {frac > 0 && (
+            <circle
+              cx="7"
+              cy="7"
+              r={r / 2}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={r}
+              strokeDasharray={`${(c / 2) * frac} ${c}`}
+              transform="rotate(-90 7 7)"
+            />
+          )}
         </>
       )}
     </svg>
@@ -463,7 +531,16 @@ function PriorityGlyph({ priority }: { priority: string }) {
   return (
     <svg className="qp-prio" width="12" height="12" viewBox="0 0 14 14" aria-label={priority}>
       {[0, 1, 2].map((i) => (
-        <rect key={i} x={2 + i * 4} y={9 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" fill="currentColor" opacity={i < n ? 1 : 0.3} />
+        <rect
+          key={i}
+          x={2 + i * 4}
+          y={9 - i * 3}
+          width="2.6"
+          height={3 + i * 3}
+          rx="0.8"
+          fill="currentColor"
+          opacity={i < n ? 1 : 0.3}
+        />
       ))}
     </svg>
   );

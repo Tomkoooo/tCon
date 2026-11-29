@@ -20,7 +20,12 @@ pub struct AgentWorktree {
 }
 
 fn valid_task_id(id: &str) -> Result<&str, String> {
-    if !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if !id.is_empty()
+        && id.len() <= 32
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         Ok(id)
     } else {
         Err(format!("invalid task id: {id}"))
@@ -37,16 +42,32 @@ fn valid_branch(b: &str) -> Result<&str, String> {
 
 /// FNV-1a, so the folder name is stable across runs and platforms.
 fn fnv(s: &str) -> u32 {
-    s.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193))
+    s.bytes().fold(0x811c9dc5u32, |h, b| {
+        (h ^ b as u32).wrapping_mul(0x01000193)
+    })
 }
 
 pub fn worktree_dir(home: &Path, root: &str, task_id: &str) -> PathBuf {
     let root = root.trim_end_matches('/');
     let name: String = Path::new(root)
         .file_name()
-        .map(|s| s.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect())
+        .map(|s| {
+            s.to_string_lossy()
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect()
+        })
         .unwrap_or_else(|| "project".into());
-    home.join(".tcon").join("worktrees").join(format!("{name}-{:08x}", fnv(root))).join(task_id)
+    home.join(".tcon")
+        .join("worktrees")
+        .join(format!("{name}-{:08x}", fnv(root)))
+        .join(task_id)
 }
 
 fn top_level(root: &str) -> Result<String, String> {
@@ -60,7 +81,16 @@ fn unmerged_deps(top: &str, deps: &[String]) -> Vec<String> {
         if valid_branch(d).is_err() || out.contains(d) {
             continue;
         }
-        let exists = git(top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{d}")]).is_ok();
+        let exists = git(
+            top,
+            &[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{d}"),
+            ],
+        )
+        .is_ok();
         if exists && !merged_into_head(top, d) {
             out.push(d.clone());
         }
@@ -71,22 +101,48 @@ fn unmerged_deps(top: &str, deps: &[String]) -> Vec<String> {
 /// Create (or reuse) the worktree of a task. A new worktree starts from the main checkout's
 /// HEAD, or, when the task depends on tasks whose `tcon/T-n` branches aren't merged yet, from
 /// the first of those branches with the others merged in, so the dependency code is there.
-pub fn add(home: &Path, root: &str, task_id: &str, deps: &[String]) -> Result<AgentWorktree, String> {
+pub fn add(
+    home: &Path,
+    root: &str,
+    task_id: &str,
+    deps: &[String],
+) -> Result<AgentWorktree, String> {
     let id = valid_task_id(task_id)?;
-    let top = top_level(root).map_err(|_| "This project isn't a git repository, so agents can't get their own worktree.".to_string())?;
+    let top = top_level(root).map_err(|_| {
+        "This project isn't a git repository, so agents can't get their own worktree.".to_string()
+    })?;
     let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_else(|_| "HEAD".into());
     let branch = format!("tcon/{id}");
     let dir = worktree_dir(home, &top, id);
     let path = dir.to_string_lossy().into_owned();
     if dir.join(".git").exists() {
-        return Ok(AgentWorktree { path, branch, base, from: vec![] });
+        return Ok(AgentWorktree {
+            path,
+            branch,
+            base,
+            from: vec![],
+        });
     }
     std::fs::create_dir_all(dir.parent().unwrap_or(&dir)).map_err(|e| e.to_string())?;
     let _ = git(&top, &["worktree", "prune"]);
-    let exists = git(&top, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")]).is_ok();
+    let exists = git(
+        &top,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .is_ok();
     if exists {
         git(&top, &["worktree", "add", &path, &branch])?;
-        return Ok(AgentWorktree { path, branch, base, from: vec![] });
+        return Ok(AgentWorktree {
+            path,
+            branch,
+            base,
+            from: vec![],
+        });
     }
     let from = unmerged_deps(&top, deps);
     let start = from.first().map(String::as_str).unwrap_or("HEAD");
@@ -97,10 +153,18 @@ pub fn add(home: &Path, root: &str, task_id: &str, deps: &[String]) -> Result<Ag
             let _ = git(&top, &["worktree", "remove", "--force", &path]);
             let _ = git(&top, &["branch", "-D", &branch]);
             let _ = git(&top, &["worktree", "prune"]);
-            return Err(format!("The dependencies {} and {dep} conflict with each other, so {id} can't start from them: {e}", from[0]));
+            return Err(format!(
+                "The dependencies {} and {dep} conflict with each other, so {id} can't start from them: {e}",
+                from[0]
+            ));
         }
     }
-    Ok(AgentWorktree { path, branch, base, from })
+    Ok(AgentWorktree {
+        path,
+        branch,
+        base,
+        from,
+    })
 }
 
 fn is_clean(path: &str) -> Result<bool, String> {
@@ -122,7 +186,9 @@ pub fn remove(root: &str, path: &str, branch: &str, force: bool) -> Result<Strin
             return Err("The worktree has uncommitted changes.".into());
         }
         if !merged_into_head(&top, branch) {
-            return Err(format!("{branch} isn't merged into the current branch yet."));
+            return Err(format!(
+                "{branch} isn't merged into the current branch yet."
+            ));
         }
     }
     if wt_exists {
@@ -144,7 +210,10 @@ pub fn merge(root: &str, branch: &str, requires: &[String]) -> Result<String, St
     let top = top_level(root)?;
     let pending = unmerged_deps(&top, requires);
     if !pending.is_empty() {
-        return Err(format!("{branch} builds on {}, which isn't merged yet. Merge that first (otherwise its commits land twice), then this one.", pending.join(", ")));
+        return Err(format!(
+            "{branch} builds on {}, which isn't merged yet. Merge that first (otherwise its commits land twice), then this one.",
+            pending.join(", ")
+        ));
     }
     if !is_clean(&top)? {
         return Err("Commit or stash the changes in the main checkout first.".into());
@@ -163,15 +232,21 @@ pub fn open_pr(root: &str, branch: &str, title: &str) -> Result<String, String> 
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
     git(&top, &["push", "-u", "origin", branch])?;
-    let args: Vec<String> = ["pr", "create", "--head", branch, "--title", title, "--fill"].iter().map(|s| s.to_string()).collect();
+    let args: Vec<String> = ["pr", "create", "--head", branch, "--title", title, "--fill"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     let out = run("gh", &args, Some(&top), &Default::default())?;
     let text = format!("{}{}", out.stdout, out.stderr);
     if !out.ok && !text.contains("already exists") {
         return Err(text.trim().to_string());
     }
-    Ok(text.split_whitespace().find(|w| w.starts_with("https://")).unwrap_or("").to_string())
+    Ok(text
+        .split_whitespace()
+        .find(|w| w.starts_with("https://"))
+        .unwrap_or("")
+        .to_string())
 }
-
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -188,7 +263,12 @@ pub struct Integration {
 /// Review agent: a fresh worktree `tcon/integration-<stamp>` from the main checkout's branch
 /// with the given task branches merged in order (`--no-ff`). A branch that conflicts is aborted
 /// and reported, so the review agent (or a fix task) deals with it.
-pub fn integrate_prepare(home: &Path, root: &str, branches: &[String], stamp: &str) -> Result<Integration, String> {
+pub fn integrate_prepare(
+    home: &Path,
+    root: &str,
+    branches: &[String],
+    stamp: &str,
+) -> Result<Integration, String> {
     if branches.is_empty() {
         return Err("Nothing to integrate.".into());
     }
@@ -209,24 +289,42 @@ pub fn integrate_prepare(home: &Path, root: &str, branches: &[String], stamp: &s
             }
         }
     }
-    Ok(Integration { path: wt.path, branch: wt.branch, base: wt.base, merged, conflicts })
+    Ok(Integration {
+        path: wt.path,
+        branch: wt.branch,
+        base: wt.base,
+        merged,
+        conflicts,
+    })
 }
 
 /// Land a verified integration branch. `push-main`: a plain (never forced) push of the
 /// branch to `origin/<base>`, then the main checkout's `<base>` is fast-forwarded when it is
 /// clean. `branch`: push the branch and open a pull request. Returns a message (or the PR URL).
-pub fn integrate_land(root: &str, branch: &str, target: &str, title: &str) -> Result<String, String> {
+pub fn integrate_land(
+    root: &str,
+    branch: &str,
+    target: &str,
+    title: &str,
+) -> Result<String, String> {
     let branch = valid_branch(branch)?;
     let top = top_level(root)?;
     match target {
         "push-main" => {
-            let base = git(&top, &["symbolic-ref", "--short", "HEAD"]).map_err(|_| "The main checkout isn't on a branch.".to_string())?;
-            git(&top, &["merge-base", "--is-ancestor", &base, branch]).map_err(|_| format!("{branch} doesn't contain {base} (it moved on); integrate again."))?;
+            let base = git(&top, &["symbolic-ref", "--short", "HEAD"])
+                .map_err(|_| "The main checkout isn't on a branch.".to_string())?;
+            git(&top, &["merge-base", "--is-ancestor", &base, branch]).map_err(|_| {
+                format!("{branch} doesn't contain {base} (it moved on); integrate again.")
+            })?;
             git(&top, &["push", "origin", &format!("{branch}:{base}")])?;
             if is_clean(&top)? && git(&top, &["merge", "--ff-only", branch]).is_ok() {
-                Ok(format!("Pushed {branch} to origin/{base} and fast-forwarded {base}."))
+                Ok(format!(
+                    "Pushed {branch} to origin/{base} and fast-forwarded {base}."
+                ))
             } else {
-                Ok(format!("Pushed {branch} to origin/{base}. The local {base} wasn't updated (uncommitted changes or diverged): pull when ready."))
+                Ok(format!(
+                    "Pushed {branch} to origin/{base}. The local {base} wasn't updated (uncommitted changes or diverged): pull when ready."
+                ))
             }
         }
         "branch" => open_pr(root, branch, title),
@@ -234,39 +332,69 @@ pub fn integrate_land(root: &str, branch: &str, target: &str, title: &str) -> Re
     }
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn task_worktree_add(root: String, task_id: String, deps: Option<Vec<String>>) -> Result<AgentWorktree, String> {
+pub async fn task_worktree_add(
+    root: String,
+    task_id: String,
+    deps: Option<Vec<String>>,
+) -> Result<AgentWorktree, String> {
     let home = dirs::home_dir().ok_or("no home directory")?;
     blocking(move || add(&home, &root, &task_id, &deps.unwrap_or_default())).await
 }
 
 #[tauri::command]
-pub async fn task_worktree_remove(root: String, path: String, branch: String, force: bool) -> Result<String, String> {
+pub async fn task_worktree_remove(
+    root: String,
+    path: String,
+    branch: String,
+    force: bool,
+) -> Result<String, String> {
     blocking(move || remove(&root, &path, &branch, force)).await
 }
 
 #[tauri::command]
-pub async fn task_worktree_merge(root: String, branch: String, requires: Option<Vec<String>>) -> Result<String, String> {
+pub async fn task_worktree_merge(
+    root: String,
+    branch: String,
+    requires: Option<Vec<String>>,
+) -> Result<String, String> {
     blocking(move || merge(&root, &branch, &requires.unwrap_or_default())).await
 }
 
 #[tauri::command]
-pub async fn task_worktree_pr(root: String, branch: String, title: String) -> Result<String, String> {
+pub async fn task_worktree_pr(
+    root: String,
+    branch: String,
+    title: String,
+) -> Result<String, String> {
     blocking(move || open_pr(&root, &branch, &title)).await
 }
 
 #[tauri::command]
-pub async fn task_integrate_prepare(root: String, branches: Vec<String>, stamp: String) -> Result<Integration, String> {
+pub async fn task_integrate_prepare(
+    root: String,
+    branches: Vec<String>,
+    stamp: String,
+) -> Result<Integration, String> {
     let home = dirs::home_dir().ok_or("no home directory")?;
     blocking(move || integrate_prepare(&home, &root, &branches, &stamp)).await
 }
 
 #[tauri::command]
-pub async fn task_integrate_land(root: String, branch: String, target: String, title: String) -> Result<String, String> {
+pub async fn task_integrate_land(
+    root: String,
+    branch: String,
+    target: String,
+    title: String,
+) -> Result<String, String> {
     blocking(move || integrate_land(&root, &branch, &target, &title)).await
 }
 
@@ -275,7 +403,13 @@ mod tests {
     use super::*;
 
     fn sh(dir: &Path, args: &[&str]) {
-        let ok = std::process::Command::new("git").args(args).current_dir(dir).output().unwrap().status.success();
+        let ok = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap()
+            .status
+            .success();
         assert!(ok, "git {args:?}");
     }
 
@@ -286,7 +420,20 @@ mod tests {
         let home = base.join("home");
         std::fs::create_dir_all(&repo).unwrap();
         sh(&repo, &["init", "-q", "-b", "main"]);
-        sh(&repo, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]);
+        sh(
+            &repo,
+            &[
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "init",
+            ],
+        );
         let root = repo.to_string_lossy().to_string();
 
         let wt = add(&home, &root, "T-7", &[]).unwrap();
@@ -302,8 +449,24 @@ mod tests {
         // Dirty + unmerged: refused.
         assert!(remove(&root, &wt.path, &wt.branch, false).is_err());
         sh(wtp, &["add", "a.txt"]);
-        sh(wtp, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "T-7: a"]);
-        assert!(remove(&root, &wt.path, &wt.branch, false).unwrap_err().contains("isn't merged"));
+        sh(
+            wtp,
+            &[
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "user.name=t",
+                "commit",
+                "-q",
+                "-m",
+                "T-7: a",
+            ],
+        );
+        assert!(
+            remove(&root, &wt.path, &wt.branch, false)
+                .unwrap_err()
+                .contains("isn't merged")
+        );
 
         // The merge commit needs an identity (CI has none).
         sh(&repo, &["config", "user.email", "t@t"]);
@@ -332,17 +495,37 @@ mod tests {
         std::fs::write(repo.join("shared.txt"), "base\n").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "init"]);
-        sh(&repo, &["remote", "add", "origin", &origin.to_string_lossy()]);
+        sh(
+            &repo,
+            &["remote", "add", "origin", &origin.to_string_lossy()],
+        );
         sh(&repo, &["push", "-q", "-u", "origin", "main"]);
         let root = repo.to_string_lossy().to_string();
 
         let mut branches = vec![];
-        for (id, file, text) in [("T-1", "a.txt", "a\n"), ("T-2", "b.txt", "b\n"), ("T-3", "shared.txt", "three\n"), ("T-4", "shared.txt", "four\n")] {
+        for (id, file, text) in [
+            ("T-1", "a.txt", "a\n"),
+            ("T-2", "b.txt", "b\n"),
+            ("T-3", "shared.txt", "three\n"),
+            ("T-4", "shared.txt", "four\n"),
+        ] {
             let wt = add(&home, &root, id, &[]).unwrap();
             let p = Path::new(&wt.path);
             std::fs::write(p.join(file), text).unwrap();
             sh(p, &["add", "."]);
-            sh(p, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", id]);
+            sh(
+                p,
+                &[
+                    "-c",
+                    "user.email=t@t",
+                    "-c",
+                    "user.name=t",
+                    "commit",
+                    "-q",
+                    "-m",
+                    id,
+                ],
+            );
             branches.push(wt.branch);
         }
         assert!(integrate_prepare(&home, &root, &[], "x").is_err());
@@ -354,7 +537,12 @@ mod tests {
         assert_eq!(info.conflicts[0].0, "tcon/T-4");
         let wp = Path::new(&info.path);
         assert!(wp.join("a.txt").exists() && wp.join("b.txt").exists());
-        assert!(git(&info.path, &["status", "--porcelain"]).unwrap().is_empty(), "conflict was aborted");
+        assert!(
+            git(&info.path, &["status", "--porcelain"])
+                .unwrap()
+                .is_empty(),
+            "conflict was aborted"
+        );
 
         assert!(integrate_land(&root, &info.branch, "nope", "t").is_err());
         let msg = integrate_land(&root, &info.branch, "push-main", "t").unwrap();
@@ -366,7 +554,11 @@ mod tests {
         std::fs::write(repo.join("c.txt"), "c").unwrap();
         sh(&repo, &["add", "."]);
         sh(&repo, &["commit", "-q", "-m", "more"]);
-        assert!(integrate_land(&root, &info.branch, "push-main", "t").unwrap_err().contains("integrate again"));
+        assert!(
+            integrate_land(&root, &info.branch, "push-main", "t")
+                .unwrap_err()
+                .contains("integrate again")
+        );
         let _ = std::fs::remove_dir_all(base);
     }
 
@@ -395,13 +587,34 @@ mod tests {
         assert!(!Path::new(&plain.path).join("one.txt").exists());
         let one = add(&home, &root, "T-4", &branches[..1]).unwrap();
         assert_eq!(one.from, vec!["tcon/T-1"]);
-        assert!(Path::new(&one.path).join("one.txt").exists() && !Path::new(&one.path).join("two.txt").exists());
-        let both = add(&home, &root, "T-5", &["tcon/T-1".into(), "tcon/T-2".into(), "tcon/T-404".into(), "main".into()]).unwrap();
+        assert!(
+            Path::new(&one.path).join("one.txt").exists()
+                && !Path::new(&one.path).join("two.txt").exists()
+        );
+        let both = add(
+            &home,
+            &root,
+            "T-5",
+            &[
+                "tcon/T-1".into(),
+                "tcon/T-2".into(),
+                "tcon/T-404".into(),
+                "main".into(),
+            ],
+        )
+        .unwrap();
         assert_eq!(both.from, branches);
-        assert!(Path::new(&both.path).join("one.txt").exists() && Path::new(&both.path).join("two.txt").exists());
+        assert!(
+            Path::new(&both.path).join("one.txt").exists()
+                && Path::new(&both.path).join("two.txt").exists()
+        );
 
         // Merge order: the dependent can't land before its dependency.
-        assert!(merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap_err().contains("tcon/T-1"));
+        assert!(
+            merge(&root, "tcon/T-4", &["tcon/T-1".into()])
+                .unwrap_err()
+                .contains("tcon/T-1")
+        );
         merge(&root, "tcon/T-1", &[]).unwrap();
         merge(&root, "tcon/T-4", &["tcon/T-1".into()]).unwrap();
         let _ = std::fs::remove_dir_all(base);

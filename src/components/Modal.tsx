@@ -2,7 +2,12 @@ import { useEffect } from "react";
 import { Icon } from "./icons";
 
 export function Modal({
-  title, subtitle, onClose, children, actions, className,
+  title,
+  subtitle,
+  onClose,
+  children,
+  actions,
+  className,
 }: {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -27,7 +32,12 @@ export function Modal({
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}>
+      <div
+        className={`modal${className ? ` ${className}` : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={typeof title === "string" ? title : undefined}
+      >
         <div className="modal-head">
           <div className="modal-title">
             <span>{title}</span>

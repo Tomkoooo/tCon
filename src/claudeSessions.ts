@@ -8,7 +8,9 @@ import type { Pane } from "./types";
 const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 const HOOK = `[ -n "$TCON_PANE_ID" ] && mkdir -p "$HOME/.tcon/sessions" && cat > "$HOME/.tcon/sessions/$TCON_PANE_ID.json"`;
-export const SESSION_SETTINGS = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: HOOK }] }] } });
+export const SESSION_SETTINGS = JSON.stringify({
+  hooks: { SessionStart: [{ hooks: [{ type: "command", command: HOOK }] }] },
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSessionId = (s: string | undefined | null): s is string => !!s && UUID.test(s);

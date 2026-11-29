@@ -16,28 +16,43 @@ fn sessions_dir(home: &Path) -> PathBuf {
 }
 
 fn valid_pane_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Claude session ids are UUIDs.
 pub fn valid_session_id(id: &str) -> bool {
-    id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') && id.matches('-').count() == 4
+    id.len() == 36
+        && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+        && id.matches('-').count() == 4
 }
 
 /// How Claude Code names a project folder: every character that isn't ASCII alphanumeric
 /// becomes `-` (`/Users/me/my app` → `-Users-me-my-app`).
 pub fn encode_project_dir(cwd: &str) -> String {
-    cwd.trim_end_matches('/').chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
+    cwd.trim_end_matches('/')
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
 }
 
 pub fn read_pane_sessions(home: &Path, pane_ids: &[String]) -> HashMap<String, String> {
     let dir = sessions_dir(home);
     let mut out = HashMap::new();
     for id in pane_ids.iter().filter(|i| valid_pane_id(i)) {
-        let Ok(text) = fs::read_to_string(dir.join(format!("{id}.json"))) else { continue };
+        let Ok(text) = fs::read_to_string(dir.join(format!("{id}.json"))) else {
+            continue;
+        };
         let sid = serde_json::from_str::<serde_json::Value>(&text)
             .ok()
-            .and_then(|v| v.get("session_id").and_then(|s| s.as_str()).map(str::to_string));
+            .and_then(|v| {
+                v.get("session_id")
+                    .and_then(|s| s.as_str())
+                    .map(str::to_string)
+            });
         if let Some(sid) = sid.filter(|s| valid_session_id(s)) {
             out.insert(id.clone(), sid);
         }
@@ -72,7 +87,12 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Copy the transcript of `session_id` (and its side folder, if any) for `cwd` from one
 /// Claude config dir to another. Returns false when the source has no such session.
-pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id: &str) -> Result<bool, String> {
+pub fn copy_session(
+    from_config: &Path,
+    to_config: &Path,
+    cwd: &str,
+    session_id: &str,
+) -> Result<bool, String> {
     if !valid_session_id(session_id) {
         return Err(format!("invalid session id: {session_id}"));
     }
@@ -89,7 +109,8 @@ pub fn copy_session(from_config: &Path, to_config: &Path, cwd: &str, session_id:
     fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
     let target = dst.join(format!("{session_id}.jsonl"));
     // Never overwrite a newer copy (the session may already continue on that account).
-    let newer = target.metadata().and_then(|m| m.modified()).ok() > file.metadata().and_then(|m| m.modified()).ok();
+    let newer = target.metadata().and_then(|m| m.modified()).ok()
+        > file.metadata().and_then(|m| m.modified()).ok();
     if !newer {
         fs::copy(&file, &target).map_err(|e| e.to_string())?;
     }
@@ -124,7 +145,12 @@ pub fn claude_forget_panes(pane_ids: Vec<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn claude_copy_session(from_config: Option<String>, to_config: Option<String>, cwd: String, session_id: String) -> Result<bool, String> {
+pub async fn claude_copy_session(
+    from_config: Option<String>,
+    to_config: Option<String>,
+    cwd: String,
+    session_id: String,
+) -> Result<bool, String> {
     let from = config_or_default(from_config)?;
     let to = config_or_default(to_config)?;
     tauri::async_runtime::spawn_blocking(move || copy_session(&from, &to, &cwd, &session_id))
@@ -140,7 +166,10 @@ mod tests {
 
     #[test]
     fn encodes_like_claude() {
-        assert_eq!(encode_project_dir("/Users/tomko/programing/tCon"), "-Users-tomko-programing-tCon");
+        assert_eq!(
+            encode_project_dir("/Users/tomko/programing/tCon"),
+            "-Users-tomko-programing-tCon"
+        );
         assert_eq!(encode_project_dir("/a/my app.v2/"), "-a-my-app-v2");
     }
 
@@ -148,9 +177,20 @@ mod tests {
     fn reads_pane_sessions() {
         let home = std::env::temp_dir().join(format!("tcon-sess-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(sessions_dir(&home)).unwrap();
-        fs::write(sessions_dir(&home).join("p1.json"), format!(r#"{{"session_id":"{SID}","source":"startup"}}"#)).unwrap();
-        fs::write(sessions_dir(&home).join("p2.json"), r#"{"session_id":"../../etc"}"#).unwrap();
-        let m = read_pane_sessions(&home, &["p1".into(), "p2".into(), "../x".into(), "p3".into()]);
+        fs::write(
+            sessions_dir(&home).join("p1.json"),
+            format!(r#"{{"session_id":"{SID}","source":"startup"}}"#),
+        )
+        .unwrap();
+        fs::write(
+            sessions_dir(&home).join("p2.json"),
+            r#"{"session_id":"../../etc"}"#,
+        )
+        .unwrap();
+        let m = read_pane_sessions(
+            &home,
+            &["p1".into(), "p2".into(), "../x".into(), "p3".into()],
+        );
         assert_eq!(m.len(), 1);
         assert_eq!(m["p1"], SID);
         forget_panes(&home, &["p1".into()]);

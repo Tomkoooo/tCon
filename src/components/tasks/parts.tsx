@@ -18,13 +18,37 @@ export function StatusIcon({ status, size = 14 }: { status: string; size?: numbe
       {status === "done" ? (
         <>
           <circle cx="7" cy="7" r="6.5" fill="currentColor" />
-          <path d="M4.3 7.2l1.8 1.8 3.6-3.8" fill="none" stroke="var(--tk-on-status, var(--bg))" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M4.3 7.2l1.8 1.8 3.6-3.8"
+            fill="none"
+            stroke="var(--tk-on-status, var(--bg))"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </>
       ) : (
         <>
-          <circle cx="7" cy="7" r={r} fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={status === "inbox" ? "2 1.6" : undefined} />
+          <circle
+            cx="7"
+            cy="7"
+            r={r}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray={status === "inbox" ? "2 1.6" : undefined}
+          />
           {frac > 0 && (
-            <circle cx="7" cy="7" r={r / 2} fill="none" stroke="currentColor" strokeWidth={r} strokeDasharray={`${(c / 2) * frac} ${c}`} transform="rotate(-90 7 7)" />
+            <circle
+              cx="7"
+              cy="7"
+              r={r / 2}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={r}
+              strokeDasharray={`${(c / 2) * frac} ${c}`}
+              transform="rotate(-90 7 7)"
+            />
           )}
         </>
       )}
@@ -53,7 +77,16 @@ export function PriorityIcon({ priority, size = 14 }: { priority: string; size?:
   return (
     <svg className={`tk-prio tk-prio-${priority}`} width={size} height={size} viewBox="0 0 14 14" aria-label={priority}>
       {[0, 1, 2].map((i) => (
-        <rect key={i} x={2 + i * 3.7} y={9 - i * 3} width="2.6" height={3 + i * 3} rx="0.8" fill="currentColor" opacity={i < level ? 1 : 0.28} />
+        <rect
+          key={i}
+          x={2 + i * 3.7}
+          y={9 - i * 3}
+          width="2.6"
+          height={3 + i * 3}
+          rx="0.8"
+          fill="currentColor"
+          opacity={i < level ? 1 : 0.28}
+        />
       ))}
     </svg>
   );
@@ -92,7 +125,13 @@ export function labelColor(label: string): string {
   let h = 0;
   for (const ch of label) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   // No danger/warn hues: those mean state elsewhere on the board.
-  const palette = ["var(--accent)", "var(--ok)", "var(--claude)", "var(--sync-in, var(--accent))", "var(--sync-local, var(--accent))"];
+  const palette = [
+    "var(--accent)",
+    "var(--ok)",
+    "var(--claude)",
+    "var(--sync-in, var(--accent))",
+    "var(--sync-local, var(--accent))",
+  ];
   return palette[h % palette.length];
 }
 
@@ -117,7 +156,12 @@ export function dropIndexFor(e: React.DragEvent, el: Element, index: number): nu
   return e.clientY > r.top + r.height / 2 ? index + 1 : index;
 }
 
-export interface DragPayload { root: string; id: string; column: string; index: number }
+export interface DragPayload {
+  root: string;
+  id: string;
+  column: string;
+  index: number;
+}
 
 export function readDrag(e: React.DragEvent): DragPayload | null {
   try {

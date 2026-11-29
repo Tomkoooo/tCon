@@ -41,16 +41,44 @@ export const TOKENS: TokenSpec[] = [
   // ---- base ----
   { name: "bg", keys: ["editor.background"], fallback: byKind("#1e1e1e", "#ffffff") },
   { name: "fg", keys: ["foreground", "editor.foreground"], fallback: byKind("#cccccc", "#3b3b3b") },
-  { name: "bg-2", keys: ["sideBar.background", "editorGroupHeader.tabsBackground", "panel.background"], fallback: mix("fg", 4, "bg") },
+  {
+    name: "bg-2",
+    keys: ["sideBar.background", "editorGroupHeader.tabsBackground", "panel.background"],
+    fallback: mix("fg", 4, "bg"),
+  },
   { name: "bg-3", keys: ["list.hoverBackground", "toolbar.hoverBackground"], fallback: mix("fg", 9, "bg-2") },
   // 62% / 75% of fg keeps dim text above 4.5:1 (WCAG AA) on the sidebar and hover backgrounds.
-  { name: "fg-dim", keys: ["descriptionForeground", "tab.inactiveForeground"], fallback: (k) => (k === "dark" ? mix("fg", 62, "bg") : mix("fg", 75, "bg")) },
-  { name: "border", keys: ["panel.border", "sideBar.border", "editorGroup.border", "contrastBorder"], fallback: mix("fg", 14, "bg") },
-  { name: "accent", keys: ["focusBorder", "button.background", "activityBarBadge.background"], fallback: byKind("#3794ff", "#005fb8") },
+  {
+    name: "fg-dim",
+    keys: ["descriptionForeground", "tab.inactiveForeground"],
+    fallback: (k) => (k === "dark" ? mix("fg", 62, "bg") : mix("fg", 75, "bg")),
+  },
+  {
+    name: "border",
+    keys: ["panel.border", "sideBar.border", "editorGroup.border", "contrastBorder"],
+    fallback: mix("fg", 14, "bg"),
+  },
+  {
+    name: "accent",
+    keys: ["focusBorder", "button.background", "activityBarBadge.background"],
+    fallback: byKind("#3794ff", "#005fb8"),
+  },
   { name: "accent-fg", keys: ["button.foreground"], fallback: "#ffffff" },
-  { name: "danger", keys: ["errorForeground", "editorError.foreground", "terminal.ansiRed"], fallback: byKind("#f14c4c", "#e51400") },
-  { name: "warn", keys: ["editorWarning.foreground", "list.warningForeground"], fallback: byKind("#cca700", "#bf8803") },
-  { name: "ok", keys: ["gitDecoration.addedResourceForeground", "terminal.ansiGreen"], fallback: byKind("#89d185", "#388a34") },
+  {
+    name: "danger",
+    keys: ["errorForeground", "editorError.foreground", "terminal.ansiRed"],
+    fallback: byKind("#f14c4c", "#e51400"),
+  },
+  {
+    name: "warn",
+    keys: ["editorWarning.foreground", "list.warningForeground"],
+    fallback: byKind("#cca700", "#bf8803"),
+  },
+  {
+    name: "ok",
+    keys: ["gitDecoration.addedResourceForeground", "terminal.ansiGreen"],
+    fallback: byKind("#89d185", "#388a34"),
+  },
   { name: "working", keys: ["progressBar.background"], fallback: v("accent") },
   { name: "shadow", keys: ["widget.shadow"], fallback: byKind("rgba(0,0,0,.45)", "rgba(0,0,0,.18)") },
   { name: "scrollbar", keys: ["scrollbarSlider.background"], fallback: mix("fg", 22, "transparent") },
@@ -68,10 +96,18 @@ export const TOKENS: TokenSpec[] = [
   { name: "badge-fg", keys: ["activityBarBadge.foreground", "badge.foreground"], fallback: "#ffffff" },
   { name: "sidebar-bg", keys: ["sideBar.background"], fallback: v("bg-2") },
   { name: "sidebar-fg", keys: ["sideBar.foreground"], fallback: v("fg") },
-  { name: "sidebar-header-fg", keys: ["sideBarTitle.foreground", "sideBarSectionHeader.foreground"], fallback: v("fg-dim") },
+  {
+    name: "sidebar-header-fg",
+    keys: ["sideBarTitle.foreground", "sideBarSectionHeader.foreground"],
+    fallback: v("fg-dim"),
+  },
   { name: "sidebar-border", keys: ["sideBar.border"], fallback: v("border") },
   { name: "list-hover-bg", keys: ["list.hoverBackground"], fallback: v("bg-3") },
-  { name: "list-active-bg", keys: ["list.activeSelectionBackground", "list.inactiveSelectionBackground"], fallback: mix("accent", 25, "bg-2") },
+  {
+    name: "list-active-bg",
+    keys: ["list.activeSelectionBackground", "list.inactiveSelectionBackground"],
+    fallback: mix("accent", 25, "bg-2"),
+  },
   { name: "list-active-fg", keys: ["list.activeSelectionForeground"], fallback: v("fg") },
   { name: "tabs-bg", keys: ["editorGroupHeader.tabsBackground"], fallback: v("bg-2") },
   { name: "tab-active-bg", keys: ["tab.activeBackground"], fallback: v("bg") },
@@ -90,8 +126,16 @@ export const TOKENS: TokenSpec[] = [
   { name: "input-border", keys: ["input.border"], fallback: v("border") },
   { name: "menu-bg", keys: ["menu.background", "editorWidget.background", "dropdown.background"], fallback: v("bg-2") },
   { name: "menu-fg", keys: ["menu.foreground", "editorWidget.foreground"], fallback: v("fg") },
-  { name: "menu-selection-bg", keys: ["menu.selectionBackground", "list.activeSelectionBackground"], fallback: v("accent") },
-  { name: "menu-selection-fg", keys: ["menu.selectionForeground", "list.activeSelectionForeground"], fallback: "#ffffff" },
+  {
+    name: "menu-selection-bg",
+    keys: ["menu.selectionBackground", "list.activeSelectionBackground"],
+    fallback: v("accent"),
+  },
+  {
+    name: "menu-selection-fg",
+    keys: ["menu.selectionForeground", "list.activeSelectionForeground"],
+    fallback: "#ffffff",
+  },
   { name: "menu-border", keys: ["menu.border", "editorWidget.border"], fallback: v("border") },
 
   // ---- git / sync / claude ----
@@ -119,9 +163,17 @@ export const TOKENS: TokenSpec[] = [
   { name: "editor-line-number-active", keys: ["editorLineNumber.activeForeground"], fallback: v("editor-fg") },
   { name: "editor-cursor", keys: ["editorCursor.foreground"], fallback: v("editor-fg") },
   { name: "editor-selection", keys: ["editor.selectionBackground"], fallback: mix("accent", 32, "editor-bg") },
-  { name: "editor-line-highlight", keys: ["editor.lineHighlightBackground"], fallback: mix("editor-fg", 5, "transparent") },
+  {
+    name: "editor-line-highlight",
+    keys: ["editor.lineHighlightBackground"],
+    fallback: mix("editor-fg", 5, "transparent"),
+  },
   { name: "editor-gutter-bg", keys: ["editorGutter.background"], fallback: v("editor-bg") },
-  { name: "editor-match", keys: ["editor.selectionHighlightBackground", "editor.findMatchHighlightBackground"], fallback: mix("accent", 20, "transparent") },
+  {
+    name: "editor-match",
+    keys: ["editor.selectionHighlightBackground", "editor.findMatchHighlightBackground"],
+    fallback: mix("accent", 20, "transparent"),
+  },
   { name: "editor-bracket-match", keys: ["editorBracketMatch.background"], fallback: mix("ok", 25, "transparent") },
   { name: "editor-fold", keys: ["editorGutter.foldingControlForeground"], fallback: v("fg-dim") },
 
@@ -129,7 +181,11 @@ export const TOKENS: TokenSpec[] = [
   { name: "term-bg", keys: ["terminal.background", "panel.background"], fallback: v("editor-bg") },
   { name: "term-fg", keys: ["terminal.foreground"], fallback: v("fg") },
   { name: "term-cursor", keys: ["terminalCursor.foreground"], fallback: v("term-fg") },
-  { name: "term-selection", keys: ["terminal.selectionBackground", "editor.selectionBackground"], fallback: mix("accent", 35, "term-bg") },
+  {
+    name: "term-selection",
+    keys: ["terminal.selectionBackground", "editor.selectionBackground"],
+    fallback: mix("accent", 35, "term-bg"),
+  },
   ...ANSI.map(([n, dark, light]): TokenSpec => ({
     name: ansiVar(n),
     keys: [`terminal.ansi${n.charAt(0).toUpperCase()}${n.slice(1)}`],

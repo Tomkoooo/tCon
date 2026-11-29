@@ -143,12 +143,19 @@ impl Default for BoardSettings {
 impl BoardSettings {
     /// Fill in defaults / migrate the old `askOnTodo` flag and clamp numbers.
     fn normalize(mut self) -> Self {
-        if let Some(ask) = self.ask_on_todo.take() {
-            if ask && (self.auto_pickup.is_empty() || self.auto_pickup == "off") {
-                self.auto_pickup = "ask".into();
-            }
+        if let Some(ask) = self.ask_on_todo.take()
+            && ask
+            && (self.auto_pickup.is_empty() || self.auto_pickup == "off")
+        {
+            self.auto_pickup = "ask".into();
         }
-        let pick = |v: &str, allowed: &[&str]| if allowed.contains(&v) { v.to_string() } else { allowed[0].to_string() };
+        let pick = |v: &str, allowed: &[&str]| {
+            if allowed.contains(&v) {
+                v.to_string()
+            } else {
+                allowed[0].to_string()
+            }
+        };
         self.auto_pickup = pick(&self.auto_pickup, &["off", "ask", "auto"]);
         self.pickup_position = pick(&self.pickup_position, &["end", "front", "priority"]);
         self.run_mode = pick(&self.run_mode, &["rolling", "batch", "parallel-safe"]);
@@ -182,10 +189,19 @@ pub struct Board {
 
 impl Default for Board {
     fn default() -> Self {
-        let col = |id: &str, title: &str| Column { id: id.into(), title: title.into() };
+        let col = |id: &str, title: &str| Column {
+            id: id.into(),
+            title: title.into(),
+        };
         Self {
             version: 1,
-            columns: vec![col("inbox", "Inbox"), col("todo", "Todo"), col("in-progress", "In Progress"), col("review", "Review"), col("done", "Done")],
+            columns: vec![
+                col("inbox", "Inbox"),
+                col("todo", "Todo"),
+                col("in-progress", "In Progress"),
+                col("review", "Review"),
+                col("done", "Done"),
+            ],
             order: BTreeMap::new(),
             next_id: 1,
             settings: BoardSettings::default(),
@@ -240,7 +256,11 @@ fn board_path(root: &str) -> PathBuf {
     tcon_dir(root).join("board.json")
 }
 fn task_path(root: &str, id: &str) -> Result<PathBuf, String> {
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err(format!("invalid task id: {id}"));
     }
     Ok(tasks_dir(root).join(format!("{id}.md")))
@@ -250,7 +270,11 @@ fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 fn log_line(msg: &str) -> String {
-    format!("- {} — {}", chrono::Local::now().format("%Y-%m-%d %H:%M"), msg.trim())
+    format!(
+        "- {} — {}",
+        chrono::Local::now().format("%Y-%m-%d %H:%M"),
+        msg.trim()
+    )
 }
 
 fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
@@ -305,7 +329,9 @@ fn strip_comment(s: &str) -> &str {
             Some(q) if c == q => quote = None,
             Some(_) => {}
             None if c == '"' || c == '\'' => quote = Some(c),
-            None if c == '#' && (i == 0 || bytes[i - 1].is_whitespace()) => return s[..byte_idx].trim_end(),
+            None if c == '#' && (i == 0 || bytes[i - 1].is_whitespace()) => {
+                return s[..byte_idx].trim_end();
+            }
             None => {}
         }
         byte_idx += c.len_utf8();
@@ -346,12 +372,18 @@ fn split_list(s: &str) -> Vec<String> {
         }
     }
     out.push(cur);
-    out.into_iter().map(|x| unquote(&x)).filter(|x| !x.is_empty()).collect()
+    out.into_iter()
+        .map(|x| unquote(&x))
+        .filter(|x| !x.is_empty())
+        .collect()
 }
 
 fn parse_list(raw: &str) -> Vec<String> {
     let t = raw.trim();
-    let inner = t.strip_prefix('[').and_then(|x| x.strip_suffix(']')).unwrap_or(t);
+    let inner = t
+        .strip_prefix('[')
+        .and_then(|x| x.strip_suffix(']'))
+        .unwrap_or(t);
     split_list(inner)
 }
 
@@ -367,12 +399,20 @@ fn needs_quotes(s: &str) -> bool {
         || s.contains('\n')
         || s.contains('"')
         || "[]{}&*!|>'%@`#,?-".contains(first)
-        || matches!(s.to_ascii_lowercase().as_str(), "true" | "false" | "null" | "yes" | "no" | "~")
+        || matches!(
+            s.to_ascii_lowercase().as_str(),
+            "true" | "false" | "null" | "yes" | "no" | "~"
+        )
 }
 
 fn quote(s: &str) -> String {
     if needs_quotes(s) {
-        format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+        format!(
+            "\"{}\"",
+            s.replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+        )
     } else {
         s.to_string()
     }
@@ -381,7 +421,13 @@ fn quote(s: &str) -> String {
 fn fmt_list(v: &[String]) -> String {
     let items: Vec<String> = v
         .iter()
-        .map(|x| if x.contains(',') || x.contains('[') || x.contains(']') || needs_quotes(x) { format!("\"{}\"", x.replace('\\', "\\\\").replace('"', "\\\"")) } else { x.clone() })
+        .map(|x| {
+            if x.contains(',') || x.contains('[') || x.contains(']') || needs_quotes(x) {
+                format!("\"{}\"", x.replace('\\', "\\\\").replace('"', "\\\""))
+            } else {
+                x.clone()
+            }
+        })
         .collect();
     format!("[{}]", items.join(", "))
 }
@@ -392,7 +438,9 @@ pub fn normalize_status(s: &str) -> String {
     match k.as_str() {
         "" | "backlog" | "new" | "triage" | "inbox" => "inbox",
         "todo" | "to-do" | "ready" | "open" => "todo",
-        "in-progress" | "inprogress" | "doing" | "wip" | "started" | "active" | "blocked" => "in-progress",
+        "in-progress" | "inprogress" | "doing" | "wip" | "started" | "active" | "blocked" => {
+            "in-progress"
+        }
         "review" | "in-review" | "testing" | "qa" => "review",
         "done" | "closed" | "complete" | "completed" | "resolved" | "fixed" => "done",
         other => return other.to_string(),
@@ -402,14 +450,19 @@ pub fn normalize_status(s: &str) -> String {
 
 fn is_agent_heading(line: &str) -> bool {
     let t = line.trim();
-    t.strip_prefix("## ").map(|h| AGENT_HEADINGS.contains(&h.trim().to_ascii_lowercase().as_str())).unwrap_or(false)
+    t.strip_prefix("## ")
+        .map(|h| AGENT_HEADINGS.contains(&h.trim().to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
 }
 
 fn split_body(body: &str) -> (String, String) {
     let mut offset = 0;
     for line in body.split_inclusive('\n') {
         if is_agent_heading(line) {
-            return (body[..offset].trim().to_string(), body[offset..].trim_end().to_string());
+            return (
+                body[..offset].trim().to_string(),
+                body[offset..].trim_end().to_string(),
+            );
         }
         offset += line.len();
     }
@@ -418,7 +471,10 @@ fn split_body(body: &str) -> (String, String) {
 
 pub fn parse_task(text: &str, fallback_id: &str) -> Task {
     let text = text.replace("\r\n", "\n");
-    let mut t = Task { id: fallback_id.to_string(), ..Default::default() };
+    let mut t = Task {
+        id: fallback_id.to_string(),
+        ..Default::default()
+    };
     let mut body: &str = &text;
     if let Some(rest) = text.strip_prefix("---\n") {
         // Closing fence: a line that is exactly `---` (or `...`).
@@ -440,10 +496,16 @@ pub fn parse_task(text: &str, fallback_id: &str) -> Task {
             while i < lines.len() {
                 let line = lines[i];
                 i += 1;
-                if line.trim().is_empty() || line.trim_start().starts_with('#') || line.starts_with(' ') || line.starts_with('-') {
+                if line.trim().is_empty()
+                    || line.trim_start().starts_with('#')
+                    || line.starts_with(' ')
+                    || line.starts_with('-')
+                {
                     continue;
                 }
-                let Some((k, v)) = line.split_once(':') else { continue };
+                let Some((k, v)) = line.split_once(':') else {
+                    continue;
+                };
                 let key = k.trim().to_string();
                 let mut raw = strip_comment(v).trim().to_string();
                 // YAML block list: `key:` followed by `  - item` lines.
@@ -545,16 +607,27 @@ pub fn serialize_task(t: &Task) -> String {
 }
 
 fn default_sections(created_msg: &str) -> String {
-    format!("## Plan\n\n## Progress log\n{}\n\n## Verification\n", log_line(created_msg))
+    format!(
+        "## Plan\n\n## Progress log\n{}\n\n## Verification\n",
+        log_line(created_msg)
+    )
 }
 
 /// Append a line at the end of the `## Progress log` section (creating it if needed).
 pub fn append_log(sections: &str, line: &str) -> String {
     let lines: Vec<&str> = sections.lines().collect();
-    let start = lines.iter().position(|l| l.trim().eq_ignore_ascii_case("## progress log"));
+    let start = lines
+        .iter()
+        .position(|l| l.trim().eq_ignore_ascii_case("## progress log"));
     match start {
         Some(si) => {
-            let end = lines.iter().enumerate().skip(si + 1).find(|(_, l)| l.starts_with("## ")).map(|(i, _)| i).unwrap_or(lines.len());
+            let end = lines
+                .iter()
+                .enumerate()
+                .skip(si + 1)
+                .find(|(_, l)| l.starts_with("## "))
+                .map(|(i, _)| i)
+                .unwrap_or(lines.len());
             // Insert after the last non-blank line of the section.
             let mut at = end;
             while at > si + 1 && lines[at - 1].trim().is_empty() {
@@ -569,7 +642,10 @@ pub fn append_log(sections: &str, line: &str) -> String {
         }
         None => {
             let section = format!("## Progress log\n{line}\n");
-            match lines.iter().position(|l| l.trim().eq_ignore_ascii_case("## verification")) {
+            match lines
+                .iter()
+                .position(|l| l.trim().eq_ignore_ascii_case("## verification"))
+            {
                 Some(vi) => {
                     let mut out: Vec<String> = lines[..vi].iter().map(|s| s.to_string()).collect();
                     out.push(section);
@@ -610,15 +686,26 @@ fn column_of(board: &Board, status: &str) -> String {
     if board.columns.iter().any(|c| c.id == status) {
         status.to_string()
     } else {
-        board.columns.first().map(|c| c.id.clone()).unwrap_or_default()
+        board
+            .columns
+            .first()
+            .map(|c| c.id.clone())
+            .unwrap_or_default()
     }
 }
 
 /// Effective order: stored order filtered to tasks really in that column, then the remaining
 /// tasks of each column by creation time.
 pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>> {
-    let mut out: BTreeMap<String, Vec<String>> = board.columns.iter().map(|c| (c.id.clone(), Vec::new())).collect();
-    let col_of: BTreeMap<&str, String> = tasks.iter().map(|t| (t.id.as_str(), column_of(board, &t.status))).collect();
+    let mut out: BTreeMap<String, Vec<String>> = board
+        .columns
+        .iter()
+        .map(|c| (c.id.clone(), Vec::new()))
+        .collect();
+    let col_of: BTreeMap<&str, String> = tasks
+        .iter()
+        .map(|t| (t.id.as_str(), column_of(board, &t.status)))
+        .collect();
     let mut placed: HashSet<&str> = HashSet::new();
     for c in &board.columns {
         if let Some(ids) = board.order.get(&c.id) {
@@ -629,8 +716,16 @@ pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>>
             }
         }
     }
-    let mut rest: Vec<&Task> = tasks.iter().filter(|t| !placed.contains(t.id.as_str())).collect();
-    rest.sort_by(|a, b| a.created.cmp(&b.created).then_with(|| id_num(&a.id).cmp(&id_num(&b.id))).then_with(|| a.id.cmp(&b.id)));
+    let mut rest: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| !placed.contains(t.id.as_str()))
+        .collect();
+    rest.sort_by(|a, b| {
+        a.created
+            .cmp(&b.created)
+            .then_with(|| id_num(&a.id).cmp(&id_num(&b.id)))
+            .then_with(|| a.id.cmp(&b.id))
+    });
     for t in rest {
         if let Some(v) = out.get_mut(&col_of[t.id.as_str()]) {
             v.push(t.id.clone());
@@ -640,7 +735,12 @@ pub fn reconcile(board: &Board, tasks: &[Task]) -> BTreeMap<String, Vec<String>>
 }
 
 /// Move `id` to `to_col` at `index` in an effective order map.
-pub fn move_in_order(order: &mut BTreeMap<String, Vec<String>>, id: &str, to_col: &str, index: usize) {
+pub fn move_in_order(
+    order: &mut BTreeMap<String, Vec<String>>,
+    id: &str,
+    to_col: &str,
+    index: usize,
+) {
     for v in order.values_mut() {
         v.retain(|x| x != id);
     }
@@ -650,13 +750,18 @@ pub fn move_in_order(order: &mut BTreeMap<String, Vec<String>>, id: &str, to_col
 }
 
 fn id_num(id: &str) -> u32 {
-    id.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+    id.rsplit('-')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0)
 }
 
 fn read_tasks(root: &str) -> (Vec<Task>, Vec<(String, String)>) {
     let mut tasks = Vec::new();
     let mut errors = Vec::new();
-    let Ok(rd) = fs::read_dir(tasks_dir(root)) else { return (tasks, errors) };
+    let Ok(rd) = fs::read_dir(tasks_dir(root)) else {
+        return (tasks, errors);
+    };
     let mut seen = HashSet::new();
     for ent in rd.flatten() {
         let p = ent.path();
@@ -704,7 +809,9 @@ fn exclude_file(root: &str) -> Option<PathBuf> {
 /// Add (`exclude = true`) or remove the `.tcon/` line in `.git/info/exclude`.
 pub fn set_exclude_in(path: &Path, exclude: bool) -> Result<(), String> {
     let cur = fs::read_to_string(path).unwrap_or_default();
-    let has = cur.lines().any(|l| l.trim() == EXCLUDE_LINE || l.trim() == "/.tcon/" || l.trim() == ".tcon");
+    let has = cur
+        .lines()
+        .any(|l| l.trim() == EXCLUDE_LINE || l.trim() == "/.tcon/" || l.trim() == ".tcon");
     let next = if exclude {
         if has {
             return Ok(());
@@ -722,7 +829,15 @@ pub fn set_exclude_in(path: &Path, exclude: bool) -> Result<(), String> {
         if !has {
             return Ok(());
         }
-        let kept: Vec<&str> = cur.lines().filter(|l| !matches!(l.trim(), EXCLUDE_LINE | "/.tcon/" | ".tcon" | EXCLUDE_COMMENT)).collect();
+        let kept: Vec<&str> = cur
+            .lines()
+            .filter(|l| {
+                !matches!(
+                    l.trim(),
+                    EXCLUDE_LINE | "/.tcon/" | ".tcon" | EXCLUDE_COMMENT
+                )
+            })
+            .collect();
         let mut s = kept.join("\n");
         if !s.is_empty() {
             s.push('\n');
@@ -769,7 +884,13 @@ pub fn load(root: &str) -> BoardState {
     let board = read_board(root);
     let (tasks, errors) = read_tasks(root);
     let columns = reconcile(&board, &tasks);
-    BoardState { board, tasks, columns, initialized, errors }
+    BoardState {
+        board,
+        tasks,
+        columns,
+        initialized,
+        errors,
+    }
 }
 
 /// The app is quitting: agents that were running or blocked (and have a Claude session to
@@ -808,7 +929,9 @@ pub fn create(root: &str, title: &str, description: &str, status: &str) -> Resul
     let _g = LOCK.lock();
     let mut board = ensure_init(root)?;
     let (tasks, _) = read_tasks(root);
-    let mut n = board.next_id.max(tasks.iter().map(|t| id_num(&t.id)).max().unwrap_or(0) + 1);
+    let mut n = board
+        .next_id
+        .max(tasks.iter().map(|t| id_num(&t.id)).max().unwrap_or(0) + 1);
     let mut id = format!("T-{n}");
     while task_path(root, &id)?.exists() {
         n += 1;
@@ -854,7 +977,11 @@ fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String>
         t.priority = v;
     }
     if let Some(v) = patch.labels {
-        t.labels = v.into_iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
+        t.labels = v
+            .into_iter()
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
     }
     if let Some(v) = patch.agent {
         t.agent = v;
@@ -872,7 +999,11 @@ fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String>
         t.worktree = v;
     }
     if let Some(v) = patch.depends {
-        t.depends = v.into_iter().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).collect();
+        t.depends = v
+            .into_iter()
+            .map(|d| d.trim().to_string())
+            .filter(|d| !d.is_empty())
+            .collect();
     }
     if let Some(v) = patch.description {
         t.description = v.trim().to_string();
@@ -894,7 +1025,12 @@ pub fn move_task(root: &str, id: &str, to_col: &str, index: usize) -> Result<Boa
         }
         let mut t = read_task(root, id)?;
         if column_of(&board, &t.status) != to_col || t.status != to_col {
-            let title = board.columns.iter().find(|c| c.id == to_col).map(|c| c.title.clone()).unwrap_or_default();
+            let title = board
+                .columns
+                .iter()
+                .find(|c| c.id == to_col)
+                .map(|c| c.title.clone())
+                .unwrap_or_default();
             t.status = to_col.to_string();
             t.updated = now_iso();
             t.sections = append_log(&t.sections, &log_line(&format!("Moved to {title}")));
@@ -917,7 +1053,11 @@ pub fn delete(root: &str, id: &str) -> Result<(), String> {
     }
     let mut board = read_board(root);
     let mut changed = false;
-    for v in board.order.values_mut().chain([&mut board.run_queue, &mut board.batch]) {
+    for v in board
+        .order
+        .values_mut()
+        .chain([&mut board.run_queue, &mut board.batch])
+    {
         let before = v.len();
         v.retain(|x| x != id);
         changed |= v.len() != before;
@@ -967,7 +1107,10 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
                     if p.exists() {
                         fs::remove_file(&p).map_err(|e| e.to_string())?;
                     }
-                    for v in order.values_mut().chain([&mut board.run_queue, &mut board.batch]) {
+                    for v in order
+                        .values_mut()
+                        .chain([&mut board.run_queue, &mut board.batch])
+                    {
                         v.retain(|x| x != &op.id);
                     }
                     order_dirty = true;
@@ -977,14 +1120,20 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
                     update_locked(root, &op.id, patch)?;
                 }
                 if let Some(col) = op.column {
-                    let Some(title) = board.columns.iter().find(|c| c.id == col).map(|c| c.title.clone()) else {
+                    let Some(title) = board
+                        .columns
+                        .iter()
+                        .find(|c| c.id == col)
+                        .map(|c| c.title.clone())
+                    else {
                         return Err(format!("unknown column: {col}"));
                     };
                     let mut t = read_task(root, &op.id)?;
                     if t.status != col {
                         t.status = col.clone();
                         t.updated = now_iso();
-                        t.sections = append_log(&t.sections, &log_line(&format!("Moved to {title}")));
+                        t.sections =
+                            append_log(&t.sections, &log_line(&format!("Moved to {title}")));
                         write_task(root, &t)?;
                     }
                     let len = order.get(&col).map(|v| v.len()).unwrap_or(0);
@@ -1006,15 +1155,25 @@ pub fn bulk(root: &str, ops: Vec<BulkOp>) -> Result<(BoardState, Vec<(String, St
 }
 
 /// Replace the run queue (and the current batch). Unknown ids are dropped.
-pub fn set_queue(root: &str, queue: Vec<String>, batch: Option<Vec<String>>) -> Result<Board, String> {
+pub fn set_queue(
+    root: &str,
+    queue: Vec<String>,
+    batch: Option<Vec<String>>,
+) -> Result<Board, String> {
     let _g = LOCK.lock();
     let mut board = ensure_init(root)?;
     let (tasks, _) = read_tasks(root);
     let known: HashSet<&str> = tasks.iter().map(|t| t.id.as_str()).collect();
     let mut seen = HashSet::new();
-    board.run_queue = queue.into_iter().filter(|id| known.contains(id.as_str()) && seen.insert(id.clone())).collect();
+    board.run_queue = queue
+        .into_iter()
+        .filter(|id| known.contains(id.as_str()) && seen.insert(id.clone()))
+        .collect();
     if let Some(b) = batch {
-        board.batch = b.into_iter().filter(|id| known.contains(id.as_str())).collect();
+        board.batch = b
+            .into_iter()
+            .filter(|id| known.contains(id.as_str()))
+            .collect();
     }
     write_board(root, &board)?;
     Ok(board)
@@ -1029,7 +1188,10 @@ pub fn install_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {
         if d.is_empty() || !seen.insert(d.to_string()) {
             continue;
         }
-        let p = Path::new(d).join("skills").join(SKILL_NAME).join("SKILL.md");
+        let p = Path::new(d)
+            .join("skills")
+            .join(SKILL_NAME)
+            .join("SKILL.md");
         write_atomic(&p, SKILL_MD)?;
         written.push(p.to_string_lossy().into_owned());
     }
@@ -1046,7 +1208,10 @@ pub fn refresh_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {
         if d.is_empty() || !seen.insert(d.to_string()) {
             continue;
         }
-        let p = Path::new(d).join("skills").join(SKILL_NAME).join("SKILL.md");
+        let p = Path::new(d)
+            .join("skills")
+            .join(SKILL_NAME)
+            .join("SKILL.md");
         match fs::read_to_string(&p) {
             Ok(cur) if cur != SKILL_MD => {
                 write_atomic(&p, SKILL_MD)?;
@@ -1060,8 +1225,12 @@ pub fn refresh_skill(config_dirs: &[String]) -> Result<Vec<String>, String> {
 
 // ---------------- tauri commands ----------------
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1082,7 +1251,12 @@ pub async fn tasks_init(root: String) -> Result<BoardState, String> {
 }
 
 #[tauri::command]
-pub async fn task_create(root: String, title: String, description: String, status: String) -> Result<Task, String> {
+pub async fn task_create(
+    root: String,
+    title: String,
+    description: String,
+    status: String,
+) -> Result<Task, String> {
     blocking(move || create(&root, &title, &description, &status)).await
 }
 
@@ -1092,7 +1266,12 @@ pub async fn task_update(root: String, id: String, patch: TaskPatch) -> Result<T
 }
 
 #[tauri::command]
-pub async fn task_move(root: String, id: String, column: String, index: usize) -> Result<BoardState, String> {
+pub async fn task_move(
+    root: String,
+    id: String,
+    column: String,
+    index: usize,
+) -> Result<BoardState, String> {
     blocking(move || move_task(&root, &id, &column, index)).await
 }
 
@@ -1119,7 +1298,11 @@ pub async fn task_bulk(root: String, ops: Vec<BulkOp>) -> Result<BulkResult, Str
 }
 
 #[tauri::command]
-pub async fn tasks_set_queue(root: String, queue: Vec<String>, batch: Option<Vec<String>>) -> Result<Board, String> {
+pub async fn tasks_set_queue(
+    root: String,
+    queue: Vec<String>,
+    batch: Option<Vec<String>>,
+) -> Result<Board, String> {
     blocking(move || set_queue(&root, queue, batch)).await
 }
 
@@ -1140,7 +1323,11 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("tcon-tasks-{name}-{}-{}", std::process::id(), uuid::Uuid::new_v4()));
+        let d = std::env::temp_dir().join(format!(
+            "tcon-tasks-{name}-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        ));
         fs::create_dir_all(&d).unwrap();
         d
     }
@@ -1228,7 +1415,10 @@ mod tests {
     fn append_log_inserts_into_section() {
         let s = "## Plan\nx\n\n## Progress log\n- a\n\n## Verification\nok";
         let out = append_log(s, "- b");
-        assert_eq!(out, "## Plan\nx\n\n## Progress log\n- a\n- b\n\n## Verification\nok");
+        assert_eq!(
+            out,
+            "## Plan\nx\n\n## Progress log\n- a\n- b\n\n## Verification\nok"
+        );
         let out = append_log("## Plan\n\n## Verification\n", "- c");
         assert!(out.contains("## Progress log\n- c\n"));
         assert!(out.find("Progress log").unwrap() < out.find("Verification").unwrap());
@@ -1238,7 +1428,12 @@ mod tests {
     #[test]
     fn board_ordering_reconciles() {
         let mut board = Board::default();
-        let mk = |id: &str, status: &str, created: &str| Task { id: id.into(), status: status.into(), created: created.into(), ..Default::default() };
+        let mk = |id: &str, status: &str, created: &str| Task {
+            id: id.into(),
+            status: status.into(),
+            created: created.into(),
+            ..Default::default()
+        };
         let tasks = vec![
             mk("T-1", "todo", "2026-01-01"),
             mk("T-2", "todo", "2026-01-02"),
@@ -1247,7 +1442,10 @@ mod tests {
             mk("T-5", "done", "2026-01-05"),
         ];
         // Stored order lists T-3 first, a stale id, and T-5 in the wrong column.
-        board.order.insert("todo".into(), vec!["T-3".into(), "T-gone".into(), "T-5".into()]);
+        board.order.insert(
+            "todo".into(),
+            vec!["T-3".into(), "T-gone".into(), "T-5".into()],
+        );
         let o = reconcile(&board, &tasks);
         assert_eq!(o["todo"], vec!["T-3", "T-1", "T-2"]);
         assert_eq!(o["inbox"], vec!["T-4"]); // unknown status → first column
@@ -1278,7 +1476,16 @@ mod tests {
         assert_eq!(t1.status, "todo");
         assert!(t1.sections.contains("Moved to Todo"));
 
-        let u = update(&r, "T-2", TaskPatch { agent: Some("running".into()), log: Some("Started".into()), ..Default::default() }).unwrap();
+        let u = update(
+            &r,
+            "T-2",
+            TaskPatch {
+                agent: Some("running".into()),
+                log: Some("Started".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(u.agent, "running");
         assert!(u.sections.contains("— Started"));
         assert_eq!(u.description, "");
@@ -1304,13 +1511,19 @@ mod tests {
         assert_eq!(s.matches(".tcon/").count(), 1);
         assert!(s.starts_with("# git ls-files --others\n*.log\n"));
         set_exclude_in(&p, false).unwrap();
-        assert_eq!(fs::read_to_string(&p).unwrap(), "# git ls-files --others\n*.log\n");
+        assert_eq!(
+            fs::read_to_string(&p).unwrap(),
+            "# git ls-files --others\n*.log\n"
+        );
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
     fn settings_migrate_and_normalize() {
-        let b: Board = serde_json::from_str(r#"{"settings":{"askOnTodo":true,"maxAgents":40,"runMode":"weird"}}"#).unwrap();
+        let b: Board = serde_json::from_str(
+            r#"{"settings":{"askOnTodo":true,"maxAgents":40,"runMode":"weird"}}"#,
+        )
+        .unwrap();
         let s = b.settings.normalize();
         assert_eq!(s.auto_pickup, "ask");
         assert_eq!(s.max_agents, 16);
@@ -1318,7 +1531,9 @@ mod tests {
         assert_eq!(s.pickup_position, "end");
         let json = serde_json::to_string(&s).unwrap();
         assert!(!json.contains("askOnTodo"));
-        let b: Board = serde_json::from_str(r#"{"settings":{"askOnTodo":false,"autoPickup":"auto"}}"#).unwrap();
+        let b: Board =
+            serde_json::from_str(r#"{"settings":{"askOnTodo":false,"autoPickup":"auto"}}"#)
+                .unwrap();
         assert_eq!(b.settings.normalize().auto_pickup, "auto");
     }
 
@@ -1328,7 +1543,12 @@ mod tests {
         let r = root.to_string_lossy().to_string();
         create(&r, "A", "", "todo").unwrap();
         create(&r, "B", "", "todo").unwrap();
-        let b = set_queue(&r, vec!["T-2".into(), "T-9".into(), "T-1".into(), "T-2".into()], Some(vec!["T-1".into()])).unwrap();
+        let b = set_queue(
+            &r,
+            vec!["T-2".into(), "T-9".into(), "T-1".into(), "T-2".into()],
+            Some(vec!["T-1".into()]),
+        )
+        .unwrap();
         assert_eq!(b.run_queue, vec!["T-2", "T-1"]);
         assert_eq!(b.batch, vec!["T-1"]);
         assert_eq!(load(&r).board.run_queue, vec!["T-2", "T-1"]);
@@ -1344,15 +1564,38 @@ mod tests {
         }
         set_queue(&r, vec!["T-3".into()], None).unwrap();
         let ops = vec![
-            BulkOp { id: "T-1".into(), patch: Some(TaskPatch { priority: Some("high".into()), ..Default::default() }), column: Some("todo".into()), ..Default::default() },
-            BulkOp { id: "T-2".into(), column: Some("todo".into()), ..Default::default() },
-            BulkOp { id: "T-3".into(), delete: true, ..Default::default() },
-            BulkOp { id: "T-9".into(), column: Some("todo".into()), ..Default::default() },
+            BulkOp {
+                id: "T-1".into(),
+                patch: Some(TaskPatch {
+                    priority: Some("high".into()),
+                    ..Default::default()
+                }),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-2".into(),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-3".into(),
+                delete: true,
+                ..Default::default()
+            },
+            BulkOp {
+                id: "T-9".into(),
+                column: Some("todo".into()),
+                ..Default::default()
+            },
         ];
         let (st, failed) = bulk(&r, ops).unwrap();
         assert_eq!(st.columns["todo"], vec!["T-1", "T-2"]);
         assert!(st.columns["inbox"].is_empty());
-        assert_eq!(st.tasks.iter().find(|t| t.id == "T-1").unwrap().priority, "high");
+        assert_eq!(
+            st.tasks.iter().find(|t| t.id == "T-1").unwrap().priority,
+            "high"
+        );
         assert_eq!(st.tasks.len(), 2);
         assert!(st.board.run_queue.is_empty());
         assert_eq!(failed.len(), 1);
@@ -1375,7 +1618,10 @@ mod tests {
         let pa = a.join("skills/tcon-tasks/SKILL.md");
         fs::create_dir_all(pa.parent().unwrap()).unwrap();
         fs::write(&pa, "old").unwrap();
-        let dirs = vec![a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned()];
+        let dirs = vec![
+            a.to_string_lossy().into_owned(),
+            b.to_string_lossy().into_owned(),
+        ];
         let out = refresh_skill(&dirs).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(fs::read_to_string(&pa).unwrap(), SKILL_MD);

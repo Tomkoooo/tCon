@@ -5,7 +5,8 @@ tCon is a Tauri 2 desktop app: React + TypeScript + Vite in `src/`, Rust in `src
 
 ## Before you commit
 
-- Run `npx tsc --noEmit` and `cd src-tauri && cargo test` (CI also runs `npm run build` and `cargo clippy --all-targets`).
+- Run `npm run check` (tsc, oxlint, prettier, unit tests, cargo fmt/clippy `-D warnings`/test, build). It is what CI runs.
+  Auto-fix formatting with `npm run format` and `cd src-tauri && cargo fmt`.
 - Add a line under `## [Unreleased]` in `CHANGELOG.md` for every user-facing change
   (Added / Changed / Fixed / Removed / Security). Write it for users, not for reviewers. Skip pure refactors.
 - Commit only your own files, with an explicit pathspec (`git add path/…`, never `-A` or `-a`).
@@ -44,7 +45,9 @@ key is in `tauri.conf.json` → `plugins.updater.pubkey`. Don't change the key: 
 
 ## Code conventions
 
-- **Frontend → backend:** every Tauri call goes through the typed wrappers in `src/api.ts`.
+- **Frontend → backend:** every Tauri call goes through the typed wrappers in `src/api.ts` (or a feature's `api.ts`).
+  `src/components`, `src/App.tsx` and `src/store` must not import `@tauri-apps/api/core` (lint-enforced).
+  Layers and the "one module per feature, files under ~400 lines" rule: `docs/architecture/overview.md`.
   Rust commands are registered in `generate_handler!` in `src-tauri/src/lib.rs`; `build.rs` turns
   that list into the `app-commands` permission automatically.
 - **State:** zustand stores (`src/store/`, `src/theming/store.ts`, feature folders like `src/tasks/`, `src/browser/`).

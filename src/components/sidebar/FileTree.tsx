@@ -79,7 +79,10 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
   }, []);
   const firstRun = useRef(true);
   useEffect(() => {
-    if (firstRun.current) { firstRun.current = false; return; }
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
     resetCache();
   }, [showHidden, resetCache]);
 
@@ -133,10 +136,14 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
       for (const p of ev.payload.paths) pending.add(p);
       if (timer) clearTimeout(timer);
       timer = setTimeout(flush, 120);
-    }).then((u) => {
-      if (disposed) u();
-      else unlisten = u;
-    }).catch(() => { /* not running inside Tauri */ });
+    })
+      .then((u) => {
+        if (disposed) u();
+        else unlisten = u;
+      })
+      .catch(() => {
+        /* not running inside Tauri */
+      });
 
     return () => {
       disposed = true;
@@ -162,20 +169,26 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
     return out;
   }, [children, expanded, root]);
 
-  const setExpanded = useCallback((path: string, open: boolean) => {
-    setExpandedByRoot((prev) => {
-      const cur = new Set(prev[root] ?? []);
-      if (open) cur.add(path);
-      else cur.delete(path);
-      return { ...prev, [root]: [...cur] };
-    });
-  }, [root]);
+  const setExpanded = useCallback(
+    (path: string, open: boolean) => {
+      setExpandedByRoot((prev) => {
+        const cur = new Set(prev[root] ?? []);
+        if (open) cur.add(path);
+        else cur.delete(path);
+        return { ...prev, [root]: [...cur] };
+      });
+    },
+    [root],
+  );
 
-  const activate = useCallback((entry: FsEntry, preview = true) => {
-    setSelected(entry.path);
-    if (entry.isDir) setExpanded(entry.path, !expanded.has(entry.path));
-    else onOpenFile(entry.path, preview);
-  }, [expanded, onOpenFile, setExpanded]);
+  const activate = useCallback(
+    (entry: FsEntry, preview = true) => {
+      setSelected(entry.path);
+      if (entry.isDir) setExpanded(entry.path, !expanded.has(entry.path));
+      else onOpenFile(entry.path, preview);
+    },
+    [expanded, onOpenFile, setExpanded],
+  );
 
   const collapseAll = () => setExpandedByRoot((prev) => ({ ...prev, [root]: [] }));
   const refresh = () => refreshWorkspace(root);
@@ -228,7 +241,9 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
   return (
     <div className="sb-tree">
       <div className="sb-toolbar">
-        <span className="sb-toolbar-title" title={root}>{root.slice(root.lastIndexOf("/") + 1) || root}</span>
+        <span className="sb-toolbar-title" title={root}>
+          {root.slice(root.lastIndexOf("/") + 1) || root}
+        </span>
         <button
           className={`sb-icon-btn${showHidden ? " sb-active" : ""}`}
           title={showHidden ? "Hide hidden files" : "Show hidden files"}
@@ -264,19 +279,21 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
                 onDoubleClick={() => !entry.isDir && onOpenFile(entry.path, false)}
               >
                 <span className="sb-twisty">
-                  {entry.isDir && (
-                    <Icon name="chevronRight" size={14} className={isOpen ? "sb-open" : ""} />
-                  )}
+                  {entry.isDir && <Icon name="chevronRight" size={14} className={isOpen ? "sb-open" : ""} />}
                 </span>
                 <FileIcon name={entry.name} dir={entry.isDir} open={isOpen} />
-                <span className={`sb-name${entry.name.startsWith(".") ? " sb-dim" : ""}${entry.isSymlink ? " sb-symlink" : ""}`}>
+                <span
+                  className={`sb-name${entry.name.startsWith(".") ? " sb-dim" : ""}${entry.isSymlink ? " sb-symlink" : ""}`}
+                >
                   {entry.name}
                 </span>
                 {d && <span className="sb-badge">{d.letter}</span>}
                 {hasChanges && <span className="sb-dot" title="Contains changes" />}
               </div>
               {err && (
-                <div className="sb-row sb-error" style={{ paddingLeft: 6 + (depth + 1) * ROW_INDENT + 14 }}>{err}</div>
+                <div className="sb-row sb-error" style={{ paddingLeft: 6 + (depth + 1) * ROW_INDENT + 14 }}>
+                  {err}
+                </div>
               )}
             </div>
           );

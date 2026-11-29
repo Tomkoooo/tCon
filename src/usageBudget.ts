@@ -33,7 +33,12 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
     const u = usage?.[w];
     if (!keep || !u || !usageCurrent(u, now) || u.percent === null) continue;
     if (u.percent >= 100 - keep) {
-      const cand: BudgetCheck = { blocked: true, resetAt: u.resetAt, window: w, reason: `${LABEL[w]} usage ${u.percent}% — ${keep}% kept in reserve` };
+      const cand: BudgetCheck = {
+        blocked: true,
+        resetAt: u.resetAt,
+        window: w,
+        reason: `${LABEL[w]} usage ${u.percent}% — ${keep}% kept in reserve`,
+      };
       // Several windows over budget: wait for the one that resets last.
       if (!hit || (cand.resetAt ?? Infinity) > (hit.resetAt ?? Infinity)) hit = cand;
     }
@@ -43,7 +48,10 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
 
 /** Board value (-1 = use the global one) → effective reserve. */
 export function effectiveReserve(board: { session: number; weekly: number }, global: UsageReserve): UsageReserve {
-  return { session: board.session < 0 ? global.session : board.session, weekly: board.weekly < 0 ? global.weekly : board.weekly };
+  return {
+    session: board.session < 0 ? global.session : board.session,
+    weekly: board.weekly < 0 ? global.weekly : board.weekly,
+  };
 }
 
 /** Board choice ("global" | "on" | "off") → whether to continue after the reset. */
