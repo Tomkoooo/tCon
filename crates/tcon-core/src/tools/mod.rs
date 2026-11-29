@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 
 mod audit;
 pub mod cli;
+pub mod doctor;
 mod file;
 #[cfg(unix)]
 pub mod ipc;

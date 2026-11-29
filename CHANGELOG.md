@@ -13,6 +13,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Changed
 - Claude's session hook now runs `tcon --hook session-start` from a settings file instead of a shell one-liner, so session tracking works on every OS.
+- **`tcon doctor`**: checks that the project, the tcon-tasks skill, the `tcon` command, the MCP registration and the app are reachable for Claude, and prints the fix for anything that isn't.
 
 ## [0.4.0-alpha.1] - 2026-11-29
 

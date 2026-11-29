@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "worktrees",
     "skill",
     "tools",
+    "doctor",
     "call",
     "mcp",
     "help",
@@ -45,6 +46,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon skill status | update
   tcon tools                               list every tool with its scope
+  tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
   tcon call TOOL [JSON]                    call any tool with JSON arguments
   tcon mcp                                 MCP server on stdio (for `claude mcp add`)
 
@@ -360,6 +362,22 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
                     1
                 }
             };
+        }
+        "doctor" => {
+            let checks = super::doctor::run_checks(
+                &p.opts.get("root").map_or(cwd.to_path_buf(), Into::into),
+            );
+            let _ = if p.opts.contains_key("json") {
+                writeln!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&super::doctor::to_json(&checks))
+                        .unwrap_or_default()
+                )
+            } else {
+                write!(out, "{}", super::doctor::to_text(&checks))
+            };
+            return super::doctor::exit_code(&checks);
         }
         "tools" => {
             for t in registry() {
