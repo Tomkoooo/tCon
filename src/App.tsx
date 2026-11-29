@@ -1,6 +1,6 @@
 import { SearchHost } from "./search/Pickers";
 import { useEffect } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWorkspace } from "./store/workspace";
 import { notifyPaneStatus } from "./notify";

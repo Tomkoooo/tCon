@@ -1,7 +1,7 @@
 // Commands + keybindings (VS Code keybindings.json semantics: user entries are added on top of
 // the defaults, "-command" removes a default binding, "when" supports editorFocus/terminalFocus).
 import { hasEditors, useWorkspace } from "./store/workspace";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { openHelp } from "./components/help/actions";
 import { terminals } from "./terminal/registry";
 import { closeEditors } from "./components/editor/editorActions";

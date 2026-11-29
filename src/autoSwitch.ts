@@ -3,7 +3,7 @@
 // tCon records it on that session's account and switches the active account to the next one
 // that isn't limited. If every account is limited (we came back around), it stops and
 // switches to the account whose limit resets first, at that time.
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { earliestReset, formatReset, isLimited, nextAccount } from "./accountRotation";
 import { notifyTask } from "./notify";
 import { accountEnv, accountForConfigDir, accountLabel, restartOnActiveAccount, useAccounts } from "./store/accounts";

@@ -3,7 +3,7 @@ import { SUBJECT_PLAIN, SUBJECT_WITH_REFS, shortSubject } from "./refText";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ask } from "@tauri-apps/plugin-dialog";
 import type { ReactNode } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../../transport";
 import { api } from "../../api";
 import type { FsChangedEvent, GitBranch, GitCommit, GitCommitDetails, GitFileStatus, GitOp, GitStatus, GitWorktree } from "../../types";
 import { refreshGitForRoot } from "../../store/gitRefresh";

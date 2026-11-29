@@ -2,7 +2,7 @@
 // Chrome profile (status + live tabs over CDP) and dev-server URLs detected in terminal output.
 // Backend events are subscribed once, when this module is first imported.
 import { create } from "zustand";
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "../transport";
 import { findEditorTab, findPane, useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
 import { browserApi, type BrowserEngine, type BrowserInfo, type ChromeStatus, type ChromeTab } from "./api";

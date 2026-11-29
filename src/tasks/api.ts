@@ -1,5 +1,5 @@
 // Typed wrappers for the task board commands (src-tauri/src/tasks.rs).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
 export interface Integration {
