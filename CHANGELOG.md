@@ -14,6 +14,7 @@ Each release's section becomes its GitHub release notes.
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
+- Switching Claude accounts no longer empties the moved sessions' conversations; they resume where they left off. A session whose conversation is missing now falls back to continuing the folder's latest one instead of opening blank.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

@@ -7,7 +7,7 @@ import { equal, insertPane, paneIds, removePane, sanitize, setSizes, uid } from 
 import { terminals } from "../terminal/registry";
 import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
-import { isSessionId, resumeCommand, withSessionTracking } from "../claudeSessions";
+import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
 
 export const PALETTE = ["#6aa7ff", "#5fc48a", "#e5b450", "#ef5f5f", "#b884f0", "#4fc6c6", "#f08a4b", "#e57ab8", "#9aa3ad"];
 export const INACTIVE_AFTER_MS = 30 * 60 * 1000;
@@ -866,9 +866,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               // continuing the same conversation would conflict).
               let restored = pane;
               const claudeCmd = pane.isClaude && (pane.startupCommand === CLAUDE_CMD || /^claude --(resume|continue)\b/.test(pane.startupCommand ?? ""));
-              if (claudeCmd && isSessionId(pane.sessionId)) {
+              // A recorded id whose transcript is missing or empty can't be resumed ("No
+              // conversation found"): continue the directory's latest conversation instead.
+              const resumable =
+                claudeCmd && isSessionId(pane.sessionId) && (await sessionsApi.exists(accountEnv().CLAUDE_CONFIG_DIR ?? null, pane.cwd, pane.sessionId).catch(() => true));
+              if (resumable && isSessionId(pane.sessionId)) {
                 restored = { ...pane, startupCommand: resumeCommand(pane.sessionId) };
-              } else if (pane.isClaude && pane.startupCommand === CLAUDE_CMD && !continued) {
+              } else if (pane.isClaude && claudeCmd && !continued) {
                 restored = { ...pane, startupCommand: `${CLAUDE_CMD} --continue` };
                 continued = true;
               }
