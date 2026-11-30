@@ -1,70 +1,45 @@
 //! PTY session manager: one portable-pty session per terminal pane.
+//!
+//! Tauri-free: output goes to a callback given at spawn time and state changes (program status,
+//! cwd, usage-limit messages, dev-server URLs, exit) to a [`PtySink`], so the desktop app and a
+//! headless host drive the same manager. Every session keeps the last [`RING_BYTES`] of its
+//! output in a ring buffer ([`PtyManager::snapshot`]) for clients that attach later.
+pub mod devurl;
+pub mod ring;
 
-use crate::events::{self, Sink};
+use crate::limits::LimitScanner;
 use crate::osc::{OscEvent, OscFilter, PROBE_REPLY};
+use crate::platform::{self, ShellKind};
 use parking_lot::Mutex;
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
-use serde::Serialize;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tcon_core::platform::{self, ShellKind};
+
+pub use ring::{RING_BYTES, Ring};
+
+/// Where PTY events go. The desktop plugs in Tauri events, a host a broadcaster.
+pub trait PtySink: Send + Sync + 'static {
+    /// Broadcast to every listener.
+    fn emit(&self, event: &str, payload: Value);
+    /// Deliver to the main UI only.
+    fn emit_to_main(&self, event: &str, payload: Value);
+}
+
+/// Receives a chunk of terminal output; returns false when nobody listens any more.
+pub type OutputFn = Box<dyn Fn(Vec<u8>) -> bool + Send>;
 
 struct Session {
     writer: Arc<Mutex<Box<dyn Write + Send>>>,
     master: Box<dyn MasterPty + Send>,
     child: Arc<Mutex<Box<dyn Child + Send + Sync>>>,
+    ring: Arc<Mutex<Ring>>,
 }
 
 #[derive(Default)]
 pub struct PtyManager {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct StatusEvent {
-    pane_id: String,
-    status: crate::osc::ProgramStatus,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct CwdEvent {
-    pane_id: String,
-    cwd: String,
-}
-
-/// Claude Code printed its usage-limit message in the pane.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct LimitEvent {
-    pane_id: String,
-    hit: crate::limits::LimitHit,
-}
-
-/// Claude Code warned that the account is close to its usage limit.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct UsageEvent {
-    pane_id: String,
-    usage: crate::limits::UsageNote,
-}
-
-/// A local dev-server URL printed by the pane (for the Browser view).
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct DevServerEvent {
-    pane_id: String,
-    url: String,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct ExitEvent {
-    pane_id: String,
-    code: Option<u32>,
 }
 
 #[derive(serde::Deserialize)]
@@ -74,11 +49,14 @@ pub struct SpawnOptions {
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
-    /// Extra environment (from the selected account profile).
+    /// Extra environment (from the selected account profile); secret-looking names are dropped.
     #[serde(default)]
     pub env: HashMap<String, String>,
     /// Command typed into the shell after start (e.g. "claude").
     pub startup_command: Option<String>,
+    /// Value of `TERM_PROGRAM_VERSION`.
+    #[serde(skip)]
+    pub version: String,
 }
 
 /// Longest startup command typed into the shell as is. The command is written before the shell
@@ -103,7 +81,12 @@ fn typed_startup_line(kind: ShellKind, cmd: &str, pane_id: &str) -> String {
 }
 
 impl PtyManager {
-    pub fn spawn(&self, sink: Sink, opts: SpawnOptions, on_data: Channel) -> anyhow::Result<()> {
+    pub fn spawn(
+        &self,
+        sink: Arc<dyn PtySink>,
+        opts: SpawnOptions,
+        on_data: OutputFn,
+    ) -> anyhow::Result<()> {
         let pty = native_pty_system();
         let pair = pty.openpty(PtySize {
             rows: opts.rows.max(2),
@@ -132,7 +115,7 @@ impl PtyManager {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "tCon");
-        cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+        cmd.env("TERM_PROGRAM_VERSION", &opts.version);
         cmd.env(
             "LANG",
             std::env::var("LANG").unwrap_or_else(|_| "en_US.UTF-8".into()),
@@ -148,14 +131,14 @@ impl PtyManager {
         // Lets the SessionStart hook tCon passes to Claude record which pane a session runs in.
         cmd.env("TCON_PANE_ID", &opts.pane_id);
         // tCon's own launch/build variables (TAURI_*, npm_*, signing secrets) stay out of shells.
-        for k in crate::security::inherited_vars_to_strip() {
+        for k in crate::env::inherited_vars_to_strip() {
             cmd.env_remove(k);
         }
         // tCon never injects secrets: the project env editor rejects them, and so does this.
         for (k, v) in opts
             .env
             .iter()
-            .filter(|(k, _)| !crate::security::is_secret_env_name(k))
+            .filter(|(k, _)| !crate::env::is_secret_env_name(k))
         {
             cmd.env(k, v);
         }
@@ -177,6 +160,8 @@ impl PtyManager {
             let _ = w.write_all(format!("{line}\r").as_bytes());
         }
 
+        let ring = Arc::new(Mutex::new(Ring::default()));
+        let ring2 = ring.clone();
         let sessions = self.sessions.clone();
         let pane_id = opts.pane_id.clone();
         let w2 = writer.clone();
@@ -185,8 +170,8 @@ impl PtyManager {
             .name(format!("pty-{pane_id}"))
             .spawn(move || {
                 let mut filter = OscFilter::new();
-                let mut dev_urls = crate::browser::devurl::DevUrlScanner::default();
-                let mut limits = crate::limits::LimitScanner::default();
+                let mut dev_urls = devurl::DevUrlScanner::default();
+                let mut limits = LimitScanner::default();
                 let mut buf = vec![0u8; 64 * 1024];
                 let mut events = Vec::new();
                 loop {
@@ -203,62 +188,43 @@ impl PtyManager {
                                         let _ = w.flush();
                                     }
                                     OscEvent::Status(status) => {
-                                        events::emit(
-                                            &*sink,
+                                        sink.emit(
                                             "pane-status",
-                                            &StatusEvent {
-                                                pane_id: pane_id.clone(),
-                                                status,
-                                            },
+                                            json!({ "paneId": pane_id, "status": status }),
                                         );
                                     }
                                     OscEvent::Cwd(cwd) => {
-                                        events::emit(
-                                            &*sink,
+                                        sink.emit(
                                             "pane-cwd",
-                                            &CwdEvent {
-                                                pane_id: pane_id.clone(),
-                                                cwd,
-                                            },
+                                            json!({ "paneId": pane_id, "cwd": cwd }),
                                         );
                                     }
                                 }
                             }
                             let scan = limits.feed(&out);
                             if let Some(usage) = scan.usage {
-                                events::emit_to_main(
-                                    &*sink,
+                                sink.emit_to_main(
                                     "pane-usage",
-                                    &UsageEvent {
-                                        pane_id: pane_id.clone(),
-                                        usage,
-                                    },
+                                    json!({ "paneId": pane_id, "usage": usage }),
                                 );
                             }
                             if let Some(hit) = scan.hit {
-                                events::emit_to_main(
-                                    &*sink,
+                                sink.emit_to_main(
                                     "pane-limit",
-                                    &LimitEvent {
-                                        pane_id: pane_id.clone(),
-                                        hit,
-                                    },
+                                    json!({ "paneId": pane_id, "hit": hit }),
                                 );
                             }
                             for url in dev_urls.feed(&out) {
-                                events::emit_to_main(
-                                    &*sink,
+                                sink.emit_to_main(
                                     "dev-server",
-                                    &DevServerEvent {
-                                        pane_id: pane_id.clone(),
-                                        url,
-                                    },
+                                    json!({ "paneId": pane_id, "url": url }),
                                 );
                             }
-                            if !out.is_empty()
-                                && on_data.send(InvokeResponseBody::Raw(out)).is_err()
-                            {
-                                break;
+                            if !out.is_empty() {
+                                ring2.lock().push(&out);
+                                if !on_data(out) {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -277,14 +243,7 @@ impl PtyManager {
                 }
                 // A replaced (respawned) session exiting must not mark the pane as exited.
                 if current {
-                    events::emit(
-                        &*sink,
-                        "pane-exit",
-                        &ExitEvent {
-                            pane_id: pane_id.clone(),
-                            code,
-                        },
-                    );
+                    sink.emit("pane-exit", json!({ "paneId": pane_id, "code": code }));
                 }
             })?;
 
@@ -294,6 +253,7 @@ impl PtyManager {
                 writer,
                 master: pair.master,
                 child,
+                ring,
             },
         );
         if let Some(old) = old {
@@ -330,6 +290,17 @@ impl PtyManager {
         }
     }
 
+    /// The last output of a pane (up to [`RING_BYTES`]), for a client that attaches later.
+    pub fn snapshot(&self, pane_id: &str) -> Option<Vec<u8>> {
+        let ring = self.sessions.lock().get(pane_id)?.ring.clone();
+        let bytes = ring.lock().contents();
+        Some(bytes)
+    }
+
+    pub fn is_alive(&self, pane_id: &str) -> bool {
+        self.sessions.lock().contains_key(pane_id)
+    }
+
     pub fn kill_all(&self) {
         for (_, s) in self.sessions.lock().drain() {
             let _ = s.child.lock().kill();
@@ -356,6 +327,52 @@ impl PtyManager {
 #[cfg(test)]
 mod startup_tests {
     use super::*;
+
+    #[derive(Default)]
+    struct Rec(Mutex<Vec<(String, Value)>>);
+    impl PtySink for Rec {
+        fn emit(&self, event: &str, payload: Value) {
+            self.0.lock().push((event.into(), payload));
+        }
+        fn emit_to_main(&self, event: &str, payload: Value) {
+            self.emit(event, payload);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_reaches_the_callback_the_ring_and_exit_is_reported() {
+        let sink = Arc::new(Rec::default());
+        let got = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let got2 = got.clone();
+        let m = PtyManager::default();
+        m.spawn(
+            sink.clone(),
+            SpawnOptions {
+                pane_id: "t1".into(),
+                cwd: "/".into(),
+                cols: 80,
+                rows: 24,
+                env: HashMap::new(),
+                startup_command: Some("echo tcon-pty-ok; exit".into()),
+                version: "test".into(),
+            },
+            Box::new(move |d| {
+                got2.lock().extend(d);
+                true
+            }),
+        )
+        .unwrap();
+        for _ in 0..100 {
+            if sink.0.lock().iter().any(|(e, _)| e == "pane-exit") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(sink.0.lock().iter().any(|(e, _)| e == "pane-exit"));
+        assert!(String::from_utf8_lossy(&got.lock()).contains("tcon-pty-ok"));
+        assert!(!m.is_alive("t1"));
+    }
 
     #[test]
     fn short_commands_are_typed_as_is() {

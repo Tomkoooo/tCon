@@ -734,3 +734,250 @@ async fn restart_adopts_live_agents_and_resumes_interrupted_ones() {
         .args(["-L", &socket, "kill-server"])
         .output();
 }
+
+#[tokio::test]
+async fn usage_reserve_holds_the_queue() {
+    let e = env("claude", None);
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "held", "status": "todo" }),
+    )
+    .await;
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let mut settings = st["board"]["settings"].clone();
+    settings["usageReserve5h"] = json!(20);
+    settings["usageResume"] = json!("off");
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings }),
+    )
+    .await;
+    // Claude printed "You've used 85% of your 5-hour limit" in an agent's terminal.
+    let now = chrono::Local::now();
+    let note =
+        tcon_core::limits::detect_usage("You've used 85% of your 5-hour limit ∙ resets 11pm", now)
+            .expect("usage note");
+    e.st.limits
+        .usage
+        .tracker
+        .record(&note, now.timestamp_millis());
+    let mut rx = e.st.bus.subscribe();
+    rpc(
+        &e.st,
+        "task_update",
+        json!({ "root": r, "id": "T-1", "patch": { "agent": "queued" } }),
+    )
+    .await;
+    let (_, rep) = rpc(&e.st, "queue_pump", json!({ "root": r })).await;
+    assert_eq!(rep["started"], json!([]));
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(st["tasks"][0]["agent"], "queued");
+    assert_eq!(
+        st["board"]["settings"]["paused"], true,
+        "resume off: the queue stays stopped"
+    );
+    let mut names = vec![];
+    while let Ok(ev) = rx.try_recv() {
+        names.push(ev.name);
+    }
+    assert!(names.contains(&"queue.held"), "{names:?}");
+}
+
+#[tokio::test]
+async fn approved_plan_stream_runs_in_one_worktree_session() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+    let git = |args: &[&str]| {
+        let o = std::process::Command::new("git")
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .current_dir(&r)
+            .output()
+            .unwrap();
+        assert!(
+            o.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+    };
+    git(&["init", "-q", "-b", "main"]);
+    fs::write(Path::new(&r).join("a.txt"), "a").unwrap();
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "init"]);
+    for i in 0..2 {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": format!("job {i}"), "status": "todo" }),
+        )
+        .await;
+    }
+    fs::create_dir_all(Path::new(&r).join(".tcon/plans")).unwrap();
+    fs::write(
+        Path::new(&r).join(".tcon/plans/p1.json"),
+        r#"{"id":"p1","status":"approved","phases":[{"id":1,"streams":[{"id":"a","title":"A","tasks":["T-1","T-2"],"files":["src"]}]}]}"#,
+    )
+    .unwrap();
+    for id in ["T-1", "T-2"] {
+        rpc(
+            &e.st,
+            "task_update",
+            json!({ "root": r, "id": id, "patch": {
+                "agent": "queued",
+                "planKeys": [["plan", "p1"], ["phase", "1"], ["stream", "a"]]
+            } }),
+        )
+        .await;
+    }
+    let (_, rep) = rpc(&e.st, "queue_pump", json!({ "root": r })).await;
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let t = |id: &str| -> Value {
+        st["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(t("T-1")["agent"], "running", "{rep} {st}");
+    assert_eq!(t("T-1")["branch"], "tcon/p1-a");
+    assert_eq!(t("T-2")["agent"], "queued");
+    assert_eq!(t("T-2")["branch"], "tcon/p1-a");
+    assert!(e.st.runner.alive("tcon-demo-T-1"));
+    assert!(
+        !e.st.runner.alive("tcon-demo-T-2"),
+        "one session per stream"
+    );
+
+    // T-1 is done while its terminal is open: T-2 takes the terminal over.
+    rpc(
+        &e.st,
+        "task_update",
+        json!({ "root": r, "id": "T-1", "patch": { "agent": "done", "status": "review" } }),
+    )
+    .await;
+    e.st.pump(&r, false);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let t2 = st["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "T-2")
+        .unwrap()
+        .clone();
+    assert_eq!(t2["agent"], "running");
+    assert_eq!(t2["paneId"], "tmux:tcon-demo-T-1");
+    let (s, tail) = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-2" })).await;
+    assert_eq!(s, StatusCode::OK, "{tail}");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+    let wt = e.dir.join("home");
+    let _ = std::process::Command::new("git")
+        .args(["worktree", "prune"])
+        .current_dir(&r)
+        .output();
+    let _ = fs::remove_dir_all(wt);
+}
+
+#[tokio::test]
+async fn project_model_and_account_switch_reach_the_claude_command() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    // A stand-in that prints its environment and arguments, then Claude's limit message.
+    let reset = chrono::Local::now().timestamp() + 3600;
+    let p = e.dir.join("limit-claude");
+    fs::write(
+        &p,
+        format!(
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = p.to_string_lossy().into_owned();
+    let home = e.dir.join("home");
+    fs::create_dir_all(home.join(".tcon")).unwrap();
+    let acc = e.dir.join("acc-b").to_string_lossy().into_owned();
+    fs::write(
+        home.join(".tcon/settings.json"),
+        json!({ "claude.model": "sonnet", "agents.accounts": [acc] }).to_string(),
+    )
+    .unwrap();
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let mut settings = st["board"]["settings"].clone();
+    settings["autoSwitchAccount"] = json!(true);
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings }),
+    )
+    .await;
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let mut switched = false;
+    for _ in 0..50 {
+        e.st.limits.scan(&e.st.runner, &r);
+        if e.st.runner.config_dir().is_some() {
+            switched = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(switched, "the limit switches to the next account");
+    assert_eq!(e.st.runner.config_dir().as_deref(), Some(acc.as_str()));
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    assert_eq!(
+        st["tasks"][0]["agent"], "running",
+        "resumed on the new account"
+    );
+    assert_eq!(st["board"]["settings"]["paused"], false);
+    // The resumed agent got the new config dir and the global model.
+    let mut text = String::new();
+    for _ in 0..30 {
+        let (_, t) = rpc(&e.st, "agent_tail", json!({ "root": r, "id": "T-1" })).await;
+        text = t.to_string();
+        if text.contains(&format!("CFG={acc}")) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(text.contains(&format!("CFG={acc}")), "{text}");
+    assert!(text.contains("--model sonnet"), "{text}");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+}

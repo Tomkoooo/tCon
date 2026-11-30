@@ -1,3 +1,4 @@
+mod agent_engine;
 mod agent_worktree;
 mod appicon;
 mod background;
@@ -12,7 +13,6 @@ mod git;
 mod net;
 mod overview;
 mod plans;
-mod pty;
 mod remote;
 mod search;
 mod security;
@@ -24,13 +24,13 @@ mod themes;
 mod tool_bridge;
 
 // Tauri-free core (crates/tcon-core): re-exported under the old module paths.
-use tcon_core::limits;
 pub use tcon_core::osc;
 
 use db::{Db, Profile, RecentPath};
-use pty::{PtyManager, SpawnOptions};
-use tauri::ipc::Channel;
+use std::sync::Arc;
+use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Manager, State};
+use tcon_core::pty::{PtyManager, PtySink, SpawnOptions};
 
 fn e<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
@@ -42,12 +42,30 @@ fn e<E: std::fmt::Display>(err: E) -> String {
 fn pty_spawn(
     app: tauri::AppHandle,
     state: State<'_, PtyManager>,
-    opts: SpawnOptions,
+    mut opts: SpawnOptions,
     on_data: Channel,
 ) -> Result<(), String> {
+    opts.version = env!("CARGO_PKG_VERSION").into();
+    let out = Box::new(move |d: Vec<u8>| on_data.send(InvokeResponseBody::Raw(d)).is_ok());
     state
-        .spawn(events::TauriSink::new(app), opts, on_data)
+        .spawn(
+            Arc::new(SinkAdapter(events::TauriSink::new(app))),
+            opts,
+            out,
+        )
         .map_err(e)
+}
+
+/// The PTY manager's events go out as Tauri events.
+struct SinkAdapter(events::Sink);
+
+impl PtySink for SinkAdapter {
+    fn emit(&self, event: &str, payload: serde_json::Value) {
+        self.0.emit(event, payload);
+    }
+    fn emit_to_main(&self, event: &str, payload: serde_json::Value) {
+        self.0.emit_to_main(event, payload);
+    }
 }
 
 #[tauri::command]
@@ -255,6 +273,11 @@ pub fn run() {
                 sessions::claude_copy_session,
                 sessions::claude_session_exists,
                 sessions::claude_session_limit_state,
+                agent_engine::agent_schedule,
+                agent_engine::agent_queue_preview,
+                agent_engine::agent_schedule_streams,
+                agent_engine::agent_plan_meta,
+                agent_engine::agent_insert_queue,
                 agent_worktree::task_worktree_add,
                 agent_worktree::task_worktree_remove,
                 agent_worktree::task_worktree_list,

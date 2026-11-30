@@ -5263,7 +5263,7 @@ dependencies = [
 
 [[package]]
 name = "tcon"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 dependencies = [
  "anyhow",
  "argon2",
@@ -5300,13 +5300,15 @@ dependencies = [
 
 [[package]]
 name = "tcon-core"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 dependencies = [
+ "anyhow",
  "base64 0.23.1",
  "chrono",
  "dirs 7.0.0",
  "git2",
  "parking_lot 0.13.0",
+ "portable-pty",
  "serde",
  "serde_json",
  "sysinfo",
@@ -5315,7 +5317,7 @@ dependencies = [
 
 [[package]]
 name = "tcon-host"
-version = "0.4.0-alpha.2"
+version = "0.4.0-alpha.3"
 dependencies = [
  "axum",
  "chrono",

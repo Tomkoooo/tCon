@@ -49,7 +49,7 @@ impl DevUrlScanner {
     }
 }
 
-pub use tcon_core::ansi::strip_ansi;
+pub use crate::ansi::strip_ansi;
 
 fn is_loopback_host(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
