@@ -58,22 +58,105 @@ Press **F1** inside tCon for the built-in Help. The full walk-through is in [Get
 
 ## What you get
 
-- **Projects and terminals:** tabs with splits, an editor, and Claude status on every tab, in the status bar and on the Dock.
-- **Task board and agents:** Markdown tasks in `.tcon/tasks/`; Claude plans, implements, checks and commits; a run queue with limits and a usage reserve.
+### Projects, terminals and Claude status
 
-  <img src="docs/screenshots/tasks-board.png" alt="Task board with Inbox, Todo, In Progress, Review and Done columns" width="760">
+Each project is a tab with terminal splits, an editor and a file tree. Group tabs into project folders.
+Every Claude Code session shows whether it is working, waiting for you or done: on its tab, in the
+status bar and on the Dock icon. **⌘J** jumps to the session that needs you.
 
-- **Quick panel:** **⌥⇧Space** adds a task from any app.
-- **Git:** stage, commit, branches, worktrees and a commit graph colored by sync state.
-- **Browser:** built-in tabs, plus a real Chrome profile that Claude can drive.
-- **Accounts and themes:** several Claude accounts, VS Code themes and keybindings.
-- **Self-hosted host and phone app:** run agents on a server, use them from your phone over Tailscale.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/workbench-light.png">
+  <img src="docs/screenshots/project-folders.png" alt="A project folder menu over the git panel, with an editor and a Claude Code session in the terminal" width="900">
+</picture>
+
+### Task board and agents
+
+Tasks are Markdown files in `.tcon/tasks/`, so they live next to your code. Each card has a plan, a progress log
+and a verification section. Choose **Let Claude work on this**: an agent plans the task, implements it, runs your
+checks and commits, in its own git worktree if you want.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/tasks-board-light.png">
+  <img src="docs/screenshots/task-detail.png" alt="Task board with a task open: status, agent, branch, plan, progress log and verification" width="900">
+</picture>
+
+- **Run queue:** queue tasks and let them start on their own. Run them one by one, in batches, or as many
+  as are safe in parallel, with dependencies, a limit on agents at a time and a usage reserve for your 5-hour and weekly limits.
+- **Plans:** plan several tasks at once. tCon groups them into phases that run in order and streams that run in parallel, each stream on one branch.
+- **Review agent:** reviews finished work, sends fixes back to the task, and lands verified work as a pull request or a push to the base branch.
+- **Usage limits:** when Claude hits a limit, tCon pauses the queue, can switch to another Claude account, and resumes the agent after the reset.
+- **Dashboard:** open tasks, running and stuck agents, and throughput across all projects.
+
+<img src="docs/screenshots/run-queue.png" alt="Run queue panel: run mode, agents at a time, usage reserve, worktree per task and review agent settings" width="900">
+
+### Quick panel
+
+**⌥⇧Space** opens a task panel from any app. Type a title with `#labels` and `!priority`, pick the project and press Enter.
+
+<img src="docs/screenshots/quick-panel.png" alt="Quick panel adding a task with a label and priority to one of five projects" width="680">
+
+### Git
+
+Stage and commit, switch branches, manage worktrees, and browse a commit graph colored by sync state.
+**Branches & worktrees** lists every task worktree and `tcon/*` branch with its size and whether it is merged, so you can clean up.
+
+<img src="docs/screenshots/git-graph.png" alt="Source control panel with a commit graph and a commit open with its diff" width="900">
+
+### Browser
+
+Built-in browser tabs open your dev servers, which tCon detects from terminal output. **tCon Chrome** is your
+real Google Chrome in a separate profile, with DevTools, extensions such as Claude in Chrome, and logins that persist.
+
+<img src="docs/screenshots/browser.png" alt="Browser panel listing a detected dev server, with the site open in a built-in tab" width="900">
+
+### Accounts, usage and settings
+
+Use several Claude accounts and switch between them without signing in again. The usage chip shows how much of
+your 5-hour limit is used and when it resets. Themes come from VS Code, and you can also use VS Code keybindings.
+**Sync** exports settings, keybindings and the project list as an encrypted text you import on another device.
+
+<img src="docs/screenshots/usage-chip.png" alt="Account menu with the 5-hour usage chip and account actions" width="900">
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/settings-light.png">
+  <img src="docs/screenshots/settings.png" alt="Settings window" width="900">
+</picture>
+
+### `tcon` command and MCP server for Claude
+
+Claude sessions can work the board themselves. Install the command in Settings → Claude integration, which also adds
+the MCP server to each of your Claude accounts.
+
+```bash
+tcon tasks list              # the board, as text or --json
+tcon queue add T-12          # queue a task; the app starts it
+tcon plan T-1 T-2 T-3        # plan several tasks
+tcon agent status            # what each agent is doing
+tcon doctor                  # check that Claude can reach tCon, with fixes
+tcon mcp                     # MCP server over stdio
+```
+
+Commands that only read or edit task files work with the app closed. Commands that start agents need the app running.
+See [Agent interface](docs/agent-interface.md).
+
+### Phone app and headless host (experimental)
+
+`tcon-host serve` runs the boards and the agent queue without a window, for example in a container. The phone
+web app works your boards over Tailscale: read cards, move them, and start or stop agents.
+See [Phone app](docs/phone.md) and [Self-hosting](docs/self-hosting/README.md).
+
+### Help
+
+Press **F1** for the built-in Help, including what's new in each release.
+
+<img src="docs/screenshots/help.png" alt="Built-in Help page" width="900">
 
 ## Documentation
 
 | | |
 | --- | --- |
 | [User guide](docs/README.md#use-tcon) | Every feature, one task per page |
+| [Agent interface](docs/agent-interface.md) | `tcon` command, MCP tools, what agents can do |
 | [Phone app](docs/phone.md) | Install and use the web app |
 | [Self-hosting](docs/self-hosting/README.md) | Run the host in a container behind Tailscale |
 | [Architecture](docs/architecture/overview.md) | Crates, agents, remote access, security model |
@@ -93,7 +176,7 @@ account's login lives. See [SECURITY.md](SECURITY.md) for the threat model and h
 
 ## Roadmap
 
-A plugin API, notarized macOS builds, and device pairing for the remote host.
+Agents that keep running when the desktop window is closed, a plugin API, notarized macOS builds, and device pairing for the remote host.
 
 ## Contributing
 
