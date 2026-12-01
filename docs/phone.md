@@ -9,6 +9,9 @@ The phone app is a web app (a PWA) served by `tcon-host`. You need a host first:
 1. Install the Tailscale app on the phone and sign in to your tailnet. Leave it on.
 2. Open `https://<host>.<tailnet>.ts.net` in the phone's browser. Use the name from your own tailnet.
 3. Add it to the home screen: iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
+   It appears as **tCon Remote**, the tCon icon with an orange "remote" badge, so you can tell it from the desktop app.
+   On a Mac, Chrome's **Install app** and Safari's **Add to Dock** work the same way. (The icons are generated from
+   `assets/icons/pwa/tcon_remote.svg` with `npm run icons:pwa`.)
 
 ## Sign in
 

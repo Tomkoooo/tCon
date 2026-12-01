@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+- The phone/web app has its own icon, the tCon mark with an orange "remote" badge, and is named "tCon Remote", so on a Dock, home screen or browser tab you can tell it apart from the desktop app. It also gets a maskable icon for Android home screens and a proper Apple touch icon. Installed copies pick it up after the next reload (reinstall if the old icon stays).
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed
