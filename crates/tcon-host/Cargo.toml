@@ -26,7 +26,7 @@ parking_lot = "0.13.0"
 # Device pairing and per-device keys (devices.rs, docs/remote-security.md).
 ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 # Web Push encryption (push.rs), self-update and tmux terminals.
-p256 = { version = "0.13", features = ["ecdsa", "ecdh"] }
+p256 = { version = "0.14", features = ["ecdsa", "ecdh"] }
 hkdf = "0.12"
 aes-gcm = "0.10"
 sha2 = "0.10"

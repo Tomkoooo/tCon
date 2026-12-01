@@ -188,7 +188,7 @@ impl Runner {
             args.push(&cmd);
         }
         self.tmux_ok(&args)?;
-        let _ = self.tmux_ok(&["set-option", "-t", &format!("={name}"), "@tcon_kind", kind]);
+        let _ = self.tmux_ok(&["set-option", "-t", &format!("={name}:"), "@tcon_kind", kind]);
         self.sessions_info()
             .remove(&name)
             .ok_or_else(|| format!("terminal {name} ended right away"))

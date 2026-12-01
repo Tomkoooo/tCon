@@ -16,7 +16,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use hkdf::Hkdf;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
-use p256::elliptic_curve::sec1::ToEncodedPoint;
+use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::{PublicKey, SecretKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -95,7 +95,7 @@ impl Vapid {
 
     /// The public key a browser needs (`applicationServerKey`), base64url.
     pub fn public_key(&self) -> String {
-        B64.encode(self.key.verifying_key().to_encoded_point(false).as_bytes())
+        B64.encode(self.key.verifying_key().to_sec1_point(false).as_bytes())
     }
 
     /// `Authorization` value for a push to `endpoint`.
@@ -153,7 +153,7 @@ pub fn encrypt(
     salt: &[u8; 16],
 ) -> Result<Vec<u8>, String> {
     let ua = PublicKey::from_sec1_bytes(ua_public).map_err(|_| "bad p256dh key".to_string())?;
-    let as_public = secret.public_key().to_encoded_point(false);
+    let as_public = secret.public_key().to_sec1_point(false);
     let shared = p256::ecdh::diffie_hellman(secret.to_nonzero_scalar(), ua.as_affine());
     let mut info = b"WebPush: info\0".to_vec();
     info.extend_from_slice(ua_public);
