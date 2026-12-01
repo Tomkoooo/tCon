@@ -18,6 +18,7 @@ use parking_lot::Mutex;
 use crate::fsutil::write_text_sync;
 
 pub mod board;
+pub mod dashboard;
 pub mod model;
 pub mod skill;
 pub mod store;

@@ -358,7 +358,7 @@ pub fn run() {
                 skill::skill_install_repo,
                 tasks::tasks_set_queue,
                 tasks::task_bulk,
-                overview::tasks_overview,
+                overview::tasks_dashboard,
                 background::background_apply,
                 background::background_status,
                 background::background_check_shortcut,

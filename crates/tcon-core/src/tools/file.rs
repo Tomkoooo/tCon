@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 use super::{ToolError, root_of};
+use crate::tasks::dashboard::{self, DashProject, Thresholds};
 use crate::tasks::{self, BoardSettings, Task, TaskPatch};
 
 fn fail(e: String) -> ToolError {
@@ -135,6 +136,25 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
     }
     let root = root_of(args)?;
     match name {
+        "dashboard_get" => {
+            let roots = strings(args, "roots").unwrap_or_default();
+            let roots = if roots.is_empty() { vec![root] } else { roots };
+            let projects: Vec<DashProject> = roots
+                .into_iter()
+                .map(|r| DashProject {
+                    name: r
+                        .rsplit('/')
+                        .find(|s| !s.is_empty())
+                        .unwrap_or(&r)
+                        .to_string(),
+                    root: r,
+                    color: None,
+                    open: false,
+                })
+                .collect();
+            let o = dashboard::dashboard(&projects, &Thresholds::default());
+            serde_json::to_value(o).map_err(|e| fail(e.to_string()))
+        }
         "tasks_list" => {
             let state = tasks::load(&root);
             let out: Vec<Value> = state

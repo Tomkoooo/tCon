@@ -19,6 +19,7 @@ type Handler = fn(&AppState, Value) -> Result<Value, ApiError>;
 /// The only commands the host runs.
 pub const COMMANDS: &[(&str, Handler)] = &[
     ("tasks_load", tasks_load),
+    ("dashboard_get", dashboard_get),
     ("tasks_init", tasks_init),
     ("task_create", task_create),
     ("task_update", task_update),
@@ -406,4 +407,41 @@ fn notify_settings_set(st: &AppState, v: Value) -> Result<Value, ApiError> {
         None => st.notifier.set_defaults(o.clone()).map_err(ApiError::bad)?,
     }
     Ok(json!({ "settings": o.cleaned() }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DashboardArgs {
+    /// Projects to include (default: every project of the work folder).
+    #[serde(default)]
+    roots: Option<Vec<String>>,
+    #[serde(default)]
+    thresholds: Option<tcon_core::tasks::dashboard::Thresholds>,
+}
+/// The cross-project dashboard: the same numbers as the desktop's Dashboard tab (one
+/// implementation in `tcon_core::tasks::dashboard`).
+fn dashboard_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    use tcon_core::tasks::dashboard::{self, DashProject};
+    let a: DashboardArgs = parse(v)?;
+    let mut projects = crate::projects::list(&st.work);
+    if let Some(roots) = a.roots {
+        let wanted = roots
+            .iter()
+            .map(|r| st.root(r))
+            .collect::<Result<Vec<_>, _>>()?;
+        projects.retain(|p| wanted.contains(&p.root));
+    }
+    let projects: Vec<DashProject> = projects
+        .into_iter()
+        .map(|p| DashProject {
+            root: p.root,
+            name: p.name,
+            color: None,
+            open: false,
+        })
+        .collect();
+    to_json(dashboard::dashboard(
+        &projects,
+        &a.thresholds.unwrap_or_default(),
+    ))
 }

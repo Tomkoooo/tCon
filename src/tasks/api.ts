@@ -1,6 +1,6 @@
 // Typed wrappers for the task board commands (src-tauri/src/tasks.rs).
 import { invoke } from "../transport";
-import type { ProjectOverview } from "./overview";
+import type { DashProject, Overview, Thresholds } from "./overview";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
 /** The triage lines of a task's `## Plan` (engine: `agent::schedule::plan_meta`). */
@@ -124,8 +124,9 @@ export const tasksApi = {
   integrateLand: (root: string, branch: string, target: string, title: string) =>
     invoke<string>("task_integrate_land", { root, branch, target, title }),
   integratePrState: (root: string, branch: string) => invoke<string>("task_integrate_pr_state", { root, branch }),
-  /** Read-only overview of every given project root (the dashboard). */
-  overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
+  /** The cross-project dashboard numbers (computed in tcon-core; read-only). */
+  dashboard: (projects: DashProject[], thresholds: Thresholds) =>
+    invoke<Overview>("tasks_dashboard", { projects, thresholds }),
   // ---- agent engine decisions (src-tauri/src/agent_engine.rs, crates/tcon-core/src/agent) ----
   /** What may start now. `running` = ids whose agent has a live terminal in this app. */
   schedule: (root: string, running: string[], oneShot: boolean) =>

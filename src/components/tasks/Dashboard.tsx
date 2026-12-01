@@ -1,6 +1,6 @@
 // Cross-project dashboard, opened as an editor tab ("dashboard" kind): task KPIs for every
 // project the app knows (open or recent) and a severity-sorted list of what needs attention.
-// Local only: the data is read straight from each project's .tcon/ by `tasks_overview`.
+// Local only: the data is read straight from each project's .tcon/ by `tasks_dashboard` (tcon-core).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { PALETTE, useWorkspace } from "../../store/workspace";
@@ -11,12 +11,10 @@ import { useRefresh } from "../../refresh";
 import {
   DEFAULT_THRESHOLDS,
   WEEKS,
-  buildOverview,
   fmtHours,
   type Attention,
   type DashProject,
   type Overview,
-  type ProjectOverview,
   type ProjectStats,
   type Thresholds,
 } from "../../tasks/overview";
@@ -36,7 +34,7 @@ export function useThresholds(): Thresholds {
   const [staleDays] = useSetting<number>(DASH_STALE, DEFAULT_THRESHOLDS.staleDays);
   const [reviewDays] = useSetting<number>(DASH_REVIEW, DEFAULT_THRESHOLDS.reviewDays);
   const [inboxDays] = useSetting<number>(DASH_INBOX, DEFAULT_THRESHOLDS.inboxDays);
-  return { staleDays, reviewDays, inboxDays };
+  return useMemo(() => ({ staleDays, reviewDays, inboxDays }), [staleDays, reviewDays, inboxDays]);
 }
 
 /** Jump to a task's card: open the project first when it is only in the recent list. */
@@ -63,9 +61,8 @@ export function Dashboard() {
   const order = useWorkspace((s) => s.order);
   const boards = useTasks((s) => s.boards);
   const [recent, setRecent] = useState<string[]>([]);
-  const [data, setData] = useState<ProjectOverview[] | null>(null);
+  const [ov, setOv] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
 
   const known = useMemo<DashProject[]>(() => {
     const out = new Map<string, DashProject>();
@@ -77,7 +74,6 @@ export function Dashboard() {
       if (!out.has(trim(r))) out.set(trim(r), { root: trim(r), name: base(r), color: null, open: false });
     return [...out.values()];
   }, [projects, order, recent]);
-  const rootsKey = known.map((k) => k.root).join("\n");
 
   useEffect(() => {
     if (hasBackend())
@@ -89,22 +85,18 @@ export function Dashboard() {
 
   const seq = useRef(0);
   const reload = useCallback(async () => {
-    if (!hasBackend() || !rootsKey) {
-      setData([]);
-      return;
-    }
+    if (!hasBackend()) return;
     const n = ++seq.current;
     try {
-      const d = await tasksApi.overview(rootsKey.split("\n"));
+      const d = await tasksApi.dashboard(known, th);
       if (n === seq.current) {
-        setData(d);
+        setOv(d);
         setError(null);
-        setNow(Date.now());
       }
     } catch (e) {
       if (n === seq.current) setError(e instanceof Error ? e.message : String(e));
     }
-  }, [rootsKey]);
+  }, [known, th]);
 
   useEffect(() => {
     void reload();
@@ -119,8 +111,6 @@ export function Dashboard() {
     const t = window.setTimeout(() => void reload(), 400);
     return () => window.clearTimeout(t);
   }, [boards, reload]);
-
-  const ov = useMemo(() => (data ? buildOverview(data, known, th, now) : null), [data, known, th, now]);
 
   return (
     <div className="dash" tabIndex={-1}>

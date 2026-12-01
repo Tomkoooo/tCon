@@ -63,6 +63,15 @@ path of a project; it must be inside the work folder.
 
 Only the commands below exist; anything else gives `404`.
 
+### Dashboard
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `dashboard_get` | `roots?: string[]` (default: every project), `thresholds?: { staleDays, reviewDays, inboxDays }` | `Overview`: `projects` (counts per column, `needsYou`, `attention`, paused state), `needsYou` / `running` (card refs), `attention`, `totals`, `wip`, `throughput`, `cycleHours`, `paused`, `recent` |
+
+The numbers come from `tcon_core::tasks::dashboard`, the same code as the desktop's Dashboard tab and the `dashboard_get` tool.
+It takes no single `root`. There is no dashboard event: clients refetch it (debounced) on the board events below.
+
 ### Board (same as `src/tasks/api.ts`)
 
 | Command | Args | Result |

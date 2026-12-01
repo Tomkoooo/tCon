@@ -12,6 +12,7 @@ use super::{ToolError, registry};
 const COMMANDS: &[&str] = &[
     "tasks",
     "task",
+    "dashboard",
     "queue",
     "plan",
     "agent",
@@ -37,6 +38,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon tasks move ID COLUMN [--index N]
   tcon tasks comment ID TEXT...
   tcon tasks delete ID --confirm ID
+  tcon dashboard [ROOT...]                 counts, needs-you list and attention across projects
   tcon queue [get]                         the run queue and what runs now
   tcon queue add ID... [--position end|front|priority]
   tcon queue remove ID...    tcon queue reorder ID...
@@ -184,6 +186,12 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("id", json!(need(2, "task id")?));
             set("confirm", json!(opt("confirm").unwrap_or_default()));
             "tasks_delete"
+        }
+        ["dashboard", ..] => {
+            if w.len() > 1 {
+                set("roots", json!(rest(1)));
+            }
+            "dashboard_get"
         }
         ["queue"] | ["queue", "get"] => "queue_get",
         ["queue", "add", ..] => {
