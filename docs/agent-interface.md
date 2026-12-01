@@ -75,6 +75,8 @@ with the same task and agent operations.
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
+| `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
+| `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
 
 ## Feature inventory (UI → registry)
 
@@ -93,6 +95,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
+| Notifications: kinds, quiet hours, test (phone menu, Settings → Notifications) | `notify_settings_get`, `notify_settings_set`, `notify_test` |
+| Turn notifications on for one phone/browser (permission prompt, Web Push subscription) | UI only: the browser asks the person for permission; agents set host defaults with `notify_settings_set` and a device's own switches with the host API `notify_settings_set {device}` |
 | Open Agent Terminal / Agent Chat, tail an agent's output | UI only: they focus a terminal in the window |
 | Live agent output on a phone card (host `agent_watch`) | UI only: a screen refresh feed; agents read the same text with `tcon-host`'s `agent_tail` |
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |

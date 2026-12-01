@@ -150,7 +150,13 @@ impl Limits {
                     reset_at: reset_secs.map(|s| s * 1000),
                 },
             );
-            let to = next_account(&order, &from, &|_| true, &st.limits, now)?;
+            let Some(to) = next_account(&order, &from, &|_| true, &st.limits, now) else {
+                let _ = runner.bus.send(HostEvent {
+                    name: "account.exhausted",
+                    data: json!({ "root": root }),
+                });
+                return None;
+            };
             st.active = to.clone();
             (from, to)
         };

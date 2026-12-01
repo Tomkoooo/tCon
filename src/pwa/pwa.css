@@ -105,3 +105,10 @@ section h3, .sect { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-l); c
 .row.pending { opacity: .6; border-style: dashed; }
 .live-head { display: flex; align-items: center; gap: var(--sp-2); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.2s ease-in-out infinite; }
+
+/* Notifications section of the menu */
+.notify-settings { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.notify-settings h3 { margin: 0; font-size: var(--fs-xl); }
+.notify-settings .muted { margin: 0; color: var(--fg-dim); font-size: var(--fs-s); }
+.quiet-times { display: flex; align-items: center; gap: var(--sp-2); }
+.quiet-times input { min-height: 40px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); }

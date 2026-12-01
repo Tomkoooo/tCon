@@ -106,6 +106,7 @@ fn main() {
     rt.block_on(async move {
         let s = st.clone();
         let _ = tokio::task::spawn_blocking(move || s.adopt_all()).await;
+        st.start_notifier();
         let s = st.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(REAP_EVERY);

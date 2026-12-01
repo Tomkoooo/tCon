@@ -388,6 +388,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Open a task and press Start agent. The agent plans, implements, verifies, commits and moves the card.",
       },
       {
+        title: "Notifications on your phone",
+        how: "Open the phone app's menu → Notifications → Notify me on this device. You get a notification when an agent needs you, finishes, fails, hits a usage limit or the queue stops, even with the phone locked (iPhone: add the app to the Home Screen first). Tapping it opens the card.",
+      },
+      {
         title: "Agent state",
         how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits.",
       },

@@ -426,6 +426,42 @@ pub fn registry() -> Vec<Tool> {
         ),
         clean,
         tool(
+            "notify_settings_get",
+            "Which notifications this host sends (kinds, defaults, quiet hours) and which devices (phone, web, desktop) get them. Host-wide; a device's own switches are set on the device or with the host API.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "notify_settings_set",
+            "Change the host-wide notification defaults: `kinds` (object kind -> true/false, e.g. {\"queueDrained\": false}) and `quiet` (object start/end in minutes since midnight plus tz in minutes east of UTC, or null to clear). Devices without their own setting follow these.",
+            Write,
+            File,
+            schema(
+                vec![
+                    (
+                        "kinds",
+                        with("Kinds to turn on or off", json!({"type": "object"})),
+                    ),
+                    (
+                        "quiet",
+                        with(
+                            "Quiet hours {start, end, tz}, or null to clear",
+                            json!({"type": ["object", "null"]}),
+                        ),
+                    ),
+                ],
+                &[],
+            ),
+        ),
+        tool(
+            "notify_test",
+            "Send a test notification to the open tCon app (and, on a host, to every subscribed phone and browser) to check that notifications arrive.",
+            Agents,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
             "skill_status",
             "Version of the tcon-tasks skill in every Claude account.",
             Read,

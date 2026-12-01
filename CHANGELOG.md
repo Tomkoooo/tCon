@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Notifications from host agents on your phone, web app and desktop.** When an agent on the host needs you, finishes, fails, is interrupted, hits a usage limit or the reserve, or the run queue stops or empties, the phone app (and the same app in a desktop browser) shows a notification, even with the phone locked and the app closed (Web Push; on iPhone the app must be on the Home Screen). Tapping it opens the card. Turn it on in the phone menu → Notifications; choose the kinds and quiet hours per device. The wording and kinds are the same as the desktop's, and each kind can now be switched off in Settings → Notifications. Agents can read and change the host defaults with `tcon notify` and send a test with `tcon notify test`.
 ### Changed
 - **The phone app feels live.** Changes from other devices and agents appear within a second without reloading, and after a dead spot, airplane mode or a locked phone the app catches up on what it missed by itself. Moving, editing and adding cards and starting or stopping agents show on screen at once and are undone with a message if the host refuses. A dot in the header shows the connection (live, reconnecting, offline since …), the last boards open instantly from the phone's cache, and a running agent's card streams its output and shows how long it has been running.
 - `tcon-host`: events now carry ids and the host replays missed ones when a client reconnects with `Last-Event-ID` or `?since=` (or sends `resync`); new `agent_watch` command and `agent.output` event for live agent output.

@@ -26,7 +26,9 @@ pub mod auth;
 pub mod error;
 pub mod events;
 pub mod limits;
+pub mod notify;
 pub mod projects;
+pub mod push;
 pub mod rpc;
 pub mod runner;
 pub mod token;
@@ -53,6 +55,8 @@ pub struct AppState {
     pub watchers: Arc<Watchers>,
     pub runner: Runner,
     pub watches: watch::Watches,
+    /// Notifications and Web Push (`notify`, `push`).
+    pub notifier: Arc<notify::Notifier>,
     /// One pump at a time, so two triggers never start the same task twice.
     pub limits: limits::Limits,
     asked_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
@@ -78,6 +82,7 @@ impl AppState {
             .canonicalize()
             .map_err(|e| format!("work folder {}: {e}", o.work.display()))?;
         let bus = events::bus();
+        let notifier = Arc::new(notify::Notifier::new(o.home.join(".tcon"), bus.clone()));
         let watchers = Watchers::start(bus.clone());
         let runner = Runner::new(o.tmux_socket, o.claude, o.home.clone(), bus.clone());
         Ok(Arc::new(Self {
@@ -89,6 +94,7 @@ impl AppState {
             watchers,
             runner,
             watches: Default::default(),
+            notifier,
             limits: limits::Limits::new(o.home),
             asked_resume: Default::default(),
             tried_resume: Default::default(),
@@ -178,6 +184,15 @@ impl AppState {
     /// Send `agent.output` for the agents clients are watching.
     pub fn tail_watched(&self) {
         self.watches.tick(&self.runner, &self.bus);
+    }
+
+    /// Start following the event bus for notifications (once, after [`AppState::adopt_all`]).
+    pub fn start_notifier(&self) {
+        for p in projects::list(&self.work) {
+            self.notifier.observe(&p.root);
+        }
+        let n = self.notifier.clone();
+        std::thread::spawn(move || n.run());
     }
 
     /// Startup: watch every project and adopt agent sessions that survived a host restart.

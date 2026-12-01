@@ -142,6 +142,21 @@ queue if the limit paused it. Not on the host yet: usage reserve and switching a
 and, with the board setting `resumeInterrupted: auto`, resumes the ones that have a Claude
 session (once per host run; with `ask` it sends `agent.interrupted` and leaves them).
 
+### Notifications
+
+The host raises one `notify` event per state change of an agent or the run queue (a task going `blocked`, `failed`, `interrupted`, `limited` or to Review; usage reserve; queue stopped or drained; account switched; landing). The same list and wording as the desktop app (`src/notifyKinds.ts`; a test keeps them equal). Open apps show these from the event stream; for closed ones the host sends a Web Push (RFC 8030/8291/8292) straight to the browser's push service, outbound HTTPS only.
+
+| Command | Arguments | Returns |
+| --- | --- | --- |
+| `push_public_key` | | `{ key }`: the VAPID public key to subscribe with (the pair is created on first use in `~/.tcon/push-vapid.json`, mode 0600) |
+| `push_subscribe` | `{ endpoint, keys: {p256dh, auth}, label?, settings? }` | `{ device }`: stored in `~/.tcon/push-subscriptions.json` (0600). Endpoints must be public `https` addresses |
+| `push_unsubscribe` | `{ endpoint }` | `{ removed }` |
+| `notify_settings_get` | `{ device? }` | `{ kinds, defaults, devices: [{id,label,settings}], device }`: never endpoints or keys |
+| `notify_settings_set` | `{ device?, kinds?: {kind: bool}, quiet?: {start,end,tz} \| null }` | `{ settings }`: a device's own, or the host defaults without `device` |
+| `notify_test` | | `{ pushed }`: a test to every device and open app, whatever their settings |
+
+Per kind and device: the device's setting, else the host default, else the kind's default (all on, so blocked is on). Quiet hours (minutes since midnight in the device's time, `tz` minutes east of UTC) silence everything. A subscription the push service reports gone (404/410) is dropped. The private key and the subscriptions never appear in logs or responses.
+
 ## `GET /api/events`
 
 Server-Sent Events. A comment line is sent every 15 s as keep-alive.
@@ -153,6 +168,8 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 | `agent` | `{ "root", "id", "state" }`: the host started, stopped, resumed or reaped an agent; `state` is the new `agent` value |
 | `agent.started`, `agent.exited`, `agent.limited`, `agent.resumed`, `agent.interrupted` | `{ "root", "id", … }`: agent terminal and usage-limit changes |
 | `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
+| `notify` | `{ "kind", "root", "project", "task", "title", "body", "url", "tag", "at" }`: something the user should know (see [Notifications](#notifications)) |
+| `account.exhausted` | `{ "root" }`: every Claude account is limited |
 | `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
 | `resync` | `{}`: the host can't replay what this client missed; reload everything (`/api/projects` + `tasks_load`) |
 

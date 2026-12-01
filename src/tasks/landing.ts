@@ -91,7 +91,7 @@ async function landMerged(root: string, url: string, head: string, cards: Task[]
   }
   const name = projectForRoot(root)?.name ?? root;
   note(`Pull request merged: ${done.join(", ") || "nothing"} done. ${sync}`);
-  void notifyTask(`${name} · pull request merged`, `${done.join(", ")} moved to Done and cleaned up.`);
+  void notifyTask("prMerged", `${name} · pull request merged`, `${done.join(", ")} moved to Done and cleaned up.`);
 }
 
 /** Remove merged worktrees and branches that no active task uses; close their Review cards. */

@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "settings",
     "worktrees",
     "skill",
+    "notify",
     "tools",
     "doctor",
     "call",
@@ -256,6 +257,19 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("confirm", json!(opt("confirm").unwrap_or_default()));
             "worktrees_clean"
         }
+        ["notify"] | ["notify", "settings"] | ["notify", "get"] => "notify_settings_get",
+        ["notify", "set", ..] => {
+            let mut kinds = serde_json::Map::new();
+            for kv in rest(2) {
+                let (k, v) = kv
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected KIND=true|false, got `{kv}`"))?;
+                kinds.insert(k.into(), json!(v == "true"));
+            }
+            set("kinds", Value::Object(kinds));
+            "notify_settings_set"
+        }
+        ["notify", "test"] => "notify_test",
         ["skill"] | ["skill", "status"] => "skill_status",
         ["skill", "update"] => "skill_update",
         _ => return Err(format!("unknown command: tcon {}", w.join(" "))),

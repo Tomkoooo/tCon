@@ -16,6 +16,7 @@ pub mod ansi;
 pub mod env;
 pub mod fsutil;
 pub mod limits;
+pub mod notify_settings;
 pub mod osc;
 pub mod platform;
 pub mod process;

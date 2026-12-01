@@ -68,7 +68,52 @@ const ACTIVE: [&str; 7] = [
     "failed",
 ];
 
+/// `notify_settings_*`: host-wide, so no project is needed.
+fn notify_settings(name: &str, args: &Value) -> Result<Value, ToolError> {
+    use crate::notify_settings::{
+        KINDS, Overrides, Quiet, kind_default, load_defaults, save_defaults,
+    };
+    let dir = dirs::home_dir()
+        .ok_or_else(|| fail("no home folder".into()))?
+        .join(".tcon");
+    let mut cur = load_defaults(&dir);
+    if name == "notify_settings_set" {
+        if let Some(k) = args["kinds"].as_object() {
+            for (kind, v) in k {
+                if kind_default(kind).is_none() {
+                    return Err(ToolError::Invalid(format!(
+                        "unknown notification kind: {kind}"
+                    )));
+                }
+                let on = v
+                    .as_bool()
+                    .ok_or_else(|| ToolError::Invalid(format!("{kind} must be true or false")))?;
+                cur.kinds.insert(kind.clone(), on);
+            }
+        }
+        if args.get("quiet").is_some() {
+            cur.quiet = match &args["quiet"] {
+                Value::Null => None,
+                v => Some(serde_json::from_value::<Quiet>(v.clone()).map_err(|e| {
+                    ToolError::Invalid(format!("quiet needs start, end and tz: {e}"))
+                })?),
+            };
+        }
+        let cur: Overrides = cur.cleaned();
+        save_defaults(&dir, &cur).map_err(fail)?;
+        return Ok(json!({ "defaults": cur }));
+    }
+    let kinds: Vec<Value> = KINDS
+        .iter()
+        .map(|k| json!({ "kind": k.kind, "label": k.label, "default": k.default, "on": cur.kinds.get(k.kind).copied().unwrap_or(k.default) }))
+        .collect();
+    Ok(json!({ "kinds": kinds, "quiet": cur.quiet }))
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
+    if name.starts_with("notify_settings_") {
+        return notify_settings(name, args);
+    }
     let root = root_of(args)?;
     match name {
         "tasks_list" => {

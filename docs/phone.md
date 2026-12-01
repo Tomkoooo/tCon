@@ -33,6 +33,19 @@ The board updates live. A change from the desktop, another phone or an agent sho
 - **The last boards are kept on the phone**, so the app opens instantly on what you saw last and then updates.
 - **A running agent's card** shows its terminal output live, how long the agent has been running and its plan phase.
 
+## Notifications
+
+Get told when an agent needs you, finishes, fails, hits a usage limit, or the queue stops or empties: the same list the desktop app notifies about, with the same wording. Tapping a notification opens that card.
+
+1. Open the menu → **Notifications** → turn on **Notify me on this device**. The browser asks for permission then (never before).
+2. Pick the kinds you want and, if you like, **Quiet hours**. Each phone or browser has its own switches. Use **Send a test notification** to check.
+
+- **App open:** a banner appears (and a system notification while the app is in a background tab).
+- **App closed, phone locked:** a Web Push arrives from the host, usually within a few seconds.
+- **iPhone / iPad:** pushes only work for the app added to the Home Screen (Share → Add to Home Screen), over HTTPS (`tailscale serve`), on iOS 16.4 or later. In Safari's tab you only get in-page banners.
+- **Needs HTTPS:** browsers allow push only on secure origins. Plain `http://` over a LAN address gets in-page notifications only.
+- **Nothing arrives?** Check the site isn't blocked in the browser's notification settings, turn the switch off and on to subscribe again, and make sure the host can reach the internet (it sends pushes to Apple's, Google's or Mozilla's push service).
+
 ## Troubleshooting
 
 ### "Host unreachable"

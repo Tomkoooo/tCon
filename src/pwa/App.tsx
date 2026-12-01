@@ -5,6 +5,7 @@ import { useRoute } from "./route";
 import { startEvents, usePwa } from "./store";
 import { ConnBanner, Toasts } from "./ui";
 import { TokenSetup } from "./Token";
+import { startNotifications } from "./notify";
 
 export default function App() {
   const route = useRoute();
@@ -12,6 +13,7 @@ export default function App() {
   useEffect(() => {
     if (needToken) return;
     startEvents();
+    startNotifications();
     void usePwa.getState().loadAll();
   }, [needToken]);
 

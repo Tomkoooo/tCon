@@ -1071,3 +1071,88 @@ async fn agent_watch_needs_a_valid_root() {
     let (s, _) = rpc(&e.st, "agent_watch", json!({ "root": "/etc", "id": "T-1" })).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn push_rpcs_never_reveal_keys_or_endpoints() {
+    let e = env("claude", None);
+    let (st, key) = rpc(&e.st, "push_public_key", json!({})).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        key["key"].as_str().unwrap().len(),
+        87,
+        "uncompressed P-256 point, base64url"
+    );
+    let vapid = fs::read_to_string(e.dir.join("home/.tcon/push-vapid.json")).unwrap();
+    assert!(!key.to_string().contains(vapid.split('"').nth(3).unwrap()));
+
+    // not a public https endpoint: refused
+    let bad = json!({ "endpoint": "http://192.168.0.5/x", "keys": { "p256dh": "a", "auth": "b" } });
+    assert_eq!(
+        rpc(&e.st, "push_subscribe", bad).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let sub = json!({
+        "endpoint": "https://push.example.com/very-secret-endpoint",
+        "keys": { "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg" },
+        "label": "iPhone app",
+        "settings": { "kinds": { "agentFinished": false } },
+    });
+    let (st, out) = rpc(&e.st, "push_subscribe", sub).await;
+    assert_eq!(st, StatusCode::OK);
+    let device = out["device"].as_str().unwrap().to_string();
+
+    let (_, got) = rpc(&e.st, "notify_settings_get", json!({ "device": device })).await;
+    assert!(
+        !got.to_string().contains("very-secret-endpoint"),
+        "endpoint leaked"
+    );
+    assert!(
+        !got.to_string().contains("BTBZMqHH6r4Tts7J_aSIgg"),
+        "auth secret leaked"
+    );
+    assert_eq!(got["device"]["kinds"]["agentFinished"], json!(false));
+    assert_eq!(got["devices"][0]["label"], json!("iPhone app"));
+    assert!(got["kinds"].as_array().unwrap().len() >= 10);
+
+    // the subscriptions file is private
+    let path = e.dir.join("home/.tcon/push-subscriptions.json");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    let (st, _) = rpc(&e.st, "notify_settings_set", json!({ "device": device, "kinds": { "agentBlocked": false }, "quiet": { "start": 60, "end": 120, "tz": 0 } })).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, got) = rpc(&e.st, "notify_settings_get", json!({ "device": device })).await;
+    assert_eq!(got["device"]["kinds"]["agentBlocked"], json!(false));
+    assert_eq!(got["device"]["quiet"]["end"], json!(120));
+    assert_eq!(
+        rpc(
+            &e.st,
+            "notify_settings_set",
+            json!({ "kinds": { "bogus": true } })
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        rpc(&e.st, "notify_settings_set", json!({ "device": "nope" }))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (st, out) = rpc(
+        &e.st,
+        "push_unsubscribe",
+        json!({ "endpoint": "https://push.example.com/very-secret-endpoint" }),
+    )
+    .await;
+    assert_eq!((st, out["removed"].clone()), (StatusCode::OK, json!(true)));
+}

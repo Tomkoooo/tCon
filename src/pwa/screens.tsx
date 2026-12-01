@@ -26,6 +26,7 @@ import { Markdown } from "./Markdown";
 import { hrefs } from "./route";
 import { prefetchTail, tailKey, usePwa } from "./store";
 import { startActionLabel } from "../tasks/agentStatus";
+import { NotifySettings } from "./NotifySettings";
 import { AgentBadge, ConnDot, Empty, IconButton, PriorityDot, Sheet, Skeleton } from "./ui";
 
 const rootName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
@@ -62,6 +63,7 @@ export function Menu() {
           >
             Refresh all
           </button>
+          <NotifySettings />
           <button
             type="button"
             className="btn wide danger"

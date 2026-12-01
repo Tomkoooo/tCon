@@ -34,6 +34,12 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
     ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
+    ("push_public_key", push_public_key),
+    ("push_subscribe", push_subscribe),
+    ("push_unsubscribe", push_unsubscribe),
+    ("notify_test", notify_test),
+    ("notify_settings_get", notify_settings_get),
+    ("notify_settings_set", notify_settings_set),
 ];
 
 pub async fn rpc(
@@ -264,4 +270,140 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+// ---- notifications (docs/host-api.md "Notifications") ----
+
+/// The VAPID public key a browser subscribes with (the key pair is created on first use).
+fn push_public_key(st: &AppState, _v: Value) -> Result<Value, ApiError> {
+    let key = st.notifier.vapid().map_err(ApiError::bad)?.public_key();
+    Ok(json!({ "key": key }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SubscribeArgs {
+    endpoint: String,
+    keys: SubscribeKeys,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    settings: crate::notify::Overrides,
+}
+#[derive(Deserialize)]
+struct SubscribeKeys {
+    p256dh: String,
+    auth: String,
+}
+/// Register this device for pushes (`PushSubscription.toJSON()` plus a label and settings).
+/// Returns the device id; the endpoint is never sent back.
+fn push_subscribe(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: SubscribeArgs = parse(v)?;
+    let device = st
+        .notifier
+        .subscribe(crate::push::Subscription {
+            endpoint: a.endpoint,
+            p256dh: a.keys.p256dh,
+            auth: a.keys.auth,
+            label: a.label,
+            settings: a.settings,
+        })
+        .map_err(ApiError::bad)?;
+    Ok(json!({ "device": device }))
+}
+#[derive(Deserialize)]
+struct EndpointArgs {
+    endpoint: String,
+}
+fn push_unsubscribe(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: EndpointArgs = parse(v)?;
+    let removed = st
+        .notifier
+        .unsubscribe(&a.endpoint)
+        .map_err(ApiError::bad)?;
+    Ok(json!({ "removed": removed }))
+}
+/// A test notification to every device and open app, whatever their settings.
+fn notify_test(st: &AppState, _v: Value) -> Result<Value, ApiError> {
+    Ok(json!({ "pushed": st.notifier.test() }))
+}
+
+#[derive(Deserialize)]
+struct DeviceArgs {
+    #[serde(default)]
+    device: Option<String>,
+}
+fn notify_settings_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: DeviceArgs = parse(v)?;
+    let devices: Vec<Value> = st
+        .notifier
+        .subscriptions()
+        .iter()
+        .map(|s| json!({ "id": s.id(), "label": s.label, "settings": s.settings }))
+        .collect();
+    let own = a.device.as_ref().and_then(|d| {
+        devices
+            .iter()
+            .find(|x| x["id"] == d.as_str())
+            .map(|x| x["settings"].clone())
+    });
+    let kinds: Vec<Value> = crate::notify::KINDS
+        .iter()
+        .map(|k| json!({ "kind": k.kind, "label": k.label, "default": k.default }))
+        .collect();
+    Ok(
+        json!({ "kinds": kinds, "defaults": st.notifier.defaults(), "devices": devices, "device": own }),
+    )
+}
+#[derive(Deserialize)]
+struct SettingsSetArgs {
+    /// A device id; without it the host's defaults change.
+    #[serde(default)]
+    device: Option<String>,
+    /// Kinds to turn on or off; the others stay as they are.
+    #[serde(default)]
+    kinds: std::collections::BTreeMap<String, bool>,
+    /// Quiet hours; `null` clears them, absent keeps them.
+    #[serde(default, deserialize_with = "some_or_null")]
+    quiet: Option<Option<crate::notify::Quiet>>,
+}
+fn some_or_null<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+fn notify_settings_set(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: SettingsSetArgs = parse(v)?;
+    if let Some(bad) = a
+        .kinds
+        .keys()
+        .find(|k| crate::notify::kind_default(k).is_none())
+    {
+        return Err(ApiError::bad(format!("unknown notification kind: {bad}")));
+    }
+    let mut o = match &a.device {
+        Some(d) => st
+            .notifier
+            .subscriptions()
+            .into_iter()
+            .find(|s| &s.id() == d)
+            .map(|s| s.settings)
+            .ok_or_else(|| ApiError::not_found(format!("no such device: {d}")))?,
+        None => st.notifier.defaults(),
+    };
+    o.kinds.extend(a.kinds);
+    if let Some(q) = a.quiet {
+        o.quiet = q;
+    }
+    match &a.device {
+        Some(d) => {
+            st.notifier
+                .set_device(d, o.clone())
+                .map_err(ApiError::bad)?;
+        }
+        None => st.notifier.set_defaults(o.clone()).map_err(ApiError::bad)?,
+    }
+    Ok(json!({ "settings": o.cleaned() }))
 }
