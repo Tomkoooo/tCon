@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import { HostError, httpTransport, setTransport, TOKEN_KEY, type ConnState } from "../transport";
 import type { HostProject } from "./hostApi";
+import { renewSession } from "./pairing";
 
 export function getToken(): string | null {
   try {
@@ -28,6 +29,41 @@ export function forgetToken() {
   }
 }
 const token = () => getToken() ?? memToken;
+
+const SCOPE_KEY = "tcon.pwa.scope";
+let memScope: string | null = null;
+
+/** A paired device's session token (see pairing.ts): stored like the host token, plus its scope. */
+export function setSession(tok: string, scope: string) {
+  setToken(tok);
+  memScope = scope;
+  try {
+    localStorage.setItem(SCOPE_KEY, scope);
+  } catch {
+    /* private mode */
+  }
+  useHostUi.getState().setNeedToken(false);
+}
+
+/** What this browser may do: `terminal` for the host token, the approved scope for a paired device. */
+export function getScope(): string {
+  if (memScope) return memScope;
+  try {
+    return localStorage.getItem(SCOPE_KEY) ?? "terminal";
+  } catch {
+    return "terminal";
+  }
+}
+export const canType = () => getScope() === "terminal";
+
+/** The session ran out (or the host restarted): sign in again with the device key, once at a time. */
+let renewing: Promise<boolean> | null = null;
+export function renewOnce(): Promise<boolean> {
+  renewing ??= renewSession().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
 
 export interface Toast {
   id: number;
@@ -65,7 +101,12 @@ export function initHost() {
       fetch: (...a) => fetch(...a),
       EventSource,
       token,
-      onUnauthorized: () => useHostUi.getState().setNeedToken(true),
+      onUnauthorized: () => {
+        void renewOnce().then((ok) => {
+          if (ok) location.reload();
+          else useHostUi.getState().setNeedToken(true);
+        });
+      },
       onConn: (conn) => useHostUi.setState({ conn }),
     }),
   );

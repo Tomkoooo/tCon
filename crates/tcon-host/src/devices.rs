@@ -964,6 +964,24 @@ mod tests {
         assert!(r.pm.start_offer(&r.host, T0 + LOCKOUT_SECS + 1).is_ok());
     }
 
+    /// Interop with the phone app: tests/pwaProtocol.test.ts signs the same request with WebCrypto
+    /// and must produce this exact id and signature (Ed25519 is deterministic).
+    #[test]
+    fn the_browser_request_format_matches() {
+        let seed: [u8; 32] = std::array::from_fn(|i| i as u8);
+        let dev = DeviceKey {
+            key: SigningKey::from_bytes(&seed),
+            counter: 0,
+        };
+        assert_eq!(dev.id(), "56475aa75463474c0285df5dbf2bcab7");
+        let body = br#"{"id":1,"cmd":"host.info","args":{}}"#;
+        let req = dev.sign_with(&[7u8; 32], 5, body, 1_800_000_000);
+        assert_eq!(
+            req.signature,
+            "pn_AjGcxDTkAsTfAV-bNyNjDJ2oRuM23zG2DB4_nqQdbShXZm2ylo9BIoWIhwMzTGvxXUWcVIHhSZfPQXqmqBw"
+        );
+    }
+
     #[test]
     fn proof_is_bound_to_the_device_key() {
         // An observer who sees a valid request cannot re-send it with their own key.

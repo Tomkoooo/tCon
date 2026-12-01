@@ -58,6 +58,22 @@ as commands. Status events (`pane-status`, `pane-cwd`, `pane-exit`, …) are ord
 from tcon-core's ring buffer, then a bounded tap (`PtyManager::attach`). Rules: `docs/remote-security.md`
 ("Terminal access").
 
+## Phone app (`src/pwa/`, T-45)
+
+`npm run build:pwa` (`vite build --mode pwa`, part of `npm run build`) builds `pwa/index.html` + `src/pwa/` into
+`dist/pwa/`, which Tauri embeds; the host serves it at `/pwa/` on the same origin as `/ws`. The bundle must not
+contain Tauri code: it only takes *types* from `src/transport.ts` and `src/tasks/types.ts`.
+
+- `protocol.ts` / `device.ts`: the device side of `auth.rs` (pair proof, signed requests) on WebCrypto Ed25519. The key
+  is non-extractable in IndexedDB; it needs a secure context, so plain `http://100.x` shows an explanation instead of
+  pairing. `tests/pwaProtocol.test.ts` and `the_browser_request_format_matches` (Rust) pin the same signed vector.
+- `client.ts`: signed calls, events, binary terminal frames, reconnect; `client.transport()` fits `setTransport`.
+- `store.ts`: boards per project (`projects.list` + `tasks_load`, refreshed on `fs-changed`), live `pane-status`, "needs you".
+- `Approval.tsx` reads a blocked agent's screen through a headless xterm and answers with Enter / Esc / a typed line;
+  `TerminalView.tsx` is the full terminal. Both need the `terminal` scope.
+- `public/sw.js` caches the app shell only. Alerts are in-app (Notification API while open); Web Push needs a push
+  service (relay, T-43 follow-up). Not done yet: pausing the queue, planning, passkey unlock, and host-side commands for them.
+
 ## Adding things
 
 - New command: register it in `generate_handler!` (desktop). Remote? Allowlist it and add a dispatch arm.

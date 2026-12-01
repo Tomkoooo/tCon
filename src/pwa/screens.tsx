@@ -20,6 +20,7 @@ import {
 import { errText, forgetToken, useHostUi } from "./host";
 import { hostApi } from "./hostApi";
 import { Markdown } from "./Markdown";
+import { QuickReply } from "./QuickReply";
 import { hrefs } from "./route";
 import { usePwa } from "./store";
 import { startActionLabel } from "../tasks/agentStatus";
@@ -566,6 +567,7 @@ function BlockedCard({ root, task }: { root: string; task: Task }) {
       </a>
       {q ? <p className="question">{q}</p> : null}
       <pre className="tail">{lastLines(text, 8).join("\n") || "No output."}</pre>
+      <QuickReply root={root} id={task.id} />
       {session ? (
         <a
           className="btn wide"

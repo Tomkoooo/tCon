@@ -92,3 +92,12 @@ section h3, .sect { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-l); c
 .sheet { width: 100%; max-width: 640px; margin: 0 auto; max-height: 90vh; overflow: auto; padding: var(--sp-3) var(--sp-4) calc(var(--sp-4) + var(--safe-bottom)); background: var(--bg-2); border-radius: var(--radius-l) var(--radius-l) 0 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-size: var(--fs-xl); }
+
+/* pairing and quick replies */
+.reply { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.reply-row { display: flex; gap: var(--sp-2); }
+.reply-row .btn { flex: 1; }
+.reply-row input { flex: 3; }
+p.error { color: var(--danger); }
+p.ok { color: var(--ok); }
+.scanner video { width: 100%; border-radius: var(--radius-l); background: var(--bg-2); }
