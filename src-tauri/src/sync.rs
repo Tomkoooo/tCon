@@ -6,7 +6,7 @@
 //!
 //! What is **never** synced is enforced here, not just by convention:
 //! * the bundle only has the sections in [`Bundle`] (an allowlist by construction),
-//! * [`is_syncable_path`] is the gate any file-based sync (the git task sync) must pass,
+//! * [`is_syncable_path`] (in `tcon_core::sync`) is the gate any file-based sync must pass,
 //! * profile `env` values are dropped on export and never overwritten on import.
 use std::path::Path;
 
@@ -30,6 +30,12 @@ const MAX_BUNDLE_BYTES: usize = 4 * 1024 * 1024;
 pub struct SyncProject {
     pub path: String,
     pub pinned: bool,
+    /// Clone URL of `origin` (never with credentials), so another device or a server can get the
+    /// project by its repository instead of by folder. Older bundles don't have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_branch: Option<String>,
 }
 
 /// Profile without `env`: env values can hold secrets and stay on the device.
@@ -59,55 +65,6 @@ struct Envelope {
     salt: String,
     nonce: String,
     ct: String,
-}
-
-/// Paths (relative to a project or a home directory, `/`-separated or not) that must never
-/// enter any sync. Anything that isn't clearly sync data is refused.
-#[allow(dead_code)] // gate for the git task sync (next step)
-pub fn is_syncable_path(rel: &str) -> bool {
-    let norm = rel.replace('\\', "/");
-    if norm.starts_with('/') || norm.contains("..") {
-        return false;
-    }
-    let lower = norm.to_lowercase();
-    let comps: Vec<&str> = lower
-        .split('/')
-        .filter(|c| !c.is_empty() && *c != ".")
-        .collect();
-    const DENY_COMPONENT: &[&str] = &[
-        ".claude",
-        ".claude.json",
-        ".ssh",
-        ".gnupg",
-        ".aws",
-        ".config",
-        "keychains",
-        "library",
-        "sessions",
-        "projects",
-        "pty",
-        "terminals",
-        ".env",
-        ".git",
-    ];
-    if comps.iter().any(|c| {
-        DENY_COMPONENT.contains(c) || c.starts_with(".env") || c.contains("claude_config_dir")
-    }) {
-        return false;
-    }
-    let name = comps.last().copied().unwrap_or("");
-    if name.contains("credential")
-        || name.contains("secret")
-        || name.contains("token")
-        || name.ends_with(".key")
-        || name.ends_with(".pem")
-    {
-        return false;
-    }
-    // Positive list: board tasks and the two config files.
-    matches!(comps.as_slice(), [".tcon", "tasks", f] if f.ends_with(".md"))
-        || matches!(comps.as_slice(), [".tcon", "board.json"])
-        || matches!(comps.as_slice(), ["settings.json"] | ["keybindings.json"])
 }
 
 fn derive(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
@@ -182,9 +139,18 @@ fn collect(db: &Db) -> Result<Bundle, String> {
         .recent(500)
         .map_err(|e| e.to_string())?
         .into_iter()
-        .map(|r| SyncProject {
-            path: r.path,
-            pinned: r.pinned,
+        .map(|r| {
+            // Only repositories with a safe `origin` carry a remote (credentials are refused).
+            let repo = std::path::Path::new(&r.path)
+                .is_dir()
+                .then(|| tcon_core::repo::detect(std::path::Path::new(&r.path), false))
+                .flatten();
+            SyncProject {
+                path: r.path,
+                pinned: r.pinned,
+                remote: repo.as_ref().map(|x| x.remote.clone()),
+                default_branch: repo.map(|x| x.default_branch),
+            }
         })
         .collect();
     let profiles = db
@@ -213,6 +179,16 @@ pub struct ImportReport {
     pub keybindings: bool,
     pub projects_added: usize,
     pub profiles_added: usize,
+    /// Projects whose folder doesn't exist here but that have a remote: "Clone…" candidates.
+    pub missing: Vec<MissingProject>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingProject {
+    pub path: String,
+    pub name: String,
+    pub remote: String,
 }
 
 fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
@@ -240,6 +216,20 @@ fn apply(db: &Db, b: Bundle) -> Result<ImportReport, String> {
         .map(|r| r.path)
         .collect();
     for p in b.projects {
+        // A remote from a modified exporter (credentials, local paths) is dropped, not trusted.
+        if let Some(r) = p.remote.as_deref()
+            && !std::path::Path::new(&p.path).exists()
+            && tcon_core::repo::parse_remote(r, false).is_ok()
+        {
+            rep.missing.push(MissingProject {
+                name: std::path::Path::new(&p.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                path: p.path.clone(),
+                remote: r.to_string(),
+            });
+        }
         if !known.contains(&p.path) {
             db.touch_recent(&p.path).map_err(|e| e.to_string())?;
             rep.projects_added += 1;
@@ -287,6 +277,36 @@ pub fn sync_import(
     apply(&db, open(&text, &passphrase)?)
 }
 
+/// Clone a project that came with a sync file into `<parent>/<repo name>` and add it to the
+/// recent projects. Only https/ssh remotes without credentials; never overwrites a folder.
+#[tauri::command]
+pub async fn sync_clone_project(
+    db: State<'_, Db>,
+    remote: String,
+    parent: String,
+) -> Result<String, String> {
+    let (id, url) = tcon_core::repo::parse_remote(&remote, false)?;
+    let parent_path = Path::new(&parent);
+    if !parent_path.is_absolute() || parent.contains("..") {
+        return Err("Pick an absolute folder to clone into.".into());
+    }
+    let name = id.rsplit('/').next().unwrap_or("project").to_string();
+    let dest = parent_path.join(&name);
+    if dest.exists() {
+        return Err(format!("{} already exists.", dest.display()));
+    }
+    std::fs::create_dir_all(parent_path).map_err(|e| e.to_string())?;
+    let (cwd, dest_s) = (parent.clone(), dest.to_string_lossy().into_owned());
+    tauri::async_runtime::spawn_blocking(move || {
+        tcon_core::process::git(&cwd, &["clone", "--quiet", "--", &url, &dest_s])
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    let dest_s = dest.to_string_lossy().into_owned();
+    db.touch_recent(&dest_s).map_err(|e| e.to_string())?;
+    Ok(dest_s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,6 +319,8 @@ mod tests {
             projects: vec![SyncProject {
                 path: "/Users/a/proj".into(),
                 pinned: true,
+                remote: Some("https://github.com/a/proj.git".into()),
+                default_branch: Some("main".into()),
             }],
             profiles: vec![SyncProfile {
                 id: "p1".into(),
@@ -328,6 +350,18 @@ mod tests {
     }
 
     #[test]
+    fn old_bundles_without_a_remote_still_open() {
+        let b: Bundle = serde_json::from_str(
+            r#"{"createdAt":"x","projects":[{"path":"/a/b","pinned":false}],"profiles":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(b.projects[0].remote, None);
+        // And the field is left out when there is none.
+        let json = serde_json::to_string(&b).unwrap();
+        assert!(!json.contains("remote"));
+    }
+
+    #[test]
     fn short_passphrase_rejected() {
         assert!(seal(&sample(), "short").is_err());
     }
@@ -345,40 +379,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn allowlist_accepts_only_sync_data() {
-        for ok in [
-            ".tcon/tasks/T-1.md",
-            ".tcon/board.json",
-            "settings.json",
-            "keybindings.json",
-        ] {
-            assert!(is_syncable_path(ok), "{ok}");
-        }
-        for bad in [
-            ".claude/settings.json",
-            ".claude.json",
-            ".claude/projects/x/abc.jsonl",
-            "../x",
-            "/etc/passwd",
-            ".ssh/id_ed25519",
-            ".env",
-            ".env.local",
-            "Library/Keychains/login.keychain-db",
-            ".tcon/tasks/../../.ssh/id_rsa",
-            ".tcon/tasks/secrets.md",
-            ".tcon/tasks/T-1.json",
-            "src/main.rs",
-            ".tcon/sessions/s.json",
-            ".git/config",
-            "CLAUDE_CONFIG_DIR/.credentials.json",
-            ".tcon\\tasks\\..\\..\\.claude\\x.md",
-            ".tcon/tasks/T-1.md.key",
-        ] {
-            assert!(!is_syncable_path(bad), "{bad}");
-        }
     }
 
     #[test]

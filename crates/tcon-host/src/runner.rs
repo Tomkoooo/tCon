@@ -40,11 +40,13 @@ pub struct Runner {
     pub home: PathBuf,
     pub bus: Bus,
     /// Serializes start / stop / resume / reap so they never race on one task.
-    lock: Mutex<()>,
+    pub(crate) lock: Mutex<()>,
     /// `CLAUDE_CONFIG_DIR` for agents started from now on (the active Claude account); `None` = Claude's default.
     config_dir: Mutex<Option<String>>,
     /// Host-wide `--max-heavy-jobs`: wins over every board's `heavyJobs`. `None` = use the board's.
     max_heavy_jobs: Mutex<Option<u32>>,
+    /// Registered projects: their clone is made on demand and leased while an agent runs.
+    pub checkouts: Option<crate::projects::Checkouts>,
 }
 
 /// `nice -n 10 ` (on Linux `ionice -c3 nice -n 10 `), so the host API and terminals stay
@@ -92,7 +94,7 @@ pub fn shq(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -123,7 +125,7 @@ pub fn session_of(root: &str, t: &Task) -> String {
         .unwrap_or_else(|| session_name(root, &t.id))
 }
 
-fn find_task(root: &str, id: &str) -> Result<Task, String> {
+pub(crate) fn find_task(root: &str, id: &str) -> Result<Task, String> {
     tasks::load(root)
         .tasks
         .into_iter()
@@ -131,7 +133,7 @@ fn find_task(root: &str, id: &str) -> Result<Task, String> {
         .ok_or_else(|| format!("no task {id}"))
 }
 
-fn is_session_id(s: &str) -> bool {
+pub(crate) fn is_session_id(s: &str) -> bool {
     uuid::Uuid::parse_str(s.trim()).is_ok()
 }
 
@@ -146,6 +148,7 @@ impl Runner {
             lock: Mutex::new(()),
             config_dir: Mutex::new(None),
             max_heavy_jobs: Mutex::new(None),
+            checkouts: None,
         }
     }
 
@@ -173,19 +176,44 @@ impl Runner {
     /// `[CLAUDE_CONFIG_DIR=<dir> ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
     /// With a heavy-job limit the agent also gets the small-host environment (see [`small_host_env`]).
     fn claude_cmd(&self, root: &str, id: &str) -> String {
-        let env = self
-            .config_dir()
+        self.claude_cmd_inner(root, Some(id), None, None)
+    }
+
+    /// Like [`Self::claude_cmd`], with an explicit Claude config dir (account) and model
+    /// instead of the active account and the project's model. For terminals: no task, so no
+    /// small-host environment.
+    pub(crate) fn claude_cmd_with(
+        &self,
+        root: &str,
+        config_dir: Option<String>,
+        model: Option<&str>,
+    ) -> String {
+        self.claude_cmd_inner(root, None, config_dir, model)
+    }
+
+    fn claude_cmd_inner(
+        &self,
+        root: &str,
+        task: Option<&str>,
+        config_dir: Option<String>,
+        model: Option<&str>,
+    ) -> String {
+        let env = config_dir
+            .or_else(|| self.config_dir())
             .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
             .unwrap_or_default();
         let limit = self.heavy_limit(root);
-        let small = if limit > 0 {
-            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let total = tcon_core::agent::memory::read().map_or(0, |m| m.total_mb);
-            small_host_env(limit, id, cpus, total, low_priority_prefix())
-        } else {
-            String::new()
+        let small = match task {
+            Some(id) if limit > 0 => {
+                let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+                let total = tcon_core::agent::memory::read().map_or(0, |m| m.total_mb);
+                small_host_env(limit, id, cpus, total, low_priority_prefix())
+            }
+            _ => String::new(),
         };
-        let model = tcon_core::agent::model::project_model(&self.home, root);
+        let model = model
+            .map(str::to_string)
+            .or_else(|| tcon_core::agent::model::project_model(&self.home, root));
         format!(
             "{env}{small}{}{}",
             shq(&self.claude),
@@ -198,7 +226,7 @@ impl Runner {
         let _ = self.tmux(&["kill-session", "-t", &format!("={name}")]);
     }
 
-    fn tmux(&self, args: &[&str]) -> Result<Output, String> {
+    pub(crate) fn tmux(&self, args: &[&str]) -> Result<Output, String> {
         let mut cmd = Command::new("tmux");
         if let Some(s) = &self.tmux_socket {
             cmd.args(["-L", s]);
@@ -223,7 +251,7 @@ impl Runner {
         })
     }
 
-    fn tmux_ok(&self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn tmux_ok(&self, args: &[&str]) -> Result<String, String> {
         let out = self.tmux(args)?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -249,7 +277,7 @@ impl Runner {
             .unwrap_or(false)
     }
 
-    fn emit(&self, root: &str, id: &str, state: &str) {
+    pub(crate) fn emit(&self, root: &str, id: &str, state: &str) {
         let _ = self.bus.send(events::agent(root, id, state));
     }
 
@@ -278,8 +306,47 @@ impl Runner {
         .map(|_| ())
     }
 
+    /// A registered project has no clone until an agent needs one: make it (or update it) and
+    /// lease it for `key` (the task id of the agent) so the reaper doesn't delete it under it.
+    fn hold(&self, root: &str, key: &str) -> Result<(), String> {
+        let Some(c) = &self.checkouts else {
+            return Ok(());
+        };
+        let Some(repo) = c.repo_of(root) else {
+            return Ok(());
+        };
+        tcon_core::checkout::ensure(&c.layout, &repo)?;
+        tcon_core::checkout::lease(&c.layout, &repo.id, key)
+    }
+
+    fn unhold(&self, root: &str, key: &str) {
+        if let Some(c) = &self.checkouts
+            && let Some(repo) = c.repo_of(root)
+        {
+            tcon_core::checkout::release(&c.layout, &repo.id, key);
+        }
+    }
+
+    fn held<T>(
+        &self,
+        root: &str,
+        key: &str,
+        f: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        self.hold(root, key)?;
+        let r = f();
+        if r.is_err() {
+            self.unhold(root, key);
+        }
+        r
+    }
+
     /// Start a work agent (`mode` "work") or a planner ("plan") for task `id`.
     pub fn start(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
+        self.held(root, id, || self.start_inner(root, id, mode))
+    }
+
+    fn start_inner(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
         let _g = self.lock.lock();
         if mode != "work" && mode != "plan" {
             return Err(format!("unknown mode: {mode}"));
@@ -408,6 +475,23 @@ impl Runner {
     /// Start the agent of a plan stream: one worktree on `tcon/<plan>-<stream>`, one Claude
     /// session in tmux (named after the first open task) that works the stream's tasks in order.
     pub fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<AgentInfo, String> {
+        // The session is named after the stream's first open task; that id is the lease key.
+        let state = tasks::load(root);
+        let key = stream
+            .tasks
+            .iter()
+            .find(|id| {
+                state
+                    .tasks
+                    .iter()
+                    .any(|t| &t.id == *id && !matches!(t.status.as_str(), "review" | "done"))
+            })
+            .cloned()
+            .unwrap_or_else(|| stream.key.clone());
+        self.held(root, &key, || self.start_stream_inner(root, stream))
+    }
+
+    fn start_stream_inner(&self, root: &str, stream: &StreamRef) -> Result<AgentInfo, String> {
         let _g = self.lock.lock();
         let state = tasks::init(root)?;
         let open: Vec<&Task> = stream
@@ -512,6 +596,19 @@ impl Runner {
         prompt: &str,
         log: &str,
     ) -> Result<AgentInfo, String> {
+        self.held(root, id, || {
+            self.start_custom_inner(root, id, cwd, prompt, log)
+        })
+    }
+
+    fn start_custom_inner(
+        &self,
+        root: &str,
+        id: &str,
+        cwd: &str,
+        prompt: &str,
+        log: &str,
+    ) -> Result<AgentInfo, String> {
         let _g = self.lock.lock();
         find_task(root, id)?;
         let name = session_name(root, id);
@@ -551,6 +648,14 @@ impl Runner {
     /// Ctrl-C twice now, kill the session after `stop_grace` (in the background); the task
     /// becomes `idle` and leaves the run queue.
     pub fn stop(&self, root: &str, id: &str) -> Result<Task, String> {
+        let r = self.stop_inner(root, id);
+        if r.is_ok() {
+            self.unhold(root, id);
+        }
+        r
+    }
+
+    fn stop_inner(&self, root: &str, id: &str) -> Result<Task, String> {
         let _g = self.lock.lock();
         let task = find_task(root, id)?;
         let name = session_of(root, &task);
@@ -600,6 +705,15 @@ impl Runner {
 
     /// Continue the task's own Claude session (`claude --resume <session>`) in a new tmux session.
     pub fn resume(
+        &self,
+        root: &str,
+        id: &str,
+        prompt: Option<String>,
+    ) -> Result<AgentInfo, String> {
+        self.held(root, id, || self.resume_inner(root, id, prompt))
+    }
+
+    fn resume_inner(
         &self,
         root: &str,
         id: &str,
@@ -757,6 +871,9 @@ impl Runner {
                 self.emit_terminal("agent.exited", root, &t.id);
                 changed.push(t.id);
             }
+        }
+        for id in &changed {
+            self.unhold(root, id);
         }
         changed
     }

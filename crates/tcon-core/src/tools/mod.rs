@@ -495,7 +495,131 @@ pub fn registry() -> Vec<Tool> {
             Live,
             schema(vec![], &[]),
         ),
+        tool(
+            "sync_status",
+            "Board sync with the host: not-connected | in-sync | pending | conflicts | offline, last sync, files waiting to go out and cards with conflict markers. No network.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "sync_now",
+            "Sync this project's board (tasks, plans, reviews, board.json) with the host now: pull, three-way merge, renumber ids created offline, push. Needs the host set up with `tcon sync connect`. Never sends .env, credentials or Claude sessions.",
+            Write,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match the host project by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
+        tool(
+            "sync_resolve",
+            "Resolve the sync conflict on a card: keep `mine`, `theirs` or `both` (mine first). Run sync_now afterwards to send the result.",
+            Write,
+            File,
+            schema(
+                vec![
+                    id.clone(),
+                    (
+                        "keep",
+                        json!({"type": "string", "enum": ["mine", "theirs", "both"]}),
+                    ),
+                ],
+                &["id", "keep"],
+            ),
+        ),
+        tool(
+            "projects_list",
+            "Projects served by git remote on this machine (a tcon-host registry): id (normalized remote), name, remote, and whether a clone exists (none | present | busy).",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "project_register",
+            "Serve a project by its git remote: no clone is made now, the host clones it when an agent starts and deletes the clone afterwards. https/ssh remotes only, no credentials in the URL.",
+            Write,
+            File,
+            schema(
+                vec![
+                    (
+                        "remote",
+                        with(
+                            "Clone URL, e.g. https://github.com/org/repo or git@github.com:org/repo",
+                            s(),
+                        ),
+                    ),
+                    ("name", s()),
+                ],
+                &["remote"],
+            ),
+        ),
+        tool(
+            "project_unregister",
+            "Stop serving a registered project. Refuses while an agent uses its clone or the clone holds unpushed work. The board stays unless deleteBoard.",
+            Write,
+            File,
+            schema(
+                vec![
+                    ("id", with("Project id from projects_list", s())),
+                    ("deleteBoard", json!({"type": "boolean"})),
+                ],
+                &["id"],
+            ),
+        ),
+        tool(
+            "checkouts_list",
+            "Clones of registered projects: state, agent leases, why a clone can't be deleted yet (uncommitted, unpushed or stashed work), seconds idle.",
+            Read,
+            File,
+            schema(vec![("id", with("Only this project", s()))], &[]),
+        ),
+        tool(
+            "checkouts_dispose",
+            "Delete a registered project's clone now (the board stays). Never deletes uncommitted, unpushed or stashed work, or a clone an agent is using; it answers with the reasons instead.",
+            Agents,
+            File,
+            schema(
+                vec![("id", with("Project id from projects_list", s()))],
+                &["id"],
+            ),
+        ),
+        tool(
+            "projects_match",
+            "Find this project on the host by git remote (not by path). Returns the host's matching projects: folder, name, normalized remote.",
+            Read,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
     ]
+}
+
+/// Tools about the machine's registered projects and clones, not about one project's board:
+/// they need no `root`.
+pub fn is_host_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "projects_list"
+            | "project_register"
+            | "project_unregister"
+            | "checkouts_list"
+            | "checkouts_dispose"
+    )
 }
 
 pub fn find(name: &str) -> Option<Tool> {

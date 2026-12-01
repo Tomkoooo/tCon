@@ -80,6 +80,12 @@ with the same task and agent operations.
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
 | `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
+| `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |
+| `sync_now` | write | file | sync the board with the host now (pull, merge, renumber, push) |
+| `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
+| `projects_match` | read | file | find this project on the host by git remote |
+| `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
+| `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
 
 ## Host-only operations
 
@@ -113,6 +119,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Notifications: kinds, quiet hours, test (phone menu, Settings → Notifications) | `notify_settings_get`, `notify_settings_set`, `notify_test` |
 | Turn notifications on for one phone/browser (permission prompt, Web Push subscription) | UI only: the browser asks the person for permission; agents set host defaults with `notify_settings_set` and a device's own switches with the host API `notify_settings_set {device}` |
 | Open Agent Terminal / Agent Chat, tail an agent's output | UI only: they focus a terminal in the window |
+| Terminals, new Claude session, Allow / Deny and follow-ups from the phone app (host) | `tcon-host` commands `term_open`, `term_list`, `term_close`, `term_send`, `agent_prompt`, `agent_answer` (`docs/host-api.md` "Terminals"). Not in the desktop registry: the desktop has real terminals, the host has none of its own, so agents on a host call the host API |
 | Live agent output on a phone card (host `agent_watch`) | UI only: a screen refresh feed; agents read the same text with `tcon-host`'s `agent_tail` |
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |
@@ -148,6 +155,8 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
 | `skill_status` | `skill_status` |
+| Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
+| `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
 | `skill_sync` | `skill_update` |
 | `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
 | `task_worktree_list` | `worktrees_list` |

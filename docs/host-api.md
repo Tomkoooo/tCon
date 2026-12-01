@@ -8,7 +8,7 @@ Status: **experimental**. The API follows the desktop app's Tauri commands, so t
 can reuse the same types (`src/tasks/types.ts`).
 
 ```
-tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]…
+tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals]
 tcon-host token        # print the bearer token (creates it on first use)
 ```
 
@@ -24,7 +24,7 @@ file mode 0600, created on the first `serve` or `token`):
 Authorization: Bearer <token>
 ```
 
-`EventSource` can't send headers, so `GET /api/events` also accepts `?token=<token>`.
+`EventSource` and `WebSocket` can't send headers, so `GET /api/events` and `GET /api/term/ws` also accept `?token=<token>`.
 
 - A request that carries an `Origin` header must come from the origin the page was served
   from (`http(s)://<Host>`), or from one passed with `--allow-origin` (e.g. the Vite dev server).
@@ -73,6 +73,10 @@ The folders directly under the work folder that contain a `.tcon` folder.
 [{ "name": "tCon", "root": "/work/tCon" }]
 ```
 
+Projects registered by git remote (`project_register`) are listed too, with their normalized `remote` and
+`checkout`: `none` (no clone now), `present` or `busy` (an agent uses it). Their `root` is a folder under the
+checkouts folder (`~/.tcon/checkouts/<id>`) that always holds the board, so board calls work with no clone.
+
 ## `GET /api/appearance`
 
 The host's color-theme settings from `~/.tcon/settings.json` (read-only). The phone web app
@@ -92,7 +96,7 @@ uses them as its default theme until the device picks its own. Missing keys are 
 
 Body: a JSON object with the command's arguments (camelCase, like the desktop's `invoke`
 calls). Response: the command's result as JSON. Every command takes `root`, the absolute
-path of a project; it must be inside the work folder.
+path of a project; it must be inside the work folder or be the folder of a registered project.
 
 Only the commands below exist; anything else gives `404`.
 
@@ -127,6 +131,18 @@ It takes no single `root`. There is no dashboard event: clients refetch it (debo
 | `host_update` | `action?: "check" \| "apply" \| "rollback"` (default `check`) | the `GET /api/info` object |
 
 `apply` downloads the release assets, checks their sha256 against `host-latest.json` and that the binary reports the expected version, swaps the binary and the web app, then restarts the host about 1.5 s later (exit code 75; the supervisor starts the new version). It sends `host.updated` first. `rollback` restores the previous version the same way. Both refuse while another update is in progress. See [Update](self-hosting/updating.md).
+### Board sync (docs/sync.md)
+
+The host is a file store for `.tcon/tasks`, `plans`, `reviews` and `board.json`; the client merges. Paths must pass
+`sync::is_syncable_path` (anything else is refused), files are capped at 1 MB.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `sync_manifest` | `root` | `{ [path]: hash }` of the syncable files |
+| `sync_pull` | `root, paths: string[]` | `{ [path]: text }` |
+| `sync_push` | `root, files: { path, text, baseHash? }[]` | `{ path, status: "ok" \| "stale" \| "refused: …" }[]`; `stale` when the file changed since `baseHash` |
+| `sync_status` | `root` | `{ root, remote, files }` |
+| `projects_match` | `name, remote?, byName?` (no `root`) | the host's projects with the same normalized git remote (or folder name when `byName`) |
 
 ### Agents
 
@@ -169,6 +185,75 @@ interface AgentInfo {
 - **watch**: for the next 20 s the host tails the agent once a second and sends `agent.output`
   events whenever the text changed. Call it again every ~10 s while the output is on screen;
   nothing is tailed once nobody renews. Use it for an open card instead of polling `agent_tail`.
+
+### Projects by git remote (docs/sync.md)
+
+A project can be served by its repository instead of a folder in the work folder. The host clones it when an agent
+starts (`agent_start`, the queue, streams, resume), leases the clone while the agent's tmux session lives and deletes it
+`--checkout-ttl` after the last one ended (`30m` default, `0` right away, `keep` never). It never deletes a clone with
+uncommitted changes, stashes, or branches that aren't on the remote (or whose pull request wasn't merged); the clone
+then stays and `checkout_status` says why. The board (`.tcon/`) is kept in the project folder, outside git, and is never
+deleted with the clone. Cloning and pushing use the server's own git credential helper (`gh auth setup-git`); URLs with
+credentials, `file://` and local paths are refused.
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `project_register` | `remote`, `name?` | `{ id, name, remote, root }`; no clone is made yet |
+| `project_unregister` | `id`, `deleteBoard?` | refuses (409) while the clone is in use or holds unpushed work |
+| `checkout_status` | `id?` | `[{ id, path, state, leases, blockers, idleSecs }]` |
+| `checkout_dispose` | `id` | `{ disposed }`, or 409 with the reasons; never deletes unpushed work |
+
+Options: `--checkouts <dir>` (default `~/.tcon/checkouts`), `--checkout-ttl 30m|0|keep`.
+
+### Terminals
+
+Terminals are tmux sessions too, so they survive closing the page and any device can attach again.
+A terminal is named `tcon-<project>-term-<n>` (the next free number); a card's agent session
+(`tcon-<project>-<task id>`) can be attached and typed into the same way. Turn all of this off
+with `tcon-host serve --no-terminals` (`403` from every command and the socket below). Terminal
+access uses the same token and `Origin` check as the rest of the API; a separate scope for it comes
+with device pairing (T-41). A terminal nobody is attached to and nothing happened in for 24 hours is closed.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `term_open` | `root, kind?: "shell" \| "claude", resume?: string, model?: string, account?: string` | `TermInfo` |
+| `term_list` | `root` | `{ terminals: TermInfo[], accounts: string[] }` |
+| `term_close` | `root, id` | `null` |
+| `term_send` | `root, id, text?: string, keys?: string[]` | `null` |
+| `agent_prompt` | `root, id` (task id) | `{ question, options[] }` or `null` |
+| `agent_answer` | `root, id` (task id), `answer: string` | `null` |
+
+```ts
+interface TermInfo {
+  id: string;        // tmux session name
+  kind: "shell" | "claude" | "agent";
+  task: string;      // the card id for "agent", else ""
+  attached: number;  // clients attached now
+  created: number;   // unix seconds
+  activity: number;
+}
+```
+
+- **open**: `shell` starts the login shell in the project folder. `claude` starts Claude there
+  (`resume` is a Claude session id for `--resume`, `model` goes to `--model`, `account` is one of
+  the config dirs from `term_list`'s `accounts`, `""` = default); when Claude exits the terminal
+  stays as a shell. Secret-looking environment variables are never passed on.
+- **list**: the project's terminals and the running agent sessions of its cards (`kind: "agent"`).
+- **close**: kills a terminal. Agent sessions are stopped with `agent_stop`.
+- **send**: types `text` literally, then the named `keys` in order: `Enter`, `Escape`, `Tab`, `BTab`,
+  `Space`, `BSpace`, `Up`, `Down`, `Left`, `Right`, `C-c`, `C-d`, `C-l`, `C-z`. Works on terminals
+  and agent sessions.
+- **prompt / answer**: `agent_prompt` returns the numbered choice prompt (permission, question) on an
+  agent's screen right now, if any. `agent_answer` with `allow` presses Enter on the default option,
+  with `deny` presses Escape, and only while such a prompt is showing; any other text is typed into the
+  agent followed by Enter (a follow-up prompt).
+
+**`GET /api/term/ws?id=<session>&cols=<n>&rows=<n>`** attaches to a session over a WebSocket (xterm.js
+in the phone web app). `id` must be one of the host's own `tcon-…` sessions. Binary frames carry the
+raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`.
+The host closes the socket with code 1000 when the session ended. Closing the socket only detaches;
+the session keeps running. Errors before the upgrade are `400` (bad id), `403` (wrong `Origin`,
+terminals off), `404` (no such session) and `401`.
 
 Every 30 s the host checks its agents: a task with `agent: running`, `blocked` or `planning`
 whose `pane` is a `tmux:` session that no longer exists becomes `interrupted` (planners:

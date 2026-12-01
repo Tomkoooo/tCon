@@ -62,10 +62,19 @@ export const api = {
   homeDir: () => invoke<string>("home_dir"),
   syncExport: (passphrase: string) => invoke<string>("sync_export", { passphrase }),
   syncImport: (text: string, passphrase: string) =>
-    invoke<{ settings: boolean; keybindings: boolean; projectsAdded: number; profilesAdded: number }>("sync_import", {
+    invoke<{
+      settings: boolean;
+      keybindings: boolean;
+      projectsAdded: number;
+      profilesAdded: number;
+      /** Projects that came with a git remote but whose folder isn't on this device. */
+      missing: { path: string; name: string; remote: string }[];
+    }>("sync_import", {
       text,
       passphrase,
     }),
+  /** Clone a synced project's repository into `<parent>/<repo name>`; returns the new folder. */
+  syncCloneProject: (remote: string, parent: string) => invoke<string>("sync_clone_project", { remote, parent }),
   /** Full paths of files copied in Finder (macOS; empty otherwise). */
   clipboardFilePaths: () => invoke<string[]>("clipboard_file_paths"),
 

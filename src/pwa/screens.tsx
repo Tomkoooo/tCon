@@ -27,6 +27,7 @@ import { hrefs } from "./route";
 import { prefetchTail, tailKey, usePwa } from "./store";
 import { startActionLabel } from "../tasks/agentStatus";
 import { NotifySettings } from "./NotifySettings";
+import { AnswerBar } from "./Answer";
 import { AgentBadge, ConnDot, Empty, IconButton, PriorityDot, Sheet, Skeleton } from "./ui";
 
 const rootName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
@@ -158,6 +159,9 @@ export function Board({ root, col: initialCol }: { root: string; col?: string })
   return (
     <>
       <Header title={rootName(root)} back={hrefs.home}>
+        <a className="btn icon-btn" href={hrefs.terms(root)} aria-label="Terminals" title="Terminals">
+          <Icon name="terminal" size={20} />
+        </a>
         <Menu />
       </Header>
       {state ? (
@@ -498,14 +502,12 @@ function LiveTail({ root, task, session, lines = 14 }: { root: string; task: Tas
         {text === undefined ? "Loading…" : lastLines(text, lines).join("\n") || "No output yet."}
       </pre>
       {session ? (
-        <a
-          className="btn wide"
-          href={`/term/?arg=${encodeURIComponent(session)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Icon name="terminal" size={16} /> Open terminal
-        </a>
+        <>
+          <AnswerBar root={root} id={task.id} output={text} />
+          <a className="btn wide" href={hrefs.term(root, session)}>
+            <Icon name="terminal" size={16} /> Open terminal
+          </a>
+        </>
       ) : null}
     </section>
   );
@@ -600,14 +602,12 @@ function BlockedCard({ root, task }: { root: string; task: Task }) {
       {q ? <p className="question">{q}</p> : null}
       <pre className="tail">{lastLines(text, 8).join("\n") || "No output."}</pre>
       {session ? (
-        <a
-          className="btn wide"
-          href={`/term/?arg=${encodeURIComponent(session)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Icon name="terminal" size={16} /> Open terminal
-        </a>
+        <>
+          <AnswerBar root={root} id={task.id} output={text} />
+          <a className="btn wide" href={hrefs.term(root, session)}>
+            <Icon name="terminal" size={16} /> Open terminal
+          </a>
+        </>
       ) : null}
     </article>
   );

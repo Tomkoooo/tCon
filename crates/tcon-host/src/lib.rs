@@ -6,6 +6,7 @@
 //! - [`auth`]: bearer token, `Origin` check, failed-login rate limit.
 //! - [`events`]: file watcher → `board-changed`, agent changes → `agent`.
 //! - [`runner`]: tmux sessions for agents (start, stop, resume, tail, reaper).
+//! - [`term`], [`termws`]: terminals in tmux, attached over a WebSocket; answering agents.
 //! - [`watch`]: live terminal output of the agents whose card a client has open.
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -33,6 +34,8 @@ pub mod push;
 pub mod rpc;
 pub mod runner;
 pub mod selfupdate;
+pub mod term;
+pub mod termws;
 pub mod token;
 pub mod update;
 pub mod watch;
@@ -53,6 +56,8 @@ pub struct AppState {
     pub work: PathBuf,
     pub token: String,
     pub allow_origins: Vec<String>,
+    /// Terminals (`/api/term/ws`, `term_*`) are served; `--no-terminals` turns them off.
+    pub terminals: bool,
     pub limiter: auth::Limiter,
     pub bus: Bus,
     pub watchers: Arc<Watchers>,
@@ -74,17 +79,27 @@ pub struct AppState {
     /// Self-update setup; None when this host can't update itself (see `update`).
     pub update: Option<update::Config>,
     pub update_state: parking_lot::Mutex<update::UpdateState>,
+    /// Registered (by remote) projects and their on-demand clones.
+    pub checkouts: projects::Checkouts,
+    pub checkout_ttl: Option<Duration>,
 }
 
 pub struct Options {
     pub work: PathBuf,
     pub token: String,
     pub allow_origins: Vec<String>,
+    pub terminals: bool,
     pub tmux_socket: Option<String>,
     pub claude: String,
     pub home: PathBuf,
     pub web: Option<PathBuf>,
     pub update: Option<update::Config>,
+    /// Folder for on-demand clones of registered projects (default `~/.tcon/checkouts`).
+    pub checkouts: Option<PathBuf>,
+    /// Delete a clone this long after its last agent ended; `None` keeps clones.
+    pub checkout_ttl: Option<Duration>,
+    /// Accept local paths as project remotes (tests, single machine).
+    pub allow_local_remotes: bool,
 }
 
 impl AppState {
@@ -93,14 +108,30 @@ impl AppState {
             .work
             .canonicalize()
             .map_err(|e| format!("work folder {}: {e}", o.work.display()))?;
+        let layout = match o.checkouts {
+            Some(dir) => tcon_core::checkout::Layout::new(dir),
+            None => tcon_core::checkout::Layout::default_for(&o.home),
+        };
+        std::fs::create_dir_all(&layout.checkouts)
+            .map_err(|e| format!("checkouts folder {}: {e}", layout.checkouts.display()))?;
+        let layout = tcon_core::checkout::Layout::new(
+            layout.checkouts.canonicalize().map_err(|e| e.to_string())?,
+        );
+        let checkouts = projects::Checkouts {
+            layout,
+            registry: tcon_core::checkout::Registry::default_for(&o.home),
+            allow_local: o.allow_local_remotes,
+        };
         let bus = events::bus();
         let notifier = Arc::new(notify::Notifier::new(o.home.join(".tcon"), bus.clone()));
         let watchers = Watchers::start(bus.clone());
-        let runner = Runner::new(o.tmux_socket, o.claude, o.home.clone(), bus.clone());
+        let mut runner = Runner::new(o.tmux_socket, o.claude, o.home.clone(), bus.clone());
+        runner.checkouts = Some(checkouts.clone());
         Ok(Arc::new(Self {
             work,
             token: o.token,
             allow_origins: o.allow_origins,
+            terminals: o.terminals,
             limiter: auth::Limiter::default(),
             bus,
             watchers,
@@ -119,23 +150,68 @@ impl AppState {
                 state: "idle".into(),
                 ..Default::default()
             }),
+            checkouts,
+            checkout_ttl: o.checkout_ttl,
         }))
     }
 
     /// Check a client-supplied project root (see [`projects::resolve_root`]).
     pub fn root(&self, root: &str) -> Result<String, ApiError> {
-        projects::resolve_root(&self.work, root)
+        projects::resolve_root(&self.work, &self.checkouts, root)
+    }
+
+    /// Every project the host serves: the work folder's and the registered ones.
+    pub fn projects(&self) -> Vec<projects::Project> {
+        projects::list_all(&self.work, &self.checkouts)
     }
 
     /// Watch every project and reap host agents whose tmux session ended.
     pub fn sweep(&self) {
-        for p in projects::list(&self.work) {
+        for p in self.projects() {
             self.watchers.ensure(&p.root);
             self.runner.reap(&p.root);
+            self.runner.reap_terminals(&p.root, term::IDLE_REAP);
             self.limits.scan(&self.runner, &p.root);
             self.limits.resume_due(&self.runner, &p.root);
             self.pump(&p.root, false);
         }
+        self.sweep_checkouts();
+    }
+
+    /// Release the leases of agents that ended, then delete clones that stayed idle past the
+    /// TTL and hold nothing unpushed (`checkout::dispose` refuses otherwise).
+    pub fn sweep_checkouts(&self) {
+        use tcon_core::agent::pump::AgentLauncher;
+        let c = &self.checkouts;
+        for r in c.registry.load() {
+            let root = c.layout.dir_of(&r.id);
+            let live = self.runner.live(&root.to_string_lossy());
+            for key in tcon_core::checkout::leases(&c.layout, &r.id) {
+                // A fresh lease may be ahead of its tmux session by a moment.
+                if !live.contains(&key)
+                    && tcon_core::checkout::lease_age(&c.layout, &r.id, &key) > 60
+                {
+                    tcon_core::checkout::release(&c.layout, &r.id, &key);
+                }
+            }
+            let Some(ttl) = self.checkout_ttl else {
+                continue;
+            };
+            if tcon_core::checkout::state(&c.layout, &r.id) != tcon_core::checkout::State::Present {
+                continue;
+            }
+            if tcon_core::checkout::status_idle(&c.layout, &r.id) >= ttl.as_secs() {
+                let _ = self.dispose_checkout(&r.id);
+            }
+        }
+    }
+
+    /// Delete the clone of a registered project if that loses nothing.
+    pub fn dispose_checkout(&self, id: &str) -> Result<bool, Vec<String>> {
+        let dir = self.checkouts.layout.dir_of(id);
+        tcon_core::checkout::dispose(&self.checkouts.layout, id, &|b| {
+            tcon_core::checkout::pr_merged(&dir, b)
+        })
     }
 
     /// Continue interrupted agents (host restarted, tmux server gone) when the board's
@@ -216,7 +292,7 @@ impl AppState {
 
     /// Startup: watch every project and adopt agent sessions that survived a host restart.
     pub fn adopt_all(&self) {
-        for p in projects::list(&self.work) {
+        for p in self.projects() {
             self.watchers.ensure(&p.root);
             self.runner.adopt(&p.root);
             self.runner.reap(&p.root);
@@ -231,7 +307,7 @@ async fn info(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
 }
 
 async fn list_projects(State(st): State<Arc<AppState>>) -> Json<Vec<projects::Project>> {
-    Json(projects::list(&st.work))
+    Json(st.projects())
 }
 
 async fn appearance(State(st): State<Arc<AppState>>) -> Json<appearance::Appearance> {
@@ -308,6 +384,7 @@ pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
         .route("/appearance", get(appearance))
         .route("/rpc/{cmd}", post(rpc::rpc))
         .route("/events", get(events))
+        .route("/term/ws", get(termws::ws))
         .fallback(api_not_found)
         .layer(axum::middleware::from_fn_with_state(
             st.clone(),

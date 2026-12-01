@@ -10,7 +10,8 @@ const USAGE: &str = "tCon headless host (experimental)
 
 Usage:
   tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]...
-                  [--tmux-socket <name>] [--claude <bin>] [--token-file <path>]
+                  [--tmux-socket <name>] [--claude <bin>] [--token-file <path>] [--no-terminals]
+                  [--checkouts <dir>] [--checkout-ttl 30m|0|keep]
                   [--max-heavy-jobs <n>]
                   [--auto-update off|notify|apply] [--update-window HH:MM-HH:MM]
                   [--update-check-hours <n>] [--update-url <manifest-url>]
@@ -26,7 +27,9 @@ restart the host afterwards (the supervisor does it when the process exits).
 
 --max-heavy-jobs N runs at most N heavy jobs (builds, tests; `tcon job -- <cmd>`) at a time on this
 machine for every board, overriding their `heavyJobs` setting. Use 1 on a small VM; 0 = no limit.
---work defaults to $TCON_WORK, then /work. The bearer token lives in ~/.tcon/host-token.
+--work defaults to $TCON_WORK, then /work. Projects registered by git remote are cloned into
+--checkouts (default ~/.tcon/checkouts) when an agent needs them and deleted --checkout-ttl
+after the last agent ended (default 30m; `0` right away, `keep` never), unless work is unpushed. The bearer token lives in ~/.tcon/host-token.
 API: docs/host-api.md in the tCon repository.";
 
 struct Args {
@@ -35,6 +38,7 @@ struct Args {
     work: PathBuf,
     web: Option<PathBuf>,
     allow_origins: Vec<String>,
+    terminals: bool,
     tmux_socket: Option<String>,
     claude: String,
     token_file: PathBuf,
@@ -48,6 +52,27 @@ struct Args {
     git_ref: String,
     from_source: Option<PathBuf>,
     bin: Option<PathBuf>,
+    checkouts: Option<PathBuf>,
+    checkout_ttl: Option<Duration>,
+    allow_local_remotes: bool,
+}
+
+/// `30m`, `90s`, `2h`, `0` (right away) or `keep` (never delete).
+fn parse_ttl(v: &str) -> Result<Option<Duration>, String> {
+    if v == "keep" {
+        return Ok(None);
+    }
+    let (num, unit) = v.split_at(v.find(|c: char| !c.is_ascii_digit()).unwrap_or(v.len()));
+    let n: u64 = num
+        .parse()
+        .map_err(|_| format!("--checkout-ttl {v}: use 30m, 90s, 2h, 0 or keep"))?;
+    let mul = match unit {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => return Err(format!("--checkout-ttl {v}: use 30m, 90s, 2h, 0 or keep")),
+    };
+    Ok(Some(Duration::from_secs(n * mul)))
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -61,6 +86,7 @@ fn parse_args() -> Result<Args, String> {
             .unwrap_or_else(|| PathBuf::from("/work")),
         web: None,
         allow_origins: vec![],
+        terminals: true,
         tmux_socket: None,
         claude: "claude".into(),
         token_file: token::default_path(),
@@ -73,6 +99,9 @@ fn parse_args() -> Result<Args, String> {
         git_ref: "latest".into(),
         from_source: None,
         bin: None,
+        checkouts: None,
+        checkout_ttl: Some(Duration::from_secs(30 * 60)),
+        allow_local_remotes: false,
     };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -81,6 +110,7 @@ fn parse_args() -> Result<Args, String> {
             "--work" => a.work = PathBuf::from(val()?),
             "--web" => a.web = Some(PathBuf::from(val()?)),
             "--allow-origin" => a.allow_origins.push(val()?),
+            "--no-terminals" => a.terminals = false,
             "--tmux-socket" => a.tmux_socket = Some(val()?),
             "--claude" => a.claude = val()?,
             "--max-heavy-jobs" => {
@@ -107,6 +137,9 @@ fn parse_args() -> Result<Args, String> {
             "--ref" => a.git_ref = val()?,
             "--from-source" => a.from_source = Some(PathBuf::from(val()?)),
             "--bin" => a.bin = Some(PathBuf::from(val()?)),
+            "--checkouts" => a.checkouts = Some(PathBuf::from(val()?)),
+            "--checkout-ttl" => a.checkout_ttl = parse_ttl(&val()?)?,
+            "--allow-local-remotes" => a.allow_local_remotes = true,
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown option: {other}")),
         }
@@ -163,11 +196,15 @@ fn main() {
         work: args.work,
         token: tok,
         allow_origins: args.allow_origins,
+        terminals: args.terminals,
         tmux_socket: args.tmux_socket,
         claude: args.claude,
         home,
         web: args.web.clone(),
         update,
+        checkouts: args.checkouts,
+        checkout_ttl: args.checkout_ttl,
+        allow_local_remotes: args.allow_local_remotes,
     })
     .unwrap_or_else(|e| fail(&e));
     st.runner.set_max_heavy_jobs(args.max_heavy_jobs);

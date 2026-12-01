@@ -19,8 +19,11 @@ const COMMANDS: &[&str] = &[
     "settings",
     "worktrees",
     "job",
-    "skill",
     "notify",
+    "projects",
+    "checkouts",
+    "skill",
+    "sync",
     "tools",
     "doctor",
     "call",
@@ -50,7 +53,11 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
   tcon job status                          who holds the slots and who waits
+  tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
+  tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
   tcon skill status | update
+  tcon sync connect HTTP_URL               set the host (token: TCON_SYNC_TOKEN or the first line of stdin)
+  tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
   tcon call TOOL [JSON]                    call any tool with JSON arguments
@@ -72,7 +79,7 @@ struct Parsed {
     opts: HashMap<String, String>,
 }
 
-const FLAGS: &[&str] = &["json", "open", "sizes", "help"];
+const FLAGS: &[&str] = &["json", "open", "sizes", "help", "by-name"];
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut pos, mut opts) = (vec![], HashMap::new());
@@ -282,6 +289,49 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         }
         ["notify", "test"] => "notify_test",
         ["job" | "jobs"] | ["job" | "jobs", "status"] => "jobs_status",
+        ["projects"] | ["projects", "list"] => "projects_list",
+        ["projects", "add", ..] => {
+            set("remote", json!(need(2, "git remote URL")?));
+            if let Some(v) = opt("name") {
+                set("name", json!(v));
+            }
+            "project_register"
+        }
+        ["projects", "remove", ..] => {
+            set("id", json!(need(2, "project id")?));
+            if p.opts.contains_key("delete-board") {
+                set("deleteBoard", json!(true));
+            }
+            "project_unregister"
+        }
+        ["checkouts"] | ["checkouts", "list"] => {
+            if let Some(v) = opt("id") {
+                set("id", json!(v));
+            }
+            "checkouts_list"
+        }
+        ["checkouts", "dispose", ..] => {
+            set("id", json!(need(2, "project id")?));
+            "checkouts_dispose"
+        }
+        ["sync"] | ["sync", "status"] => "sync_status",
+        ["sync", "now"] => {
+            if p.opts.contains_key("by-name") {
+                set("byName", json!(true));
+            }
+            "sync_now"
+        }
+        ["sync", "resolve", ..] => {
+            set("id", json!(need(2, "task id")?));
+            set("keep", json!(need(3, "mine | theirs | both")?));
+            "sync_resolve"
+        }
+        ["sync", "match"] => {
+            if p.opts.contains_key("by-name") {
+                set("byName", json!(true));
+            }
+            "projects_match"
+        }
         ["skill"] | ["skill", "status"] => "skill_status",
         ["skill", "update"] => "skill_update",
         _ => return Err(format!("unknown command: tcon {}", w.join(" "))),
@@ -379,6 +429,35 @@ fn human(tool: &str, v: &Value) -> String {
                 },
             )
         }
+        "sync_status" => {
+            let list = |k: &str| -> String {
+                v[k].as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default()
+            };
+            let mut s = format!("Sync: {}", v["state"].as_str().unwrap_or(""));
+            if let Some(t) = v["lastSync"].as_str().filter(|t| !t.is_empty()) {
+                s.push_str(&format!(" (last {t})"));
+            }
+            if let Some(t) = v["offlineSince"].as_str().filter(|t| !t.is_empty()) {
+                s.push_str(&format!(", offline since {t}"));
+            }
+            for (k, label) in [("pending", "Waiting to send"), ("conflicts", "Conflicts")] {
+                let l = list(k);
+                if !l.is_empty() {
+                    s.push_str(&format!("\n{label}: {l}"));
+                }
+            }
+            if let Some(e) = v["lastError"].as_str().filter(|e| !e.is_empty()) {
+                s.push_str(&format!("\nLast error: {e}"));
+            }
+            s
+        }
         _ => serde_json::to_string_pretty(v).unwrap_or_default(),
     }
 }
@@ -436,6 +515,38 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
             };
             return super::doctor::exit_code(&checks);
         }
+        "sync" if p.pos.get(1).map(String::as_str) == Some("connect") => {
+            let Some(url) = p.pos.get(2) else {
+                let _ = writeln!(err, "tcon: missing host URL (http://host:port)");
+                return 2;
+            };
+            let token = std::env::var("TCON_SYNC_TOKEN").ok().or_else(|| {
+                let mut l = String::new();
+                std::io::stdin().read_line(&mut l).ok()?;
+                Some(l.trim().to_string())
+            });
+            let token = token.unwrap_or_default();
+            if token.is_empty() || !url.starts_with("http://") {
+                let _ = writeln!(
+                    err,
+                    "tcon: need an http:// URL and a token (TCON_SYNC_TOKEN or stdin)"
+                );
+                return 2;
+            }
+            return match crate::sync::remote::save_config(&crate::sync::remote::HostConfig {
+                url: url.trim_end_matches('/').to_string(),
+                token,
+            }) {
+                Ok(()) => {
+                    let _ = writeln!(out, "Host saved. Run `tcon sync now` in a project.");
+                    0
+                }
+                Err(e) => {
+                    let _ = writeln!(err, "tcon: {e}");
+                    1
+                }
+            };
+        }
         "tools" => {
             for t in registry() {
                 let _ = writeln!(
@@ -478,7 +589,7 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
             return 2;
         }
     };
-    if a.get("root").is_none() {
+    if a.get("root").is_none() && !super::is_host_tool(&tool) {
         let root = p
             .opts
             .get("root")

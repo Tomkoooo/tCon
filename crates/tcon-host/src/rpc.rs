@@ -8,6 +8,9 @@ use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::sync;
+use tcon_core::sync::engine::{DirRemote, PushFile, Remote};
+use tcon_core::sync::matching::ProjectRef;
 use tcon_core::tasks::{self, BoardSettings, BulkOp, BulkResult, TaskPatch};
 
 use crate::AppState;
@@ -43,6 +46,21 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("notify_settings_set", notify_settings_set),
     ("host_info", host_info),
     ("host_update", crate::selfupdate::host_update),
+    ("term_open", term_open),
+    ("term_list", term_list),
+    ("term_close", term_close),
+    ("term_send", term_send),
+    ("agent_prompt", agent_prompt),
+    ("agent_answer", agent_answer),
+    ("sync_manifest", sync_manifest),
+    ("sync_pull", sync_pull),
+    ("sync_push", sync_push),
+    ("sync_status", sync_status),
+    ("projects_match", projects_match),
+    ("project_register", project_register),
+    ("project_unregister", project_unregister),
+    ("checkout_status", checkout_status),
+    ("checkout_dispose", checkout_dispose),
 ];
 
 pub async fn rpc(
@@ -451,4 +469,265 @@ fn dashboard_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
 /// Versions and update state (the same as `GET /api/info`).
 fn host_info(st: &AppState, _: Value) -> Result<Value, ApiError> {
     Ok(st.info())
+}
+
+// ---------- Terminals and answers (docs/host-api.md "Terminals") ----------
+
+fn terminals(st: &AppState) -> Result<(), ApiError> {
+    if st.terminals {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("terminals are turned off on this host"))
+    }
+}
+
+#[derive(Deserialize)]
+struct TermOpenArgs {
+    root: String,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    resume: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    account: Option<String>,
+}
+/// Start a shell or a Claude session in a project; returns its `TermInfo`.
+fn term_open(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermOpenArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let t = st.runner.term_open(
+        &root,
+        a.kind.as_deref().unwrap_or("shell"),
+        a.resume.as_deref(),
+        a.model.as_deref(),
+        a.account.as_deref(),
+    )?;
+    to_json(t)
+}
+/// The project's terminals and agent sessions, and the Claude accounts a new session may use.
+fn term_list(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    Ok(json!({
+        "terminals": st.runner.term_list(&root),
+        "accounts": tcon_core::agent::accounts::host_accounts(&st.runner.home),
+    }))
+}
+#[derive(Deserialize)]
+struct TermIdArgs {
+    root: String,
+    id: String,
+}
+fn term_close(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermIdArgs = parse(v)?;
+    st.runner.term_close(&st.root(&a.root)?, &a.id)?;
+    Ok(Value::Null)
+}
+#[derive(Deserialize)]
+struct TermSendArgs {
+    root: String,
+    id: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    keys: Vec<String>,
+}
+/// Type literal `text` and/or named `keys` (Enter, Escape, Tab, Up, C-c …) into a terminal.
+fn term_send(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermSendArgs = parse(v)?;
+    st.runner
+        .term_send(&st.root(&a.root)?, &a.id, &a.text, &a.keys)?;
+    Ok(Value::Null)
+}
+/// The prompt (question + options) an agent waits on right now, or `null`.
+fn agent_prompt(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: IdArgs = parse(v)?;
+    to_json(st.runner.agent_prompt(&st.root(&a.root)?, &a.id)?)
+}
+#[derive(Deserialize)]
+struct AnswerArgs {
+    root: String,
+    id: String,
+    answer: String,
+}
+/// `allow` / `deny` the prompt on screen, or type any other `answer` plus Enter.
+fn agent_answer(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: AnswerArgs = parse(v)?;
+    st.runner
+        .agent_answer(&st.root(&a.root)?, &a.id, &a.answer)?;
+    Ok(Value::Null)
+}
+
+// ---- two-way board sync (docs/sync.md): the host is a file store with a stale-write check ----
+
+fn sync_remote(st: &AppState, root: &str) -> Result<DirRemote, ApiError> {
+    Ok(DirRemote {
+        root: st.root(root)?.into(),
+    })
+}
+fn sync_manifest(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    to_json(
+        sync_remote(st, &a.root)?
+            .manifest()
+            .map_err(ApiError::bad)?,
+    )
+}
+#[derive(Deserialize)]
+struct PullArgs {
+    root: String,
+    paths: Vec<String>,
+}
+fn sync_pull(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: PullArgs = parse(v)?;
+    to_json(
+        sync_remote(st, &a.root)?
+            .pull(&a.paths)
+            .map_err(ApiError::bad)?,
+    )
+}
+#[derive(Deserialize)]
+struct PushArgs {
+    root: String,
+    files: Vec<PushFile>,
+}
+fn sync_push(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: PushArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let res = sync_remote(st, &a.root)?
+        .push(&a.files)
+        .map_err(ApiError::bad)?;
+    if res.iter().any(|r| r.status == "ok") {
+        st.watchers.ensure(&root);
+    }
+    to_json(res)
+}
+fn sync_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let files = sync::engine::local_manifest(std::path::Path::new(&root));
+    Ok(json!({
+        "root": root,
+        "remote": sync::matching::git_remote(std::path::Path::new(&root)),
+        "files": files.len(),
+    }))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatchArgs {
+    name: String,
+    #[serde(default)]
+    remote: Option<String>,
+    #[serde(default)]
+    by_name: bool,
+}
+/// The host's projects that are the same project as the caller's (same git remote, or the same
+/// folder name when `byName`), whatever their paths.
+fn projects_match(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: MatchArgs = parse(v)?;
+    let me = ProjectRef {
+        name: a.name,
+        root: String::new(),
+        remote: a.remote,
+    };
+    let mine: Vec<ProjectRef> = crate::projects::list(&st.work)
+        .into_iter()
+        .map(|p| ProjectRef {
+            remote: sync::matching::git_remote(std::path::Path::new(&p.root)),
+            name: p.name,
+            root: p.root,
+        })
+        .collect();
+    let found: Vec<&ProjectRef> = sync::matching::find_match(&me, &mine, a.by_name);
+    to_json(found)
+}
+
+#[derive(Deserialize)]
+struct RegisterArgs {
+    remote: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UnregisterArgs {
+    id: String,
+    #[serde(default)]
+    delete_board: bool,
+}
+#[derive(Deserialize)]
+struct CheckoutArgs {
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// Serve a project by its git remote: no clone is made now, only its board folder.
+fn project_register(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RegisterArgs = parse(v)?;
+    let repo =
+        tcon_core::repo::from_remote(&a.remote, a.name.as_deref(), st.checkouts.allow_local)?;
+    let repo = st.checkouts.registry.add(repo)?;
+    let dir = st.checkouts.layout.dir_of(&repo.id);
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError::bad(e.to_string()))?;
+    let root = dir.to_string_lossy().into_owned();
+    st.watchers.ensure(&root);
+    Ok(json!({ "id": repo.id, "name": repo.name, "remote": repo.remote, "root": root }))
+}
+
+/// Stop serving a project. Refuses while an agent uses its clone or the clone holds unpushed
+/// work; the board stays on disk unless `deleteBoard`.
+fn project_unregister(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: UnregisterArgs = parse(v)?;
+    if st.checkouts.registry.find(&a.id).is_none() {
+        return Err(ApiError::not_found(format!(
+            "no registered project {}",
+            a.id
+        )));
+    }
+    st.dispose_checkout(&a.id)
+        .map_err(|why| ApiError::conflict(why.join("; ")))?;
+    st.checkouts.registry.remove(&a.id)?;
+    if a.delete_board {
+        let _ = std::fs::remove_dir_all(st.checkouts.layout.dir_of(&a.id));
+    }
+    Ok(Value::Null)
+}
+
+fn checkout_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CheckoutArgs = parse(v)?;
+    let c = &st.checkouts;
+    let list: Vec<_> = c
+        .registry
+        .load()
+        .into_iter()
+        .filter(|r| a.id.as_ref().is_none_or(|id| *id == r.id))
+        .map(|r| {
+            let dir = c.layout.dir_of(&r.id);
+            tcon_core::checkout::status(&c.layout, &r.id, &|b| {
+                tcon_core::checkout::pr_merged(&dir, b)
+            })
+        })
+        .collect();
+    to_json(list)
+}
+
+/// Delete a project's clone now. It never deletes unpushed or uncommitted work, or a clone an
+/// agent is using; the answer then lists why (409).
+fn checkout_dispose(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CheckoutArgs = parse(v)?;
+    let id = a.id.ok_or_else(|| ApiError::bad("missing id"))?;
+    if st.checkouts.registry.find(&id).is_none() {
+        return Err(ApiError::not_found(format!("no registered project {id}")));
+    }
+    match st.dispose_checkout(&id) {
+        Ok(removed) => Ok(json!({ "disposed": removed })),
+        Err(why) => Err(ApiError::conflict(why.join("; "))),
+    }
 }

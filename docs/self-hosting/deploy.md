@@ -82,6 +82,10 @@ git config --global user.email "<noreply address>"
 cd /work && gh repo clone <owner>/<repo>
 ```
 
+Instead of cloning into `/work`, you can serve a repository without keeping a copy: `tcon projects add https://github.com/<owner>/<repo>`.
+The host clones it when an agent starts and deletes the clone `--checkout-ttl` (default 30 minutes) after the last agent ended, unless
+work is unpushed. It uses the `gh auth setup-git` login above; tCon never takes a token or a URL with credentials.
+
 Create a `.tcon` folder in a repository (or open it once in tCon) so the project shows up in the phone app.
 
 ## Check it works

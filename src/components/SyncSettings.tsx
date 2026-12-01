@@ -1,6 +1,6 @@
 // Settings → Sync: encrypted export/import of settings, keybindings, project list and profile names.
 // Never includes Claude sessions or credentials, profile env values or terminal state (see docs/sync.md).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { SettingRow, SettingsSection } from "./settingsKit";
 
@@ -9,6 +9,11 @@ export function SyncSection() {
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<{ path: string; name: string; remote: string }[]>([]);
+  const [parent, setParent] = useState("");
+  useEffect(() => {
+    void api.homeDir().then((h) => setParent((p) => p || `${h}/projects`));
+  }, []);
 
   const run = async (f: () => Promise<string>) => {
     setBusy(true);
@@ -29,6 +34,7 @@ export function SyncSection() {
   const doImport = () =>
     run(async () => {
       const r = await api.syncImport(text, pass);
+      setMissing(r.missing);
       return `Imported: ${r.settings ? "settings, " : ""}${r.keybindings ? "keybindings, " : ""}${r.projectsAdded} new project(s), ${r.profilesAdded} new profile(s). Restart tCon to apply everything.`;
     });
 
@@ -81,6 +87,40 @@ export function SyncSection() {
           </button>
         </div>
       </SettingRow>
+      {missing.length > 0 && (
+        <SettingRow
+          label="Projects to clone"
+          keywords="sync clone git remote repository project"
+          stacked
+          description="These projects came with their git remote but aren't on this device. Cloning uses your own git login; nothing else is copied."
+        >
+          <input
+            value={parent}
+            onChange={(e) => setParent(e.target.value)}
+            spellCheck={false}
+            aria-label="Clone into folder"
+            style={{ width: "100%" }}
+          />
+          {missing.map((m) => (
+            <div className="row wrap" key={m.path}>
+              <span title={m.remote}>{m.name}</span>
+              <button
+                className="btn small"
+                disabled={busy || !parent.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    const dest = await api.syncCloneProject(m.remote, parent.trim());
+                    setMissing((l) => l.filter((x) => x.path !== m.path));
+                    return `Cloned ${m.name} to ${dest}.`;
+                  })
+                }
+              >
+                Clone…
+              </button>
+            </div>
+          ))}
+        </SettingRow>
+      )}
     </SettingsSection>
   );
 }

@@ -149,3 +149,21 @@ main.wide { max-width: 1100px; }
 .sw-line { width: 70%; background: var(--fg-dim); }
 .sw-accent { width: 40%; background: var(--accent); }
 .theme-note { margin-top: var(--sp-3); font-size: var(--fs-s); }
+/* Terminals (T-87) */
+.term-screen { display: flex; flex-direction: column; overflow: hidden; background: var(--term-bg); }
+.term-screen .top { position: static; flex: none; }
+.term-box { flex: 1; min-height: 0; padding: var(--sp-1); }
+.term-box .xterm { height: 100%; }
+.term-box .xterm-helper-textarea { font-size: 16px !important; /* no iOS zoom on focus */ }
+.term-status { flex: none; padding: var(--sp-1) var(--sp-3); background: var(--warn); color: var(--bg); text-align: center; font-size: var(--fs-s); }
+.term-status.ended { background: var(--bg-3); color: var(--fg-dim); }
+.keybar { flex: none; display: flex; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--safe-bottom)); overflow-x: auto; background: var(--bg-2); border-top: 1px solid var(--border); }
+.key { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 44px; min-height: 40px; padding: 0 var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg-3); color: var(--fg); font: var(--fs-m) var(--font-mono); justify-content: center; }
+.key.on { background: var(--accent); color: var(--accent-fg); }
+@media (orientation: landscape) and (max-height: 500px) { .term-screen .top { min-height: 40px; } }
+.answer { margin-top: var(--sp-3); }
+.answer .actions { margin: var(--sp-2) 0; }
+.prompt-options { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); color: var(--fg-dim); font-size: var(--fs-s); }
+.answer-form { display: flex; gap: var(--sp-2); }
+.answer-form .btn { flex: none; }
+.shell:has(.term-screen) { padding-bottom: 0; }

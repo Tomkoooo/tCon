@@ -267,6 +267,7 @@ pub fn run() {
                 search::project_files,
                 search::project_search,
                 sync::sync_export,
+                sync::sync_clone_project,
                 sync::sync_import,
                 sessions::claude_pane_sessions,
                 sessions::claude_forget_panes,
