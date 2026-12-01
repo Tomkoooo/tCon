@@ -7,6 +7,8 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.4] - 2026-12-01
+
 ### Added
 - **Host mode: control this tCon from another device** (alpha). Settings → Remote lets your phone, another computer or a web page use this tCon over loopback or your Tailscale network (LAN stays off until tCon's own encrypted channel exists). It is the same server as `tcon-host`, run inside the app: devices see the projects open in the window, and tasks they start run in this window's run queue and terminals. Pair a device once with a one-time link and pick what it may do (view boards, manage tasks, or follow and type into agent terminals); revoke it or **Disconnect all** any time. The status bar shows who is connected, the phone web app can sign in with the access token, and an option keeps the computer awake while agents work. Off by default.
 - **Pair the phone app with this tCon** (alpha). The phone web app can now sign in by pairing: scan the QR code from Settings → Remote with the camera (or paste the link), approve the device on the computer, and the phone keeps its own key, so no token is typed or stored. It asks again only if you revoke the device. Pairing needs the page to be served over HTTPS (`tailscale serve`).
@@ -191,7 +193,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...HEAD
+[0.4.0-alpha.4]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...v0.4.0-alpha.4
 [0.4.0-alpha.3]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...v0.4.0-alpha.3
 [0.4.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/Tomkoooo/tCon/compare/v0.3.0-alpha.2...v0.4.0-alpha.1

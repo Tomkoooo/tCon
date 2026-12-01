@@ -1,7 +1,7 @@
 {
   "name": "tcon",
   "private": true,
-  "version": "0.4.0-alpha.3",
+  "version": "0.4.0-alpha.4",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,10 +11,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build && vite build --mode pwa",
-    "build:pwa": "vite build --mode pwa",
+    "build:pwa": "vite build --mode pwa && node scripts/check-pwa.mjs",
     "preview": "vite preview",
     "dev:pwa": "vite --mode pwa",
-    "build:pwa": "vite build --mode pwa && node scripts/check-pwa.mjs",
     "icons:pwa": "node scripts/pwa-icons.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
