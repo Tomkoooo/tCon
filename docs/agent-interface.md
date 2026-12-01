@@ -16,6 +16,7 @@ tcon tasks list --status todo          tcon queue add T-12 T-13 --position front
 tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 ```
 
+- `tcon job [--label TEXT] -- <command…>` runs a build, test suite or install when a heavy-job slot is free (board setting `heavyJobs`, host flag `--max-heavy-jobs`); `tcon job status` is the `jobs_status` tool. It is a command, not a registry tool, because it starts a process and waits.
 - `tcon doctor` checks the project, the skill version, `tcon` on PATH, the MCP registration and the app socket, prints the fix for each problem and exits 1 if something is broken (`--json` for agents). The skill tells agents to run it when a call fails.
 - Install in Settings → Claude integration: **Install** links `~/.local/bin/tcon` to the app
   (no sudo, never overwrites a real file). **Add MCP server to Claude** runs
@@ -58,6 +59,7 @@ with the same task and agent operations.
 | Tool | Scope | Mode | Does |
 | --- | --- | --- | --- |
 | `tasks_list` | read | file | list tasks, filter by status, agent, label, open |
+| `dashboard_get` | read | file | the cross-project dashboard: counts per column, needs-you list, running agents, attention, paused/limited state, throughput, recent activity (`roots` = projects) |
 | `tasks_get` | read | file | one task with plan, log, verification |
 | `tasks_create` | write | file | new task (default inbox) |
 | `tasks_update` | write | file | title, status, priority, labels, depends, agent, branch, description, log line |
@@ -74,7 +76,27 @@ with the same task and agent operations.
 | `agent_status` | read | file | tasks with an active agent |
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
+| `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
+| `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
+| `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
+| `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |
+| `sync_now` | write | file | sync the board with the host now (pull, merge, renumber, push) |
+| `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
+| `projects_match` | read | file | find this project on the host by git remote |
+| `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
+| `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
+
+## Host-only operations
+
+`tcon-host` (the headless server, [host API](host-api.md)) is not the desktop app, so these are not registry tools. Agents on the host reach them through the `tcon-host` command, and remote clients through the host's RPC (`POST /api/rpc/<command>`):
+
+| Operation | Command line | Host RPC | Does |
+| --- | --- | --- | --- |
+| Version and update state | `tcon-host --version`, `tcon-host update --check` | `host_info`, `GET /api/info` | running version, web app version, latest release, update state |
+| Update or roll back the host | `tcon-host update --apply` / `--rollback` | `host_update` `{action: check\|apply\|rollback}` | download, verify and swap the binary and phone app; the host restarts, agents keep running in tmux |
+
+Why not registry tools: the registry runs in the desktop app (`tcon` CLI, MCP, socket), which updates through its own updater. The host updater only exists on a host. `host.update_available` and `host.updated` events announce it. See [Update](self-hosting/updating.md).
 
 ## Feature inventory (UI → registry)
 
@@ -91,15 +113,23 @@ Every board, queue and agent action in the interface, and where it stands.
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
+| Heavy jobs and memory guard: Run queue panel, board settings `heavyJobs` / `minFreeMemMb` | `jobs_status`, `board_settings_get`, `board_settings_set`; running a job is the CLI `tcon job -- <cmd>` (it starts a process, so it is not a registry tool) |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
+| Notifications: kinds, quiet hours, test (phone menu, Settings → Notifications) | `notify_settings_get`, `notify_settings_set`, `notify_test` |
+| Turn notifications on for one phone/browser (permission prompt, Web Push subscription) | UI only: the browser asks the person for permission; agents set host defaults with `notify_settings_set` and a device's own switches with the host API `notify_settings_set {device}` |
 | Open Agent Terminal / Agent Chat, tail an agent's output | UI only: they focus a terminal in the window |
+| Terminals, new Claude session, Allow / Deny and follow-ups from the phone app (host) | `tcon-host` commands `term_open`, `term_list`, `term_close`, `term_send`, `agent_prompt`, `agent_answer` (`docs/host-api.md` "Terminals"). Not in the desktop registry: the desktop has real terminals, the host has none of its own, so agents on a host call the host API |
+| Live agent output on a phone card (host `agent_watch`) | UI only: a screen refresh feed; agents read the same text with `tcon-host`'s `agent_tail` |
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |
 | Share Board via Git | UI only: it changes what git tracks; `board_settings_set shared=true` does the same on the files |
-| Dashboard across projects | UI only: read it with `tasks_list` per project |
+| Dashboard across projects (desktop tab, web home screen) | `dashboard_get` |
+| Its activity-bar button and badge | UI only: the numbers are `dashboard_get`; the button only opens the dashboard tab |
 | Claude accounts: add, log in, switch, usage | UI only: they need a browser login and the system keychain, which the registry never touches |
 | Reload Tasks | not needed: file tools always read the files |
+| Settings → Remote: allow remote control, pair and approve devices, revoke, Disconnect all, keep awake | UI only: approving a device has to be a person at the host (docs/remote-security.md). A paired device itself reaches boards and agents through the host API (docs/host-api.md) |
+| Settings → Remote hosts: pair with another tCon, open its projects | UI only: pairing is completed by a person approving on the host. Agents reach that host's boards and agents through its own CLI/MCP or the host API (docs/remote-client.md) |
 
 Nothing in the list is marked "to be removed".
 
@@ -122,11 +152,13 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `task_bulk` | `tasks_update` |
 | `tasks_save_settings` | `board_settings_set` |
 | `tasks_set_queue` | `queue_add` |
-| `tasks_overview` | UI only: the dashboard across projects; agents read `tasks_list` per project |
+| `tasks_dashboard` | `dashboard_get` |
 | `plans_load` | `plan_get` |
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
 | `skill_status` | `skill_status` |
+| Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
+| `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
 | `skill_sync` | `skill_update` |
 | `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
 | `task_worktree_list` | `worktrees_list` |

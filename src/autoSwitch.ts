@@ -85,7 +85,11 @@ async function wake() {
   const to = nextAccount(order, acc.activeId, usable, acc.limits, now);
   if (to) {
     await acc.setActive(to, { promptRestart: false });
-    void notifyTask("Claude account switched", `${nameOf(to)}'s usage limit has reset. Limited agents continue there.`);
+    void notifyTask(
+      "accountSwitched",
+      "Claude account switched",
+      `${nameOf(to)}'s usage limit has reset. Limited agents continue there.`,
+    );
     return;
   }
   const next = earliestReset(order, usable, acc.limits, now);
@@ -123,6 +127,7 @@ export async function handleLimit(
     if (to) {
       await useAccounts.getState().setActive(to, { promptRestart: false });
       void notifyTask(
+        "accountSwitched",
         "Claude account switched",
         `${nameOf(account.id)} hit its usage limit. New sessions and limited agents now use ${nameOf(to)}.`,
       );
@@ -131,6 +136,7 @@ export async function handleLimit(
       const next = earliestReset(order, usable, limits, now);
       if (next) scheduleWake(next.at);
       void notifyTask(
+        "accountsExhausted",
         "Every Claude account is limited",
         next
           ? `tCon switches to ${nameOf(next.id)} when its limit resets (${formatReset(next.at)}).`

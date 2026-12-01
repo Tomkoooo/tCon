@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde_json::{Value, json};
 
 use super::budget::BudgetCheck;
+use super::memory::{self, MemInfo};
 use super::plans::{self, StreamRef};
 use super::schedule::{
     RunMode, SchedInput, SchedTask, StreamInput, plan_meta, schedule, schedule_streams,
@@ -24,6 +25,10 @@ pub trait AgentLauncher {
     /// the stream's open tasks in order. The launcher marks the first open task `running`.
     fn start_stream(&self, _root: &str, _stream: &StreamRef) -> Result<(), String> {
         Err("this launcher can't run plan streams".into())
+    }
+    /// Memory of the machine now, for the memory guard. `None` = no guard (the desktop).
+    fn memory(&self) -> Option<MemInfo> {
+        None
     }
 }
 
@@ -50,6 +55,8 @@ pub struct PumpReport {
     pub streams_started: Vec<String>,
     /// Set when the usage reserve held the queue back.
     pub held: Option<BudgetCheck>,
+    /// Set when too little free memory held the queue back (`minFreeMemMb`).
+    pub memory_held: Option<String>,
 }
 
 /// The queue in start order: the board's `run_queue` (queued tasks only), then queued tasks it
@@ -79,12 +86,15 @@ fn is_stream_task(t: &Task) -> bool {
         .any(|(k, v)| k == "stream" && !v.trim().trim_matches('"').is_empty())
 }
 
-/// Ids whose agent counts against `max_agents`: `running`/`blocked` with a live terminal.
+/// Ids whose agent counts against `max_agents`: `running`/`blocked` (work and review agents) and
+/// `planning` (planners) with a live terminal.
 pub fn running_ids(state: &BoardState, live: &HashSet<String>) -> Vec<String> {
     state
         .tasks
         .iter()
-        .filter(|t| matches!(t.agent.as_str(), "running" | "blocked") && live.contains(&t.id))
+        .filter(|t| {
+            matches!(t.agent.as_str(), "running" | "blocked" | "planning") && live.contains(&t.id)
+        })
         .map(|t| t.id.clone())
         .collect()
 }
@@ -158,6 +168,24 @@ pub fn pump_gated(
             && let Some(h) = g.hold(root, &state, sink)
         {
             report.held = Some(h);
+            break;
+        }
+        if !one_shot
+            && let Some(mem) = launcher.memory()
+            && let Some(why) = memory::hold_reason(state.board.settings.min_free_mem_mb, mem)
+        {
+            let waiting: BTreeMap<String, String> = queue_order(&state)
+                .into_iter()
+                .map(|id| (id, why.clone()))
+                .collect();
+            if !waiting.is_empty() {
+                sink.emit(
+                    "waiting.changed",
+                    json!({ "root": root, "waiting": waiting }),
+                );
+            }
+            report.waiting = waiting;
+            report.memory_held = Some(why);
             break;
         }
         let mut live = launcher.live(root);
@@ -691,6 +719,101 @@ mod tests {
         assert_eq!(agent_of(&root, &ids[0]), "queued");
         let r = pump_gated(&root, &fake, &NullSink, Some(&Hold), true);
         assert_eq!(r.started, vec![ids[0].clone()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A launcher that reports the machine's memory.
+    struct Mem(Fake, MemInfo);
+    impl AgentLauncher for Mem {
+        fn live(&self, r: &str) -> HashSet<String> {
+            self.0.live(r)
+        }
+        fn start(&self, r: &str, id: &str) -> Result<(), String> {
+            self.0.start(r, id)
+        }
+        fn memory(&self) -> Option<MemInfo> {
+            Some(self.1)
+        }
+    }
+
+    fn fake() -> Fake {
+        Fake {
+            live: Mutex::default(),
+            fail: HashSet::new(),
+        }
+    }
+
+    #[test]
+    fn low_memory_holds_the_queue_and_says_why() {
+        let root = project();
+        let ids = queue_n(&root, 2, 2);
+        let low = Mem(
+            fake(),
+            MemInfo {
+                total_mb: 4096,
+                available_mb: 600,
+            },
+        );
+        let r = pump(&root, &low, &NullSink, false);
+        assert!(r.started.is_empty());
+        assert!(r.memory_held.as_deref().unwrap().contains("600 MB free"));
+        assert!(r.waiting[&ids[0]].starts_with("Waiting for memory"));
+        assert_eq!(agent_of(&root, &ids[0]), "queued");
+        // Memory is back: the queue goes on.
+        let ok = Mem(
+            fake(),
+            MemInfo {
+                total_mb: 4096,
+                available_mb: 3000,
+            },
+        );
+        let r = pump(&root, &ok, &NullSink, false);
+        assert_eq!(r.started.len(), 2);
+        assert!(r.memory_held.is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_memory_guard_can_be_switched_off_and_skips_next_only() {
+        let root = project();
+        let ids = queue_n(&root, 2, 2);
+        let low = MemInfo {
+            total_mb: 4096,
+            available_mb: 100,
+        };
+        // "Start next only" is an explicit request.
+        let r = pump(&root, &Mem(fake(), low), &NullSink, true);
+        assert_eq!(r.started, vec![ids[0].clone()]);
+        let mut s = tasks::load(&root).board.settings;
+        s.min_free_mem_mb = -1;
+        tasks::save_settings(&root, s).unwrap();
+        let r = pump(&root, &Mem(fake(), low), &NullSink, false);
+        assert!(r.memory_held.is_none());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn planners_count_against_max_agents() {
+        let root = project();
+        let ids = queue_n(&root, 1, 1);
+        let planner = tasks::create(&root, "plan me", "", "inbox").unwrap().id;
+        tasks::update(
+            &root,
+            &planner,
+            TaskPatch {
+                agent: Some("planning".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let f = fake();
+        f.live.lock().insert(planner.clone());
+        let r = pump(&root, &f, &NullSink, false);
+        assert!(r.started.is_empty(), "the planner holds the only slot");
+        assert_eq!(agent_of(&root, &ids[0]), "queued");
+        f.live.lock().remove(&planner);
+        let r = pump(&root, &f, &NullSink, false);
+        assert_eq!(r.started, ids);
         let _ = fs::remove_dir_all(&root);
     }
 }

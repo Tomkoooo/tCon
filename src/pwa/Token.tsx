@@ -1,21 +1,23 @@
 import { useState } from "react";
-import { setToken } from "./host";
+import { Pair } from "./Pair";
+import { setSession } from "./host";
 
-/** First visit (or a rejected token): paste the host token once. T-41 replaces this with pairing. */
+/** First visit (or a rejected session): pair this device, or paste the host token once. */
 export function TokenSetup() {
   const [v, setV] = useState("");
   return (
     <main className="center">
+      <Pair />
       <form
         className="card-form"
         onSubmit={(e) => {
           e.preventDefault();
           if (!v.trim()) return;
-          setToken(v);
+          setSession(v.trim(), "terminal");
           location.reload(); // restart with the token: opens the event stream
         }}
       >
-        <h1>Connect to tCon host</h1>
+        <h2>Or use the host token</h2>
         <p className="dim">
           Paste the token printed by <code>tcon-host token</code>. It is stored only on this device.
         </p>

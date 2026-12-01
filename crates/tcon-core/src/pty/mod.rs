@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;
 
-pub use ring::{RING_BYTES, Ring};
+pub use ring::{RING_BYTES, Ring, TAP_CHUNKS};
 
 /// Where PTY events go. The desktop plugs in Tauri events, a host a broadcaster.
 pub trait PtySink: Send + Sync + 'static {
@@ -37,7 +37,8 @@ struct Session {
     ring: Arc<Mutex<Ring>>,
 }
 
-#[derive(Default)]
+/// Cheap to clone: every clone manages the same sessions (the desktop shares it with host mode).
+#[derive(Default, Clone)]
 pub struct PtyManager {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
 }
@@ -295,6 +296,15 @@ impl PtyManager {
         let ring = self.sessions.lock().get(pane_id)?.ring.clone();
         let bytes = ring.lock().contents();
         Some(bytes)
+    }
+
+    /// Follow a pane live: its last output (as [`snapshot`](Self::snapshot)) and a receiver for
+    /// what comes after. A receiver that falls [`TAP_CHUNKS`] behind is cut off (the channel
+    /// closes); attach again to resync. The pty itself never waits for a tap.
+    pub fn attach(&self, pane_id: &str) -> Option<(Vec<u8>, std::sync::mpsc::Receiver<Vec<u8>>)> {
+        let ring = self.sessions.lock().get(pane_id)?.ring.clone();
+        let tapped = ring.lock().tap(TAP_CHUNKS);
+        Some(tapped)
     }
 
     pub fn is_alive(&self, pane_id: &str) -> bool {

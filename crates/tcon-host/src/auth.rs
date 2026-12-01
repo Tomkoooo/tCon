@@ -1,9 +1,12 @@
-//! The `/api` guard: failed-login rate limit, `Origin` check, bearer token.
+//! The `/api` guard: failed-login rate limit, `Origin` check, bearer token (the host token, or a
+//! paired device's session token, see [`crate::remote`]). The guard puts the [`Caller`] into
+//! the request for the handlers' scope checks.
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use axum::Json;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
@@ -11,7 +14,9 @@ use axum::response::{IntoResponse, Response};
 use parking_lot::Mutex;
 
 use crate::AppState;
+use crate::devices::{AuthError, PairRequest};
 use crate::error::ApiError;
+use crate::remote::{Caller, PendingInfo, SessionGrant, SessionRequest};
 use crate::token;
 
 pub const MAX_FAILURES: u32 = 10;
@@ -69,8 +74,10 @@ fn given_token(req: &Request) -> Option<String> {
     {
         return v.strip_prefix("Bearer ").map(|t| t.trim().to_string());
     }
-    // EventSource can't set headers: the events stream may pass `?token=`.
-    if req.uri().path().ends_with("/events") {
+    // EventSource and WebSocket can't set headers: the events stream and the terminal sockets
+    // may pass `?token=`.
+    let path = req.uri().path();
+    if path.ends_with("/events") || path.ends_with("/term") || path.ends_with("/term/ws") {
         return req
             .uri()
             .query()?
@@ -81,12 +88,23 @@ fn given_token(req: &Request) -> Option<String> {
     None
 }
 
-pub async fn guard(State(st): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let ip = req
-        .extensions()
+fn client_ip(req: &Request) -> IpAddr {
+    req.extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0.ip())
-        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+        .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+}
+
+/// The caller a token stands for: the host token is the owner, else a device session.
+fn caller_for(st: &AppState, given: &str) -> Option<Caller> {
+    if token::matches(&st.token, given) {
+        return Some(Caller::owner());
+    }
+    st.remote.as_ref()?.session(given)
+}
+
+pub async fn guard(State(st): State<Arc<AppState>>, mut req: Request, next: Next) -> Response {
+    let ip = client_ip(&req);
     if st.limiter.blocked(ip) {
         return ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
@@ -97,13 +115,93 @@ pub async fn guard(State(st): State<Arc<AppState>>, req: Request, next: Next) ->
     if !origin_ok(req.headers(), &st.allow_origins) {
         return ApiError::forbidden("origin not allowed").into_response();
     }
-    match given_token(&req) {
-        Some(t) if token::matches(&st.token, &t) => next.run(req).await,
-        _ => {
+    match given_token(&req).and_then(|t| caller_for(&st, &t)) {
+        Some(caller) => {
+            req.extensions_mut().insert(caller);
+            next.run(req).await
+        }
+        None => {
             st.limiter.fail(ip);
             ApiError::new(StatusCode::UNAUTHORIZED, "missing or wrong token").into_response()
         }
     }
+}
+
+/// Guard of the pairing endpoints: rate limit and `Origin`, no token; 404 without pairing.
+pub async fn open_guard(State(st): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+    if st.remote.is_none() {
+        return ApiError::not_found("pairing is off on this host").into_response();
+    }
+    if st.limiter.blocked(client_ip(&req)) {
+        return ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many failed attempts, try again in a minute",
+        )
+        .into_response();
+    }
+    if !origin_ok(req.headers(), &st.allow_origins) {
+        return ApiError::forbidden("origin not allowed").into_response();
+    }
+    next.run(req).await
+}
+
+fn auth_error(e: AuthError) -> ApiError {
+    let status = match e {
+        AuthError::Locked => StatusCode::TOO_MANY_REQUESTS,
+        AuthError::Malformed(_) => StatusCode::BAD_REQUEST,
+        AuthError::UnknownDevice => StatusCode::FORBIDDEN,
+        AuthError::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        _ => StatusCode::UNAUTHORIZED,
+    };
+    let msg = match e {
+        // Paired but not approved yet looks the same as unknown: keep asking.
+        AuthError::UnknownDevice => "not paired, or not approved on the host yet".to_string(),
+        e => e.to_string(),
+    };
+    ApiError::new(status, msg)
+}
+
+/// `POST /api/pair`: a new device answers the pairing link. The host user approves it on screen.
+pub async fn pair(
+    State(st): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(req): Json<PairRequest>,
+) -> Result<Json<PendingInfo>, ApiError> {
+    let remote = st
+        .remote
+        .as_ref()
+        .ok_or_else(|| ApiError::not_found("pairing is off"))?;
+    match remote.pair_request(&req) {
+        Ok(mut p) => {
+            // The device doesn't need to see the code it must not know.
+            p.terminal_code.clear();
+            Ok(Json(p))
+        }
+        Err(e) => {
+            if !matches!(e, AuthError::NoOffer | AuthError::OfferExpired) {
+                st.limiter.fail(addr.ip());
+            }
+            Err(auth_error(e))
+        }
+    }
+}
+
+/// `POST /api/session`: a paired device signs in with its key and gets a session token.
+pub async fn session(
+    State(st): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Json(req): Json<SessionRequest>,
+) -> Result<Json<SessionGrant>, ApiError> {
+    let remote = st
+        .remote
+        .as_ref()
+        .ok_or_else(|| ApiError::not_found("pairing is off"))?;
+    remote.open_session(&req).map(Json).map_err(|e| {
+        if !matches!(e, AuthError::UnknownDevice) {
+            st.limiter.fail(addr.ip());
+        }
+        auth_error(e)
+    })
 }
 
 #[cfg(test)]

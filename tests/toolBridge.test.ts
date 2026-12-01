@@ -33,6 +33,7 @@ function deps(over: Partial<ToolDeps> = {}) {
     approvePlan: async (_r, id) => id === "a",
     skillStatus: async () => [],
     skillUpdate: async () => "ok",
+    notifyTest: async () => {},
     ...over,
   };
   return { d, calls };

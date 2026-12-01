@@ -48,7 +48,13 @@ export interface HttpDeps {
 /** Reconnect delay after the n-th failed attempt: 1 s, 2 s, 4 s … capped at 30 s. */
 export const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.max(0, attempt));
 
-export function httpTransport(d: HttpDeps): Transport {
+/** The HTTP transport also resumes its event stream on demand (app back from background). */
+export interface HttpTransport extends Transport {
+  /** Drop the event stream and reconnect now, resuming after the last event seen. */
+  reconnect(): void;
+}
+
+export function httpTransport(d: HttpDeps): HttpTransport {
   const base = d.base ?? "";
   const later = d.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
   const cancel = d.clearTimeout ?? ((h) => clearTimeout(h as number));
@@ -56,6 +62,9 @@ export function httpTransport(d: HttpDeps): Transport {
   let es: EventSource | null = null;
   let attempt = 0;
   let timer: unknown = null;
+  // Last event id seen: a new EventSource resumes after it (`?since=`), so the host replays what
+  // happened while the stream was down (or sends `resync` when it can't).
+  let lastId = "";
 
   const total = () => [...handlers.values()].reduce((n, s) => n + s.size, 0);
 
@@ -63,7 +72,8 @@ export function httpTransport(d: HttpDeps): Transport {
     const token = d.token();
     if (!token || es || total() === 0) return;
     d.onConn?.("connecting");
-    const src = new d.EventSource(`${base}/api/events?token=${encodeURIComponent(token)}`);
+    const since = lastId ? `&since=${encodeURIComponent(lastId)}` : "";
+    const src = new d.EventSource(`${base}/api/events?token=${encodeURIComponent(token)}${since}`);
     es = src;
     src.onopen = () => {
       attempt = 0;
@@ -81,6 +91,8 @@ export function httpTransport(d: HttpDeps): Transport {
         }, backoff(attempt++));
       }
     };
+    // `hello` carries the stream's starting id; listen to it even if nobody else does.
+    bind(src, "hello");
     for (const name of handlers.keys()) bind(src, name);
   }
 
@@ -91,6 +103,8 @@ export function httpTransport(d: HttpDeps): Transport {
     if (seen.has(name)) return;
     seen.add(name);
     src.addEventListener(name, (ev) => {
+      const id = (ev as MessageEvent).lastEventId;
+      if (id) lastId = id;
       let payload: unknown = null;
       try {
         payload = JSON.parse((ev as MessageEvent).data);
@@ -102,6 +116,14 @@ export function httpTransport(d: HttpDeps): Transport {
   }
 
   return {
+    reconnect() {
+      if (timer) cancel(timer);
+      timer = null;
+      es?.close();
+      es = null;
+      attempt = 0;
+      open();
+    },
     async invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
       const token = d.token();
       let res: Response;

@@ -8,6 +8,7 @@ import { busyBranches, formatKb, groupByPr, landingOrder, prAction } from "./lan
 import { notifyTask } from "../notify";
 import { useTheming } from "../theming/store";
 import type { Task, TaskPatch } from "./types";
+import { isRemotePath } from "../remote/paths";
 
 export const AUTO_CLEANUP_SETTING = "tasks.autoCleanup";
 const POLL_MS = 2 * 60 * 1000;
@@ -91,7 +92,7 @@ async function landMerged(root: string, url: string, head: string, cards: Task[]
   }
   const name = projectForRoot(root)?.name ?? root;
   note(`Pull request merged: ${done.join(", ") || "nothing"} done. ${sync}`);
-  void notifyTask(`${name} · pull request merged`, `${done.join(", ")} moved to Done and cleaned up.`);
+  void notifyTask("prMerged", `${name} · pull request merged`, `${done.join(", ")} moved to Done and cleaned up.`);
 }
 
 /** Remove merged worktrees and branches that no active task uses; close their Review cards. */
@@ -149,7 +150,8 @@ export function installLandingRuntime(): () => void {
     })();
   });
   const timer = window.setInterval(() => {
-    for (const root of Object.keys(useTasks.getState().boards)) if (projectForRoot(root)) void checkPullRequests(root);
+    for (const root of Object.keys(useTasks.getState().boards))
+      if (projectForRoot(root) && !isRemotePath(root)) void checkPullRequests(root);
   }, POLL_MS);
   return () => {
     installed = false;

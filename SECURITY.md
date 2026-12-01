@@ -114,23 +114,27 @@ decrypted).
 
 ## Remote access: what it exposes and how to turn it off
 
-Remote access (phone or another computer reaching your boards, agents and terminals) is
-being built in stages and is **not available yet**: tCon opens no network listener today.
-The design it will follow is in [`docs/remote-security.md`](docs/remote-security.md):
+Remote access (phone or another computer reaching your boards, agents and terminals) is in
+alpha. It is **off by default**: until you switch on Settings → Remote, the desktop app opens no
+network listener. The design it follows is in [`docs/remote-security.md`](docs/remote-security.md):
 
-- **Off by default**, and loopback-only until you switch it on in Settings.
-- **Pairing, not passwords.** A device is added by scanning a one-time QR code (single use,
-  valid 2 minutes) and approving it once on this machine. Each device has its own key; no shared
-  token is stored in the phone.
-- **Scopes per device:** `view` (boards, agent status), `tasks` (create, plan, start, stop, answer
-  prompts) or `terminal` (a shell as you, which also gives access to your Claude logins). `terminal`
-  asks you to type a code shown on screen.
-- **End-to-end encrypted**, so a relay or tunnel can't read or change anything.
-- **You stay in control:** a list of connected devices, revoke one or **Disconnect all**, optional
-  expiry per device, a notification when a device connects, and an audit log of remote actions in
+- **Loopback or your tailnet only.** It listens on this computer, or on your Tailscale address
+  (WireGuard encrypts that hop). Plain LAN stays refused until tCon's own end-to-end encrypted
+  channel exists.
+- **Pairing with device keys.** A device is added with a one-time pairing link (single use, valid
+  2 minutes) and approved once on this machine. Each device has its own key and gets short-lived
+  sessions; nothing reusable is stored on it.
+- **Scopes per device:** `view` (boards, agent status), `tasks` (create, queue, start, stop tasks)
+  or `terminal` (follow and type into agent terminals: a shell as you, which also gives access to
+  your Claude logins). `terminal` asks you to type a code shown on screen.
+- **The access token** (`~/.tcon/host-token`, also used by a headless `tcon-host`) has full access.
+  The phone web app signs in with it today. Share it only with your own devices; delete the file to
+  get a new one.
+- **You stay in control:** connected devices in the status bar and in Settings → Remote, revoke one
+  or **Disconnect all**, optional expiry per device, and an audit log of remote actions in
   `~/.tcon/remote-audit.log`.
 - **To turn it off:** switch it off in Settings → Remote (this closes the listener), or press
-  **Disconnect all** to drop every device and keep it on.
+  **Disconnect all** to drop every device and connection and keep it on.
 
 Treat a `terminal` device like a key to your Mac: anyone holding an unlocked paired phone with that
 scope can run commands as you. Prefer `view` or `tasks` unless you need a shell.

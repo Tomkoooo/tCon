@@ -84,6 +84,11 @@ export const COMMANDS: Command[] = [
   { id: "tcon.refresh", title: "Refresh Files and Git Status", run: () => refreshWorkspace(proj()?.rootPath) },
   { id: "tcon.openSettings", title: "Settings", run: () => ws().setModal({ kind: "profiles" }) },
   {
+    id: "tcon.connectRemoteHost",
+    title: "Remote: Connect to Host…",
+    run: () => ws().setModal({ kind: "profiles", section: "remote-hosts" }),
+  },
+  {
     id: "tcon.manageAccounts",
     title: "Manage Claude Accounts…",
     run: () => ws().setModal({ kind: "profiles", section: "accounts" }),
@@ -196,6 +201,11 @@ export const COMMANDS: Command[] = [
   { id: "search.quickOpen", title: "Go to File…", run: () => useSearchUI.getState().show("files") },
   { id: "search.findInFiles", title: "Search: Find in Files", run: () => useSearchUI.getState().show("text") },
   { id: "search.switchProject", title: "Switch Project…", run: () => useSearchUI.getState().show("projects") },
+  {
+    id: "workbench.action.showCommands",
+    title: "Show All Commands",
+    run: () => useSearchUI.getState().show("commands"),
+  },
   { id: "tasks.importNotes", title: "Tasks: Import Notes…", run: () => useTasks.getState().setImportOpen(true) },
   { id: "tasks.planInbox", title: "Tasks: Plan Inbox with Claude", run: () => void planInbox() },
   { id: "tasks.stopAfterCurrent", title: "Tasks: Stop Queue After Current Tasks", run: stopQueueAfterCurrent },
@@ -252,8 +262,10 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: "cmd+p", command: "search.quickOpen" },
   { key: "cmd+shift+f", command: "search.findInFiles" },
   { key: "cmd+o", command: "search.switchProject" },
+  { key: "cmd+shift+p", command: "workbench.action.showCommands" },
   { key: "cmd+shift+a", command: "tasks.quickAdd" },
   { key: "cmd+shift+b", command: "tasks.openBoard" },
+  { key: "cmd+shift+h", command: "tasks.openDashboard" },
   { key: "cmd+shift+o", command: "browser.openUrl" },
 ];
 

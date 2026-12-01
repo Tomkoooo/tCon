@@ -8,11 +8,16 @@
 //! Never add: credentials/auth, settings, updater, app icon, clipboard, dialogs, security fixes,
 //! anything that reaches outside the project (`config_*`, `account_*`). Each entry needs a
 //! dispatch arm below, and the tests keep both lists and `generate_handler!` in sync.
-// Nothing calls `dispatch` until the host server lands (T-42/T-61).
-#![allow(dead_code)]
+//!
+//! Host mode (T-42, [`host`]) offers these to paired devices next to tcon-host's board commands,
+//! with the `view` scope and every path confined to a project open in the window.
 
-/// Pairing, device keys, scopes, replay protection and the audit log (T-41). See `docs/remote-security.md`.
-pub mod auth;
+// Pairing, device keys, scopes, replay protection and the audit log (T-41) live in
+// `tcon_host::devices`, shared with the headless host. See `docs/remote-security.md`.
+// The other side, opening a project that lives on another tCon (T-44), is `client`.
+pub mod client;
+pub mod host;
+pub mod keepawake;
 
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -32,7 +37,12 @@ pub const REMOTE_COMMANDS: &[&str] = &[
     "git_commit_diff",
 ];
 
-/// Names that must never be remote, even if someone adds them to the list by mistake.
+/// Writes a paired device may run with the `terminal` scope (it can type into terminals anyway),
+/// so a remote workspace (T-44) can save files. Same path confinement as the reads.
+pub const REMOTE_WRITE_COMMANDS: &[&str] = &["fs_write_text"];
+
+/// Names that must never be remote, even if someone adds them to the list by mistake (tests).
+#[cfg(test)]
 const NEVER_REMOTE: &[&str] = &[
     "setting_get",
     "setting_set",
@@ -53,12 +63,34 @@ const NEVER_REMOTE: &[&str] = &[
     "browser_import",
     "browser_import_sources",
     "git_op",
-    "fs_write_text",
     "fs_create_project_dir",
+    // Host mode itself: listener, pairing, devices, token, keep-awake. Desktop UI only.
+    "remote_apply",
+    "remote_status",
+    "remote_set_projects",
+    "remote_token",
+    "remote_pair_start",
+    "remote_pair_cancel",
+    "remote_pair_confirm",
+    "remote_pair_reject",
+    "remote_revoke",
+    "remote_forget",
+    "remote_disconnect_all",
+    "keepawake_set",
 ];
 
 pub fn is_remote_command(cmd: &str) -> bool {
-    REMOTE_COMMANDS.contains(&cmd)
+    REMOTE_COMMANDS.contains(&cmd) || REMOTE_WRITE_COMMANDS.contains(&cmd)
+}
+
+/// Scope a paired device needs for an allowlisted command.
+pub fn remote_scope(cmd: &str) -> Option<tcon_host::devices::Scope> {
+    use tcon_host::devices::Scope;
+    if REMOTE_WRITE_COMMANDS.contains(&cmd) {
+        Some(Scope::Terminal)
+    } else {
+        REMOTE_COMMANDS.contains(&cmd).then_some(Scope::View)
+    }
 }
 
 fn arg<T: DeserializeOwned>(args: &Value) -> Result<T, String> {
@@ -72,6 +104,11 @@ fn out<T: serde::Serialize>(r: Result<T, String>) -> Result<Value, String> {
 #[derive(Deserialize)]
 struct PathArg {
     path: String,
+}
+#[derive(Deserialize)]
+struct WriteArgs {
+    path: String,
+    content: String,
 }
 #[derive(Deserialize)]
 struct RootArg {
@@ -127,6 +164,10 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
         "fs_read_text" => {
             let a: PathArg = arg(&args)?;
             out(fs::fs_read_text(a.path).await)
+        }
+        "fs_write_text" => {
+            let a: WriteArgs = arg(&args)?;
+            out(fs::fs_write_text(a.path, a.content).await)
         }
         "project_files" => {
             let a: RootArg = arg(&args)?;
@@ -199,7 +240,7 @@ mod tests {
     #[test]
     fn allowlist_is_registered_and_safe() {
         let reg = registered();
-        for c in REMOTE_COMMANDS {
+        for c in REMOTE_COMMANDS.iter().chain(REMOTE_WRITE_COMMANDS) {
             assert!(
                 reg.iter().any(|r| r == c),
                 "{c} is not in generate_handler!"
@@ -221,7 +262,7 @@ mod tests {
 
     #[test]
     fn every_allowlisted_command_has_a_dispatch_arm() {
-        for c in REMOTE_COMMANDS {
+        for c in REMOTE_COMMANDS.iter().chain(REMOTE_WRITE_COMMANDS) {
             let err = run(dispatch(c, serde_json::json!({}))).unwrap_err();
             assert!(err.starts_with("bad arguments"), "{c}: {err}");
         }

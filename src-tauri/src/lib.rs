@@ -227,11 +227,14 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(PtyManager::default())
+        .manage(remote::host::RemoteState::default())
         .manage(fs::Watchers::default())
         .manage(browser::ChromeState::default())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(Db::open(&dir)?);
+            // Remote workspace client (T-44): projects that live on another tCon.
+            app.manage(remote::client::ClientState::new(app.handle().clone()));
             app.set_menu(build_menu(app.handle())?)?;
             background::setup(app.handle())?;
             // `tcon` CLI / MCP socket (kept for the app's lifetime).
@@ -267,6 +270,7 @@ pub fn run() {
                 search::project_files,
                 search::project_search,
                 sync::sync_export,
+                sync::sync_clone_project,
                 sync::sync_import,
                 sessions::claude_pane_sessions,
                 sessions::claude_forget_panes,
@@ -358,7 +362,7 @@ pub fn run() {
                 skill::skill_install_repo,
                 tasks::tasks_set_queue,
                 tasks::task_bulk,
-                overview::tasks_overview,
+                overview::tasks_dashboard,
                 background::background_apply,
                 background::background_status,
                 background::background_check_shortcut,
@@ -386,6 +390,25 @@ pub fn run() {
                 browser::chrome::chrome_link_native_hosts,
                 browser::import::browser_import_sources,
                 browser::import::browser_import,
+                remote::host::remote_apply,
+                remote::host::remote_status,
+                remote::host::remote_set_projects,
+                remote::host::remote_token,
+                remote::host::remote_pair_start,
+                remote::host::remote_pair_cancel,
+                remote::host::remote_pair_confirm,
+                remote::host::remote_pair_reject,
+                remote::host::remote_revoke,
+                remote::host::remote_forget,
+                remote::host::remote_disconnect_all,
+                remote::host::keepawake_set,
+                remote::client::remote_call,
+                remote::client::remote_hosts,
+                remote::client::remote_host_pair,
+                remote::client::remote_host_connect,
+                remote::client::remote_host_disconnect,
+                remote::client::remote_host_forget,
+                remote::client::remote_host_projects,
             ],
         )))
         .build(context)
@@ -393,6 +416,10 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 tasks::mark_closing();
+                remote::host::shutdown(app);
+                if let Some(c) = app.try_state::<remote::client::ClientState>() {
+                    c.0.shutdown();
+                }
                 app.state::<PtyManager>().kill_all();
             }
             // Dock icon clicked while the main window is hidden.

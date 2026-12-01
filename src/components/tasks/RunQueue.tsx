@@ -263,6 +263,43 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               </Select>
             </>
           )}
+          <span
+            className="tkq-label"
+            title="Builds, test suites and installs that agents run with `tcon job --` wait for a free slot. Set 1 on a small host so they never run at the same time. Editing and git stay parallel."
+          >
+            Heavy jobs at a time
+          </span>
+          <Select
+            ariaLabel="Heavy jobs at a time"
+            value={String(s.heavyJobs)}
+            onChange={(v) => save({ heavyJobs: Number(v) })}
+          >
+            <option value="0">No limit</option>
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+          <span
+            className="tkq-label"
+            title="Don't start another agent while the machine has less free memory than this. Automatic keeps 1.5 GB free on machines under 16 GB RAM."
+          >
+            Memory guard
+          </span>
+          <Select
+            ariaLabel="Memory guard"
+            value={s.minFreeMemMb < 0 ? "-1" : s.minFreeMemMb === 0 ? "0" : String(s.minFreeMemMb)}
+            onChange={(v) => save({ minFreeMemMb: Number(v) })}
+          >
+            <option value="0">Automatic</option>
+            <option value="-1">Off</option>
+            {[1000, 2000, 4000].map((n) => (
+              <option key={n} value={n}>
+                Keep {n / 1000} GB free
+              </option>
+            ))}
+          </Select>
           <span className="tkq-label" title="When an agent's session was cut off (tCon closed, the Mac restarted)">
             Interrupted agents
           </span>

@@ -52,6 +52,24 @@ Wait for "Tailscale logged in" and ttyd listening. Then **remove `TS_AUTHKEY`** 
 
 Limits: 3 CPUs, 6 GB RAM, 4096 pids, `no-new-privileges`. Cargo runs with 2 jobs. Do not run two cargo builds at once.
 
+## Small VM (2 CPUs, a few GB of RAM, no Docker)
+
+Parallel agents that all run `cargo build` or `next build` at once make a small machine swap. Run the host with:
+
+```sh
+tcon-host serve --max-heavy-jobs 1
+tcon settings set maxAgents=2        # in each project, or "Agents at a time" in the Run queue panel
+```
+
+What `--max-heavy-jobs 1` does:
+
+- Builds, tests and installs run one at a time across all agents and projects: agents run them as
+  `tcon job -- cargo test`, and the command waits for the slot ("waiting for build slot (held by T-12: cargo test)").
+- Agents start under `nice -n 10` and with fewer build jobs and a smaller Node heap, so the host API stays responsive.
+- The queue starts no new agent while under 1.5 GB of memory is free (board setting `minFreeMemMb`).
+
+Check it with `tcon job status`. See [host API](../host-api.md).
+
 ## First login
 
 Open `https://<TS_HOSTNAME>.<tailnet>.ts.net` and log in with the ttyd credential. You land in tmux. Then run:
@@ -63,6 +81,10 @@ git config --global user.name  "<name>"
 git config --global user.email "<noreply address>"
 cd /work && gh repo clone <owner>/<repo>
 ```
+
+Instead of cloning into `/work`, you can serve a repository without keeping a copy: `tcon projects add https://github.com/<owner>/<repo>`.
+The host clones it when an agent starts and deletes the clone `--checkout-ttl` (default 30 minutes) after the last agent ended, unless
+work is unpushed. It uses the `gh auth setup-git` login above; tCon never takes a token or a URL with credentials.
 
 Create a `.tcon` folder in a repository (or open it once in tCon) so the project shows up in the phone app.
 
@@ -85,3 +107,7 @@ Then check from inside: `docker exec <container> curl -u test:test -sI http://12
 Remove the test container and image when done.
 
 Details of the image: [`deploy/devbox/README.md`](../../deploy/devbox/README.md).
+
+## Without Docker: a Mac or a small VM
+
+Docker is optional. On a Mac, or a Linux VM (for example a small Proxmox VM) with `tmux`, `git` and the Claude CLI, run the installer from [`deploy/host`](../../deploy/host): `install-macos.sh` sets up a LaunchAgent, `install-linux.sh` a systemd user service with lingering. Both download the release binary and the phone app (no build on the VM), enable [automatic updates](updating.md#automatic-updates) and leave the host listening on `127.0.0.1:8787` for Tailscale Serve. Log in to Claude and GitHub as in [First login](#first-login), then check it as in [Check it works](#check-it-works). The terminal at `/term` comes with the container only.

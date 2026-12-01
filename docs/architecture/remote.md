@@ -5,6 +5,7 @@
 ## Pieces
 
 - **`tcon-host`** (`crates/tcon-host`): an HTTP server for the boards under a work folder, with live events and an agent runner. See [Host HTTP API](../host-api.md).
+- **Host mode in the desktop app** (`src-tauri/src/remote/host.rs`): the same server embedded in tCon, off by default. Projects are the ones open in the window, agents start through the desktop's own run queue (never tmux), and terminals come from the desktop's PTY manager. Paired devices get a scope; see [Remote access: security model](../remote-security.md).
 - **The phone app** (`src/pwa`): a PWA that `tcon-host` serves from `--web <dir>`. It uses the same task types as the desktop.
 - **The devbox** (`deploy/devbox`): a container that runs `tcon-host`, a web terminal and Tailscale. See [Self-hosting](../self-hosting/README.md).
 
@@ -31,5 +32,4 @@ phone --(WireGuard tailnet, HTTPS by tailscale serve)--> 127.0.0.1:8787 tcon-hos
 
 ## Not in this version
 
-Controlling the desktop app itself from another device (the app as a host), device pairing with scopes and end-to-end encryption are planned
-and not shipped. Until then the host has one bearer token. See [Security model](security.md).
+End-to-end encryption (the Noise channel) is planned and not shipped, so host mode listens on loopback or the tailnet only. The phone web app still signs in with the host token; pairing it with its own key is planned. See [Security model](security.md).

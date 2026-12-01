@@ -1,7 +1,10 @@
 //! Handlers of the [`Mode::File`](super::Mode::File) tools: they read and write `.tcon/` only.
 use serde_json::{Value, json};
 
+use std::path::Path;
+
 use super::{ToolError, root_of};
+use crate::tasks::dashboard::{self, DashProject, Thresholds};
 use crate::tasks::{self, BoardSettings, Task, TaskPatch};
 
 fn fail(e: String) -> ToolError {
@@ -68,9 +71,162 @@ const ACTIVE: [&str; 7] = [
     "failed",
 ];
 
+/// `notify_settings_*`: host-wide, so no project is needed.
+fn notify_settings(name: &str, args: &Value) -> Result<Value, ToolError> {
+    use crate::notify_settings::{
+        KINDS, Overrides, Quiet, kind_default, load_defaults, save_defaults,
+    };
+    let dir = dirs::home_dir()
+        .ok_or_else(|| fail("no home folder".into()))?
+        .join(".tcon");
+    let mut cur = load_defaults(&dir);
+    if name == "notify_settings_set" {
+        if let Some(k) = args["kinds"].as_object() {
+            for (kind, v) in k {
+                if kind_default(kind).is_none() {
+                    return Err(ToolError::Invalid(format!(
+                        "unknown notification kind: {kind}"
+                    )));
+                }
+                let on = v
+                    .as_bool()
+                    .ok_or_else(|| ToolError::Invalid(format!("{kind} must be true or false")))?;
+                cur.kinds.insert(kind.clone(), on);
+            }
+        }
+        if args.get("quiet").is_some() {
+            cur.quiet = match &args["quiet"] {
+                Value::Null => None,
+                v => Some(serde_json::from_value::<Quiet>(v.clone()).map_err(|e| {
+                    ToolError::Invalid(format!("quiet needs start, end and tz: {e}"))
+                })?),
+            };
+        }
+        let cur: Overrides = cur.cleaned();
+        save_defaults(&dir, &cur).map_err(fail)?;
+        return Ok(json!({ "defaults": cur }));
+    }
+    let kinds: Vec<Value> = KINDS
+        .iter()
+        .map(|k| json!({ "kind": k.kind, "label": k.label, "default": k.default, "on": cur.kinds.get(k.kind).copied().unwrap_or(k.default) }))
+        .collect();
+    Ok(json!({ "kinds": kinds, "quiet": cur.quiet }))
+}
+
+/// Machine-wide, so `root` is optional: with it the board's `heavyJobs` is the limit shown.
+fn jobs_status(args: &Value) -> Result<Value, ToolError> {
+    let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+    let st = crate::jobs::status(&crate::jobs::lock_dir(&home));
+    let mut v = serde_json::to_value(st).map_err(|e| fail(e.to_string()))?;
+    let board = root_of(args)
+        .map(|r| tasks::load(&r).board.settings.heavy_jobs)
+        .unwrap_or(0);
+    v["limit"] = json!(crate::jobs::effective_limit(
+        None,
+        std::env::var(crate::jobs::ENV_LIMIT).ok().as_deref(),
+        board
+    ));
+    Ok(v)
+}
+
+/// The host-level tools: the registry of projects served by remote and their clones.
+fn host_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
+    use crate::checkout::{self, Layout, Registry};
+    let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+    let (layout, reg) = (Layout::default_for(&home), Registry::default_for(&home));
+    let one = |id: &str| -> Result<crate::repo::RepoRef, ToolError> {
+        reg.find(id)
+            .ok_or_else(|| fail(format!("no registered project {id}")))
+    };
+    let status = |id: &str| {
+        let dir = layout.dir_of(id);
+        checkout::status(&layout, id, &|b| checkout::pr_merged(&dir, b))
+    };
+    let dispose = |id: &str| {
+        let dir = layout.dir_of(id);
+        checkout::dispose(&layout, id, &|b| checkout::pr_merged(&dir, b))
+            .map_err(|why| fail(format!("not deleted: {}", why.join("; "))))
+    };
+    match name {
+        "projects_list" => {
+            let list: Vec<Value> = reg
+                .load()
+                .into_iter()
+                .map(|r| {
+                    let state = checkout::state(&layout, &r.id);
+                    json!({"id": r.id, "name": r.name, "remote": r.remote,
+                        "defaultBranch": r.default_branch, "checkout": state})
+                })
+                .collect();
+            Ok(json!(list))
+        }
+        "project_register" => {
+            let repo = crate::repo::from_remote(s(args, "remote"), args["name"].as_str(), false)
+                .map_err(ToolError::Invalid)?;
+            let repo = reg.add(repo).map_err(fail)?;
+            std::fs::create_dir_all(layout.dir_of(&repo.id)).map_err(|e| fail(e.to_string()))?;
+            Ok(
+                json!({"id": repo.id, "name": repo.name, "remote": repo.remote,
+                "root": layout.dir_of(&repo.id)}),
+            )
+        }
+        "project_unregister" => {
+            let id = one(s(args, "id"))?.id;
+            dispose(&id)?;
+            reg.remove(&id).map_err(fail)?;
+            if args["deleteBoard"].as_bool() == Some(true) {
+                let _ = std::fs::remove_dir_all(layout.dir_of(&id));
+            }
+            Ok(json!({"unregistered": id}))
+        }
+        "checkouts_list" => {
+            let only = args["id"].as_str();
+            let list: Vec<checkout::Status> = reg
+                .load()
+                .iter()
+                .filter(|r| only.is_none_or(|i| i == r.id))
+                .map(|r| status(&r.id))
+                .collect();
+            serde_json::to_value(list).map_err(|e| fail(e.to_string()))
+        }
+        _ => {
+            let id = one(s(args, "id"))?.id;
+            Ok(json!({"id": id, "disposed": dispose(&id)?}))
+        }
+    }
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
+    if name.starts_with("notify_settings_") {
+        return notify_settings(name, args);
+    }
+    if name == "jobs_status" {
+        return jobs_status(args);
+    }
+    if super::is_host_tool(name) {
+        return host_tool(name, args);
+    }
     let root = root_of(args)?;
     match name {
+        "dashboard_get" => {
+            let roots = strings(args, "roots").unwrap_or_default();
+            let roots = if roots.is_empty() { vec![root] } else { roots };
+            let projects: Vec<DashProject> = roots
+                .into_iter()
+                .map(|r| DashProject {
+                    name: r
+                        .rsplit('/')
+                        .find(|s| !s.is_empty())
+                        .unwrap_or(&r)
+                        .to_string(),
+                    root: r,
+                    color: None,
+                    open: false,
+                })
+                .collect();
+            let o = dashboard::dashboard(&projects, &Thresholds::default());
+            serde_json::to_value(o).map_err(|e| fail(e.to_string()))
+        }
         "tasks_list" => {
             let state = tasks::load(&root);
             let out: Vec<Value> = state
@@ -210,6 +366,33 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .collect();
             let rep = crate::agent_worktree::clean_merged(&home, &root, &keep).map_err(fail)?;
             serde_json::to_value(rep).map_err(|e| fail(e.to_string()))
+        }
+        "sync_status" => serde_json::to_value(crate::sync::engine::status(Path::new(&root)))
+            .map_err(|e| fail(e.to_string())),
+        "sync_now" => {
+            let r = crate::sync::remote::sync_now(
+                Path::new(&root),
+                args["byName"].as_bool() == Some(true),
+            )
+            .map_err(fail)?;
+            serde_json::to_value(r).map_err(|e| fail(e.to_string()))
+        }
+        "sync_resolve" => {
+            let choice = crate::sync::merge::Choice::parse(s(args, "keep"))
+                .ok_or_else(|| ToolError::Invalid("keep must be mine, theirs or both".into()))?;
+            crate::sync::engine::resolve_conflict(Path::new(&root), s(args, "id"), choice)
+                .map_err(fail)?;
+            Ok(json!({"resolved": s(args, "id")}))
+        }
+        "projects_match" => {
+            let cfg = crate::sync::remote::load_config().ok_or_else(|| {
+                fail("no host configured: run `tcon sync connect <http://host:port>`".into())
+            })?;
+            let me = crate::sync::matching::local_ref(Path::new(&root));
+            let found = crate::sync::remote::HttpHost::new(cfg)
+                .projects_match(&me, args["byName"].as_bool() == Some(true))
+                .map_err(fail)?;
+            Ok(json!({"project": me, "matches": found}))
         }
         _ => Err(ToolError::Unknown(format!("not a file tool: {name}"))),
     }

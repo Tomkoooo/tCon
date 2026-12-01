@@ -291,6 +291,19 @@ pub fn registry() -> Vec<Tool> {
         ),
         delete,
         tool(
+            "dashboard_get",
+            "The cross-project dashboard: per-project counts by column, what needs the user (blocked agents, cards in Review), running agents, attention list, usage-limit/paused state, throughput and recent activity. Same numbers as the app's Dashboard and the web app's home screen.",
+            Read,
+            File,
+            schema(
+                vec![(
+                    "roots",
+                    with("Project folders to include (default: only `root`)", strs()),
+                )],
+                &[],
+            ),
+        ),
+        tool(
             "queue_get",
             "The run queue: waiting ids in start order, whether it is paused, and the agents running now.",
             Read,
@@ -426,6 +439,49 @@ pub fn registry() -> Vec<Tool> {
         ),
         clean,
         tool(
+            "jobs_status",
+            "Heavy jobs (builds, tests, installs run with `tcon job --`): who holds a slot on this machine and who waits.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "notify_settings_get",
+            "Which notifications this host sends (kinds, defaults, quiet hours) and which devices (phone, web, desktop) get them. Host-wide; a device's own switches are set on the device or with the host API.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "notify_settings_set",
+            "Change the host-wide notification defaults: `kinds` (object kind -> true/false, e.g. {\"queueDrained\": false}) and `quiet` (object start/end in minutes since midnight plus tz in minutes east of UTC, or null to clear). Devices without their own setting follow these.",
+            Write,
+            File,
+            schema(
+                vec![
+                    (
+                        "kinds",
+                        with("Kinds to turn on or off", json!({"type": "object"})),
+                    ),
+                    (
+                        "quiet",
+                        with(
+                            "Quiet hours {start, end, tz}, or null to clear",
+                            json!({"type": ["object", "null"]}),
+                        ),
+                    ),
+                ],
+                &[],
+            ),
+        ),
+        tool(
+            "notify_test",
+            "Send a test notification to the open tCon app (and, on a host, to every subscribed phone and browser) to check that notifications arrive.",
+            Agents,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
             "skill_status",
             "Version of the tcon-tasks skill in every Claude account.",
             Read,
@@ -439,7 +495,131 @@ pub fn registry() -> Vec<Tool> {
             Live,
             schema(vec![], &[]),
         ),
+        tool(
+            "sync_status",
+            "Board sync with the host: not-connected | in-sync | pending | conflicts | offline, last sync, files waiting to go out and cards with conflict markers. No network.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "sync_now",
+            "Sync this project's board (tasks, plans, reviews, board.json) with the host now: pull, three-way merge, renumber ids created offline, push. Needs the host set up with `tcon sync connect`. Never sends .env, credentials or Claude sessions.",
+            Write,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match the host project by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
+        tool(
+            "sync_resolve",
+            "Resolve the sync conflict on a card: keep `mine`, `theirs` or `both` (mine first). Run sync_now afterwards to send the result.",
+            Write,
+            File,
+            schema(
+                vec![
+                    id.clone(),
+                    (
+                        "keep",
+                        json!({"type": "string", "enum": ["mine", "theirs", "both"]}),
+                    ),
+                ],
+                &["id", "keep"],
+            ),
+        ),
+        tool(
+            "projects_list",
+            "Projects served by git remote on this machine (a tcon-host registry): id (normalized remote), name, remote, and whether a clone exists (none | present | busy).",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "project_register",
+            "Serve a project by its git remote: no clone is made now, the host clones it when an agent starts and deletes the clone afterwards. https/ssh remotes only, no credentials in the URL.",
+            Write,
+            File,
+            schema(
+                vec![
+                    (
+                        "remote",
+                        with(
+                            "Clone URL, e.g. https://github.com/org/repo or git@github.com:org/repo",
+                            s(),
+                        ),
+                    ),
+                    ("name", s()),
+                ],
+                &["remote"],
+            ),
+        ),
+        tool(
+            "project_unregister",
+            "Stop serving a registered project. Refuses while an agent uses its clone or the clone holds unpushed work. The board stays unless deleteBoard.",
+            Write,
+            File,
+            schema(
+                vec![
+                    ("id", with("Project id from projects_list", s())),
+                    ("deleteBoard", json!({"type": "boolean"})),
+                ],
+                &["id"],
+            ),
+        ),
+        tool(
+            "checkouts_list",
+            "Clones of registered projects: state, agent leases, why a clone can't be deleted yet (uncommitted, unpushed or stashed work), seconds idle.",
+            Read,
+            File,
+            schema(vec![("id", with("Only this project", s()))], &[]),
+        ),
+        tool(
+            "checkouts_dispose",
+            "Delete a registered project's clone now (the board stays). Never deletes uncommitted, unpushed or stashed work, or a clone an agent is using; it answers with the reasons instead.",
+            Agents,
+            File,
+            schema(
+                vec![("id", with("Project id from projects_list", s()))],
+                &["id"],
+            ),
+        ),
+        tool(
+            "projects_match",
+            "Find this project on the host by git remote (not by path). Returns the host's matching projects: folder, name, normalized remote.",
+            Read,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
     ]
+}
+
+/// Tools about the machine's registered projects and clones, not about one project's board:
+/// they need no `root`.
+pub fn is_host_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "projects_list"
+            | "project_register"
+            | "project_unregister"
+            | "checkouts_list"
+            | "checkouts_dispose"
+    )
 }
 
 pub fn find(name: &str) -> Option<Tool> {

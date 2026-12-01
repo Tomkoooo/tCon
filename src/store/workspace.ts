@@ -18,6 +18,7 @@ import { terminals } from "../terminal/registry";
 import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
 import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
+import { isRemotePath } from "../remote/paths";
 
 export const PALETTE = [
   "#6aa7ff",
@@ -387,8 +388,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         get().addTerminal(existing.id, { claude });
         return existing.id;
       }
-      const pane = makePane(path, claude, profileId);
-      const tab: TerminalTab = { id: uid(), layout: { type: "terminal", paneId: pane.id } };
+      // A folder on another tCon (T-44): files, git, search and the board go to that host; its
+      // terminals and Claude sessions run there, so there is no local pane.
+      const remote = isRemotePath(path);
+      const pane = remote ? null : makePane(path, claude, profileId);
+      const tab: TerminalTab | null = pane ? { id: uid(), layout: { type: "terminal", paneId: pane.id } } : null;
       const project: Project = {
         id: uid(),
         name: name || basename(path),
@@ -396,10 +400,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         color: color || nextColor(get().projects),
         profileId: profileId ?? null,
         lastInteracted: Date.now(),
-        panes: { [pane.id]: pane },
-        terminalTabs: [tab],
-        activeTerminalTabId: tab.id,
-        focusedPaneId: pane.id,
+        panes: pane ? { [pane.id]: pane } : {},
+        terminalTabs: tab ? [tab] : [],
+        activeTerminalTabId: tab?.id ?? null,
+        focusedPaneId: pane?.id ?? null,
         editorGroups: [],
         activeEditorGroupId: null,
         editorGroupSizes: [],
@@ -417,9 +421,9 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         order: [...s.order, project.id],
         activeProjectId: project.id,
       }));
-      api.recentTouch(path).catch(() => {});
-      api.fsWatch(path).catch(() => {});
-      spawn(project, pane);
+      if (!remote) api.recentTouch(path).catch(() => {});
+      api.fsWatch(path).catch(() => {}); // for a remote folder this brings the connection up
+      if (pane) spawn(project, pane);
       return project.id;
     },
 
@@ -474,7 +478,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
 
     addTerminal(projectId, { claude, split, command, title, env, ephemeral, background, group }) {
       const project = get().projects[projectId];
-      if (!project) return "";
+      if (!project || isRemotePath(project.rootPath)) return ""; // terminals run on the host (T-44)
       const focused = project.focusedPaneId ? project.panes[project.focusedPaneId] : undefined;
       const extra: Partial<Pane> = {};
       if (title) extra.title = title;
