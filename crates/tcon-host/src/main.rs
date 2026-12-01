@@ -1,6 +1,7 @@
 //! `tcon-host serve …` / `tcon-host token`. See docs/host-api.md.
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use tcon_host::{AppState, Options, REAP_EVERY, router, token};
 
@@ -9,9 +10,12 @@ const USAGE: &str = "tCon headless host (experimental)
 Usage:
   tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]...
                   [--tmux-socket <name>] [--claude <bin>] [--token-file <path>] [--no-terminals]
+                  [--checkouts <dir>] [--checkout-ttl 30m|0|keep]
   tcon-host token [--token-file <path>]
 
---work defaults to $TCON_WORK, then /work. The bearer token lives in ~/.tcon/host-token.
+--work defaults to $TCON_WORK, then /work. Projects registered by git remote are cloned into
+--checkouts (default ~/.tcon/checkouts) when an agent needs them and deleted --checkout-ttl
+after the last agent ended (default 30m; `0` right away, `keep` never), unless work is unpushed. The bearer token lives in ~/.tcon/host-token.
 API: docs/host-api.md in the tCon repository.";
 
 struct Args {
@@ -24,6 +28,27 @@ struct Args {
     tmux_socket: Option<String>,
     claude: String,
     token_file: PathBuf,
+    checkouts: Option<PathBuf>,
+    checkout_ttl: Option<Duration>,
+    allow_local_remotes: bool,
+}
+
+/// `30m`, `90s`, `2h`, `0` (right away) or `keep` (never delete).
+fn parse_ttl(v: &str) -> Result<Option<Duration>, String> {
+    if v == "keep" {
+        return Ok(None);
+    }
+    let (num, unit) = v.split_at(v.find(|c: char| !c.is_ascii_digit()).unwrap_or(v.len()));
+    let n: u64 = num
+        .parse()
+        .map_err(|_| format!("--checkout-ttl {v}: use 30m, 90s, 2h, 0 or keep"))?;
+    let mul = match unit {
+        "" | "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => return Err(format!("--checkout-ttl {v}: use 30m, 90s, 2h, 0 or keep")),
+    };
+    Ok(Some(Duration::from_secs(n * mul)))
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -41,6 +66,9 @@ fn parse_args() -> Result<Args, String> {
         tmux_socket: None,
         claude: "claude".into(),
         token_file: token::default_path(),
+        checkouts: None,
+        checkout_ttl: Some(Duration::from_secs(30 * 60)),
+        allow_local_remotes: false,
     };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -53,6 +81,9 @@ fn parse_args() -> Result<Args, String> {
             "--tmux-socket" => a.tmux_socket = Some(val()?),
             "--claude" => a.claude = val()?,
             "--token-file" => a.token_file = PathBuf::from(val()?),
+            "--checkouts" => a.checkouts = Some(PathBuf::from(val()?)),
+            "--checkout-ttl" => a.checkout_ttl = parse_ttl(&val()?)?,
+            "--allow-local-remotes" => a.allow_local_remotes = true,
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown option: {other}")),
         }
@@ -103,6 +134,9 @@ fn main() {
         tmux_socket: args.tmux_socket,
         claude: args.claude,
         home,
+        checkouts: args.checkouts,
+        checkout_ttl: args.checkout_ttl,
+        allow_local_remotes: args.allow_local_remotes,
     })
     .unwrap_or_else(|e| fail(&e));
 

@@ -6,6 +6,7 @@
 //! - [`tools`]: the tool registry behind the `tcon` CLI, the MCP server and the app socket.
 //! - [`sessions`]: Claude Code session ids per pane, and copying transcripts between accounts.
 //! - [`agent_worktree`]: git worktrees for task agents.
+//! - [`repo`], [`checkout`]: projects by git remote, and clone-on-demand checkouts a server deletes after use.
 //! - [`sync`]: two-way board sync between a local tCon and a host.
 //! - [`osc`], [`limits`]: parsing terminal output (program status, usage-limit messages).
 //! - [`platform`]: the Unix/Windows differences (shell, startup scripts, links, the session hook).
@@ -14,6 +15,7 @@
 pub mod agent;
 pub mod agent_worktree;
 pub mod ansi;
+pub mod checkout;
 pub mod env;
 pub mod fsutil;
 pub mod limits;
@@ -21,6 +23,7 @@ pub mod osc;
 pub mod platform;
 pub mod process;
 pub mod pty;
+pub mod repo;
 pub mod sessions;
 pub mod sync;
 pub mod tasks;

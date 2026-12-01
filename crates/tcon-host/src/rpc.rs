@@ -48,6 +48,10 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("sync_push", sync_push),
     ("sync_status", sync_status),
     ("projects_match", projects_match),
+    ("project_register", project_register),
+    ("project_unregister", project_unregister),
+    ("checkout_status", checkout_status),
+    ("checkout_dispose", checkout_dispose),
 ];
 
 pub async fn rpc(
@@ -456,4 +460,87 @@ fn projects_match(st: &AppState, v: Value) -> Result<Value, ApiError> {
         .collect();
     let found: Vec<&ProjectRef> = sync::matching::find_match(&me, &mine, a.by_name);
     to_json(found)
+}
+
+#[derive(Deserialize)]
+struct RegisterArgs {
+    remote: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UnregisterArgs {
+    id: String,
+    #[serde(default)]
+    delete_board: bool,
+}
+#[derive(Deserialize)]
+struct CheckoutArgs {
+    #[serde(default)]
+    id: Option<String>,
+}
+
+/// Serve a project by its git remote: no clone is made now, only its board folder.
+fn project_register(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RegisterArgs = parse(v)?;
+    let repo =
+        tcon_core::repo::from_remote(&a.remote, a.name.as_deref(), st.checkouts.allow_local)?;
+    let repo = st.checkouts.registry.add(repo)?;
+    let dir = st.checkouts.layout.dir_of(&repo.id);
+    std::fs::create_dir_all(&dir).map_err(|e| ApiError::bad(e.to_string()))?;
+    let root = dir.to_string_lossy().into_owned();
+    st.watchers.ensure(&root);
+    Ok(json!({ "id": repo.id, "name": repo.name, "remote": repo.remote, "root": root }))
+}
+
+/// Stop serving a project. Refuses while an agent uses its clone or the clone holds unpushed
+/// work; the board stays on disk unless `deleteBoard`.
+fn project_unregister(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: UnregisterArgs = parse(v)?;
+    if st.checkouts.registry.find(&a.id).is_none() {
+        return Err(ApiError::not_found(format!(
+            "no registered project {}",
+            a.id
+        )));
+    }
+    st.dispose_checkout(&a.id)
+        .map_err(|why| ApiError::conflict(why.join("; ")))?;
+    st.checkouts.registry.remove(&a.id)?;
+    if a.delete_board {
+        let _ = std::fs::remove_dir_all(st.checkouts.layout.dir_of(&a.id));
+    }
+    Ok(Value::Null)
+}
+
+fn checkout_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CheckoutArgs = parse(v)?;
+    let c = &st.checkouts;
+    let list: Vec<_> = c
+        .registry
+        .load()
+        .into_iter()
+        .filter(|r| a.id.as_ref().is_none_or(|id| *id == r.id))
+        .map(|r| {
+            let dir = c.layout.dir_of(&r.id);
+            tcon_core::checkout::status(&c.layout, &r.id, &|b| {
+                tcon_core::checkout::pr_merged(&dir, b)
+            })
+        })
+        .collect();
+    to_json(list)
+}
+
+/// Delete a project's clone now. It never deletes unpushed or uncommitted work, or a clone an
+/// agent is using; the answer then lists why (409).
+fn checkout_dispose(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CheckoutArgs = parse(v)?;
+    let id = a.id.ok_or_else(|| ApiError::bad("missing id"))?;
+    if st.checkouts.registry.find(&id).is_none() {
+        return Err(ApiError::not_found(format!("no registered project {id}")));
+    }
+    match st.dispose_checkout(&id) {
+        Ok(removed) => Ok(json!({ "disposed": removed })),
+        Err(why) => Err(ApiError::conflict(why.join("; "))),
+    }
 }

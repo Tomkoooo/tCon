@@ -193,7 +193,7 @@ fn fetch(top: &str) {
 
 /// Where a task branch can have landed: the main checkout's HEAD, the local and remote default
 /// branches. The local base may be far behind `origin/<base>` (nobody pulled), so both count.
-fn merge_targets(top: &str) -> Vec<String> {
+pub(crate) fn merge_targets(top: &str) -> Vec<String> {
     let mut out = vec!["HEAD".to_string()];
     let mut push = |r: String| {
         if !out.contains(&r) && ref_exists(top, &r) {
@@ -225,7 +225,7 @@ fn short_ref(r: &str) -> &str {
 /// Is `rev` merged into one of `targets`? Returns where: a plain merge / fast-forward
 /// (ancestor), or a squash merge (the branch's whole diff already is one commit there: a
 /// virtual squash commit on the merge base is checked with `git cherry`).
-fn merged_where(top: &str, rev: &str, targets: &[String]) -> Option<String> {
+pub(crate) fn merged_where(top: &str, rev: &str, targets: &[String]) -> Option<String> {
     for t in targets {
         if git(top, &["merge-base", "--is-ancestor", rev, t]).is_ok() {
             return Some(short_ref(t).to_string());

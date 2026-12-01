@@ -40,6 +40,9 @@ fn env(claude: &str, socket: Option<String>) -> Env {
         tmux_socket: socket,
         claude: claude.into(),
         home: dir.join("home"),
+        checkouts: None,
+        checkout_ttl: Some(std::time::Duration::from_secs(0)),
+        allow_local_remotes: true,
     })
     .unwrap();
     let proj = proj.canonicalize().unwrap().to_string_lossy().into_owned();
@@ -1344,4 +1347,181 @@ async fn sync_commands_serve_only_board_files() {
     assert_eq!(v[0]["root"], e.proj);
     let (_, v) = rpc(&e.st, "projects_match", json!({ "name": "Demo" })).await;
     assert_eq!(v, json!([]));
+}
+
+fn git_in(dir: &Path, args: &[&str]) {
+    let o = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        o.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+}
+
+/// A bare "origin" with one commit, outside the work folder.
+fn bare_origin(e: &Env) -> String {
+    let seed = e.dir.join("seed");
+    fs::create_dir_all(&seed).unwrap();
+    git_in(&seed, &["init", "-q", "-b", "main"]);
+    fs::write(seed.join("a.txt"), "a").unwrap();
+    git_in(&seed, &["add", "."]);
+    git_in(&seed, &["commit", "-q", "-m", "init"]);
+    git_in(&e.dir, &["clone", "-q", "--bare", "seed", "origin.git"]);
+    e.dir.join("origin.git").to_string_lossy().into_owned()
+}
+
+#[tokio::test]
+async fn registered_project_serves_its_board_without_a_clone() {
+    let e = env("claude", None);
+    let origin = bare_origin(&e);
+    for bad in [
+        "https://u:tok@github.com/o/r",
+        "ftp://h/o/r",
+        "ext::sh -c x",
+    ] {
+        let (s, _) = rpc(&e.st, "project_register", json!({ "remote": bad })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let (s, p) = rpc(
+        &e.st,
+        "project_register",
+        json!({ "remote": origin, "name": "far" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{p}");
+    let root = p["root"].as_str().unwrap().to_string();
+    let id = p["id"].as_str().unwrap().to_string();
+
+    let (_, list) = call(
+        &e.st,
+        Request::get("/api/projects")
+            .header("authorization", format!("Bearer {TOKEN}"))
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    let far = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["name"] == "far")
+        .unwrap();
+    assert_eq!(far["checkout"], "none");
+    assert_eq!(far["remote"], id);
+
+    // The board works with no clone, and a folder that isn't registered is still refused.
+    let (s, v) = rpc(&e.st, "tasks_init", json!({ "root": root })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, t) = rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": root, "title": "Remote card", "status": "todo" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{t}");
+    let sibling = Path::new(&root).parent().unwrap().join("other");
+    fs::create_dir_all(&sibling).unwrap();
+    let (s, _) = rpc(&e.st, "tasks_load", json!({ "root": sibling })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let (s, d) = rpc(&e.st, "checkout_dispose", json!({ "id": id })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(d["disposed"], false);
+    let (s, _) = rpc(&e.st, "project_unregister", json!({ "id": id })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(Path::new(&root).join(".tcon").is_dir(), "the board stays");
+}
+
+#[tokio::test]
+async fn agent_clones_on_demand_and_the_clone_goes_away_afterwards() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    Arc::get_mut(&mut e.st).unwrap().runner.stop_grace = Duration::from_millis(300);
+    let origin = bare_origin(&e);
+    let (_, p) = rpc(
+        &e.st,
+        "project_register",
+        json!({ "remote": origin, "name": "far" }),
+    )
+    .await;
+    let root = p["root"].as_str().unwrap().to_string();
+    let id = p["id"].as_str().unwrap().to_string();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": root, "title": "Work", "status": "todo" }),
+    )
+    .await;
+    assert!(!Path::new(&root).join(".git").exists());
+
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": root, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert!(
+        Path::new(&root).join("a.txt").is_file(),
+        "cloned when the agent started"
+    );
+    let (_, st) = rpc(&e.st, "checkout_status", json!({ "id": id })).await;
+    assert_eq!(st[0]["state"], "busy");
+    assert_eq!(st[0]["leases"], json!(["T-1"]));
+    // In use: nothing may delete it, not even the TTL sweep.
+    let (s, why) = rpc(&e.st, "checkout_dispose", json!({ "id": id })).await;
+    assert_eq!(s, StatusCode::CONFLICT, "{why}");
+    e.st.sweep_checkouts();
+    assert!(Path::new(&root).join("a.txt").is_file());
+
+    let (s, v) = rpc(&e.st, "agent_stop", json!({ "root": root, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    // An uncommitted file keeps the clone, and says why.
+    let wt = fs::read_dir(e.dir.join("home/.tcon/worktrees"))
+        .ok()
+        .and_then(|mut d| d.next())
+        .map(|x| x.unwrap().path().join("T-1"));
+    let dirty = wt
+        .filter(|w| w.is_dir())
+        .unwrap_or_else(|| Path::new(&root).to_path_buf())
+        .join("dirty.txt");
+    fs::write(&dirty, "x").unwrap();
+    e.st.sweep_checkouts();
+    assert!(
+        Path::new(&root).join(".git").exists(),
+        "dirty work is never deleted"
+    );
+    let (_, st) = rpc(&e.st, "checkout_status", json!({ "id": id })).await;
+    assert!(
+        st[0]["blockers"][0]
+            .as_str()
+            .unwrap()
+            .contains("uncommitted"),
+        "{st}"
+    );
+    fs::remove_file(&dirty).unwrap();
+
+    e.st.sweep_checkouts();
+    assert!(
+        !Path::new(&root).join(".git").exists(),
+        "clone deleted after the TTL"
+    );
+    assert!(!Path::new(&root).join("a.txt").exists());
+    assert!(
+        Path::new(&root).join(".tcon/tasks/T-1.md").is_file(),
+        "board and card remain"
+    );
 }
