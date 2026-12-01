@@ -20,6 +20,8 @@ Each release's section becomes its GitHub release notes.
 - **The phone app feels live.** Changes from other devices and agents appear within a second without reloading, and after a dead spot, airplane mode or a locked phone the app catches up on what it missed by itself. Moving, editing and adding cards and starting or stopping agents show on screen at once and are undone with a message if the host refuses. A dot in the header shows the connection (live, reconnecting, offline since …), the last boards open instantly from the phone's cache, and a running agent's card streams its output and shows how long it has been running.
 - `tcon-host`: events now carry ids and the host replays missed ones when a client reconnects with `Last-Event-ID` or `?since=` (or sends `resync`); new `agent_watch` command and `agent.output` event for live agent output.
 - On `tcon-host`, planning agents now count against "Agents at a time" like work agents.
+### Changed
+- The phone/web app has its own icon, the tCon mark with an orange "remote" badge, and is named "tCon Remote", so on a Dock, home screen or browser tab you can tell it apart from the desktop app. It also gets a maskable icon for Android home screens and a proper Apple touch icon. Installed copies pick it up after the next reload (reinstall if the old icon stays).
 
 ## [0.4.0-alpha.3] - 2026-11-29
 
