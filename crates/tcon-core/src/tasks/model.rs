@@ -58,6 +58,13 @@ pub struct BoardSettings {
     pub inbox_auto_plan: bool,
     /// Concurrent agents per board; the rest are queued.
     pub max_agents: u32,
+    /// Heavy jobs (builds, tests, installs run through `tcon job --`) allowed at once on the
+    /// machine; 0 = no limit. `1` is the setting for small hosts. A host's `--max-heavy-jobs`
+    /// overrides it for every board.
+    pub heavy_jobs: u32,
+    /// MiB of free memory the queue keeps before it starts another agent:
+    /// 0 = automatic (1500 on machines under 16 GB RAM), -1 = off.
+    pub min_free_mem_mb: i32,
     /// "rolling" (keep max_agents busy) | "batch" (start batch_size, wait for all) |
     /// "parallel-safe" (start non-conflicting groups by the plans' Files lines).
     pub run_mode: String,
@@ -100,6 +107,8 @@ impl Default for BoardSettings {
             pickup_position: "end".into(),
             inbox_auto_plan: false,
             max_agents: 1,
+            heavy_jobs: 0,
+            min_free_mem_mb: 0,
             run_mode: "rolling".into(),
             batch_size: 2,
             paused: false,
@@ -146,6 +155,8 @@ impl BoardSettings {
         self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
         self.review_target = pick(&self.review_target, &["branch", "push-main"]);
         self.max_agents = self.max_agents.clamp(1, 16);
+        self.heavy_jobs = self.heavy_jobs.min(crate::jobs::MAX_SLOTS as u32);
+        self.min_free_mem_mb = self.min_free_mem_mb.clamp(-1, 1_000_000);
         self.batch_size = self.batch_size.clamp(1, 16);
         self
     }

@@ -131,6 +131,21 @@ the host pumps the queue after `tasks_set_queue`, `tasks_save_settings`, `agent_
 `oneShot` starts one task even while the queue is paused. A task that can't start becomes
 `failed` with a log line. Plan streams (approved plans) are not pumped by the host yet.
 
+**Small hosts.** Builds and test suites of parallel agents can swap or OOM a small VM, so the host
+can run one heavy job at a time and keep memory free:
+
+- `tcon-host serve --max-heavy-jobs N` (or the board setting `heavyJobs`; the flag wins on every
+  board, `0` = no limit). Agents wrap builds, tests and installs in `tcon job -- <cmd>`; the command
+  waits for one of N machine-wide slots (lock files in `~/.tcon/locks/heavy/`, shared by every
+  project and board on the machine, freed when the job's process ends). Editing, reading and git are never held.
+- With a limit, agents start under `nice -n 10` (Linux: also `ionice -c3`) and with `TCON_HEAVY_JOBS`,
+  `TCON_TASK`, `CARGO_BUILD_JOBS`, `MAKEFLAGS=-j<n>` and `NODE_OPTIONS=--max-old-space-size=<MB>` set.
+- Planners (`planning`) count against `maxAgents` like work agents on the host.
+- Memory guard: the pump starts no agent while less than `minFreeMemMb` is free (`0` = automatic: 1500 MB on
+  machines under 16 GB RAM, `-1` = off); `queue_pump` then returns the reason for every queued task in `waiting`.
+  "Start next only" ignores it.
+- `tcon job status` / the `jobs_status` tool show who holds a slot and who waits.
+
 **Usage limits.** Every 30 s the host looks at the last 15 lines of each running agent's
 terminal for Claude's limit message. On a hit the task becomes `limited`, the queue is paused
 (unless you had paused it) and `agent.limited` is sent. After the reset time plus a minute

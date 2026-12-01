@@ -426,6 +426,13 @@ pub fn registry() -> Vec<Tool> {
         ),
         clean,
         tool(
+            "jobs_status",
+            "Heavy jobs (builds, tests, installs run with `tcon job --`): who holds a slot on this machine and who waits.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "notify_settings_get",
             "Which notifications this host sends (kinds, defaults, quiet hours) and which devices (phone, web, desktop) get them. Host-wide; a device's own switches are set on the device or with the host API.",
             Read,

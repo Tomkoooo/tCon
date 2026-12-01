@@ -534,6 +534,7 @@ async fn queue_pump_starts_up_to_max_agents_in_tmux() {
     let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
     let mut settings = st["board"]["settings"].clone();
     settings["maxAgents"] = json!(2);
+    settings["minFreeMemMb"] = json!(-1); // the test machine's free memory must not matter
     rpc(
         &e.st,
         "tasks_save_settings",
@@ -829,6 +830,15 @@ async fn approved_plan_stream_runs_in_one_worktree_session() {
         )
         .await;
     }
+    let (_, st0) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+    let mut settings0 = st0["board"]["settings"].clone();
+    settings0["minFreeMemMb"] = json!(-1); // the test machine's free memory must not matter
+    rpc(
+        &e.st,
+        "tasks_save_settings",
+        json!({ "root": r, "settings": settings0 }),
+    )
+    .await;
     fs::create_dir_all(Path::new(&r).join(".tcon/plans")).unwrap();
     fs::write(
         Path::new(&r).join(".tcon/plans/p1.json"),

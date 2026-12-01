@@ -52,6 +52,24 @@ Wait for "Tailscale logged in" and ttyd listening. Then **remove `TS_AUTHKEY`** 
 
 Limits: 3 CPUs, 6 GB RAM, 4096 pids, `no-new-privileges`. Cargo runs with 2 jobs. Do not run two cargo builds at once.
 
+## Small VM (2 CPUs, a few GB of RAM, no Docker)
+
+Parallel agents that all run `cargo build` or `next build` at once make a small machine swap. Run the host with:
+
+```sh
+tcon-host serve --max-heavy-jobs 1
+tcon settings set maxAgents=2        # in each project, or "Agents at a time" in the Run queue panel
+```
+
+What `--max-heavy-jobs 1` does:
+
+- Builds, tests and installs run one at a time across all agents and projects: agents run them as
+  `tcon job -- cargo test`, and the command waits for the slot ("waiting for build slot (held by T-12: cargo test)").
+- Agents start under `nice -n 10` and with fewer build jobs and a smaller Node heap, so the host API stays responsive.
+- The queue starts no new agent while under 1.5 GB of memory is free (board setting `minFreeMemMb`).
+
+Check it with `tcon job status`. See [host API](../host-api.md).
+
 ## First login
 
 Open `https://<TS_HOSTNAME>.<tailnet>.ts.net` and log in with the ttyd credential. You land in tmux. Then run:

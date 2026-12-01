@@ -48,6 +48,10 @@ export interface BoardSettings {
   /** new Inbox cards get a planning agent */
   inboxAutoPlan: boolean;
   maxAgents: number;
+  /** heavy jobs (builds, tests run with `tcon job --`) at a time on the machine; 0 = no limit */
+  heavyJobs: number;
+  /** MiB of free memory the queue keeps before starting another agent: 0 = automatic, -1 = off */
+  minFreeMemMb: number;
   runMode: "rolling" | "batch" | "parallel-safe";
   batchSize: number;
   /** queue stopped: running agents finish, none start */
@@ -79,6 +83,8 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   pickupPosition: "end",
   inboxAutoPlan: false,
   maxAgents: 1,
+  heavyJobs: 0,
+  minFreeMemMb: 0,
   runMode: "rolling",
   batchSize: 2,
   paused: false,

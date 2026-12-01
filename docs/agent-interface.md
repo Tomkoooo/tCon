@@ -16,6 +16,7 @@ tcon tasks list --status todo          tcon queue add T-12 T-13 --position front
 tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 ```
 
+- `tcon job [--label TEXT] -- <command…>` runs a build, test suite or install when a heavy-job slot is free (board setting `heavyJobs`, host flag `--max-heavy-jobs`); `tcon job status` is the `jobs_status` tool. It is a command, not a registry tool, because it starts a process and waits.
 - `tcon doctor` checks the project, the skill version, `tcon` on PATH, the MCP registration and the app socket, prints the fix for each problem and exits 1 if something is broken (`--json` for agents). The skill tells agents to run it when a call fails.
 - Install in Settings → Claude integration: **Install** links `~/.local/bin/tcon` to the app
   (no sudo, never overwrites a real file). **Add MCP server to Claude** runs
@@ -74,6 +75,7 @@ with the same task and agent operations.
 | `agent_status` | read | file | tasks with an active agent |
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
+| `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
 | `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
@@ -93,6 +95,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
+| Heavy jobs and memory guard: Run queue panel, board settings `heavyJobs` / `minFreeMemMb` | `jobs_status`, `board_settings_get`, `board_settings_set`; running a job is the CLI `tcon job -- <cmd>` (it starts a process, so it is not a registry tool) |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
 | Notifications: kinds, quiet hours, test (phone menu, Settings → Notifications) | `notify_settings_get`, `notify_settings_set`, `notify_test` |
