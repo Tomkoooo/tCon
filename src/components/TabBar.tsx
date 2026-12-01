@@ -9,6 +9,8 @@ import { confirmProjectEditors } from "./editor/editorActions";
 import { Icon } from "./icons";
 import { halfOf, insertIndex, startTabDrag } from "./workbench/tabDrag";
 import { addToFolder, FolderButtons, folderMenuItems } from "./ProjectFolders";
+import "../remote/hosts.css";
+import { STATE_LABEL, useHostOf } from "../remote/hosts";
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(Date.now());
@@ -93,6 +95,7 @@ function Tab({ project }: { project: Project }) {
   const status = projectStatus(project, statuses);
   const profile = profiles.find((p) => p.id === project.profileId);
   const badge = project.accountLabel || profile?.name;
+  const host = useHostOf(project.rootPath);
   const paneCount = Object.keys(project.panes).length;
   const attention = Object.keys(project.panes).filter((id) => statuses[id]?.state === "blocked").length;
 
@@ -197,6 +200,12 @@ function Tab({ project }: { project: Project }) {
           )
         )}
         {git?.dirty && <span className="tab-dirty" title="Uncommitted changes" />}
+        {host && (
+          <span className="tab-badge remote" title={`On ${host.name}: ${STATE_LABEL[host.state]}`}>
+            <span className={`host-dot ${host.state}`} />
+            {host.name}
+          </span>
+        )}
         {badge && (
           <span className="tab-badge" style={{ ["--badge-color" as string]: profile?.color }}>
             {badge}

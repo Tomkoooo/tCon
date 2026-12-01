@@ -5336,6 +5336,7 @@ dependencies = [
  "chrono",
  "dirs 7.0.0",
  "drag",
+ "futures-util",
  "getrandom 0.3.4",
  "git2",
  "notify",
@@ -5344,7 +5345,9 @@ dependencies = [
  "objc2-foundation",
  "parking_lot 0.13.0",
  "portable-pty",
+ "reqwest",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -5359,6 +5362,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tcon-core",
  "tcon-host",
+ "tokio",
  "uuid",
 ]
 

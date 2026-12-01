@@ -198,7 +198,7 @@ Use the session token like the host token. Scopes per command:
 | --- | --- |
 | `view` | `tasks_load`, `agent_status`, `GET /api/projects`, `/api/events`, the desktop's read commands |
 | `tasks` | board writes (`task_*`, `tasks_init`, `tasks_set_queue`), `agent_start/stop/resume`, `queue_pump`; task patches limited to title, status, priority, labels, description, log and `agent: queued \| idle` |
-| `terminal` | `agent_tail`, `tasks_save_settings` (board settings hold shell commands), `GET /api/term` |
+| `terminal` | `agent_tail`, `tasks_save_settings` (board settings hold shell commands), `GET /api/term`, the desktop's `fs_write_text` (`path`, `content`; existing files only) |
 
 ## Static files
 

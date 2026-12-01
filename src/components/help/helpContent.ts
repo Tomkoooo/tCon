@@ -558,6 +558,12 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Settings → Remote lets your phone or another computer use this tCon over loopback or your tailnet. Off by default. Pair a device once and pick View, Tasks or Terminal; Revoke or Disconnect all at any time. Keys: remote.enabled, remote.bind, remote.port, remote.keepAwake.",
         action: { label: "Remote", settings: "remote" },
       },
+      {
+        title: "Remote hosts",
+        how: "Settings → Remote hosts opens a project that lives on another tCon: pair with its pairing link, then Open project…. Files, git, search and the board work here; Claude sessions and terminals stay on the host.",
+        commands: ["tcon.connectRemoteHost"],
+        action: { label: "Remote hosts", settings: "remote-hosts" },
+      },
     ],
   },
   {

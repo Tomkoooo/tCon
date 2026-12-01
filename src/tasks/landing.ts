@@ -8,6 +8,7 @@ import { busyBranches, formatKb, groupByPr, landingOrder, prAction } from "./lan
 import { notifyTask } from "../notify";
 import { useTheming } from "../theming/store";
 import type { Task, TaskPatch } from "./types";
+import { isRemotePath } from "../remote/paths";
 
 export const AUTO_CLEANUP_SETTING = "tasks.autoCleanup";
 const POLL_MS = 2 * 60 * 1000;
@@ -149,7 +150,8 @@ export function installLandingRuntime(): () => void {
     })();
   });
   const timer = window.setInterval(() => {
-    for (const root of Object.keys(useTasks.getState().boards)) if (projectForRoot(root)) void checkPullRequests(root);
+    for (const root of Object.keys(useTasks.getState().boards))
+      if (projectForRoot(root) && !isRemotePath(root)) void checkPullRequests(root);
   }, POLL_MS);
   return () => {
     installed = false;
