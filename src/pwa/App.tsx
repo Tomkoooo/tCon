@@ -7,6 +7,8 @@ import { startEvents, usePwa } from "./store";
 import { ConnBanner, Toasts } from "./ui";
 import { TokenSetup } from "./Token";
 import { startNotifications } from "./notify";
+import { Settings } from "./Settings";
+import { refreshHostAppearance } from "./theme";
 
 export default function App() {
   const route = useRoute();
@@ -16,6 +18,7 @@ export default function App() {
     startEvents();
     startNotifications();
     void usePwa.getState().loadAll();
+    void refreshHostAppearance();
   }, [needToken]);
 
   if (needToken) return <TokenSetup />;
@@ -27,6 +30,7 @@ export default function App() {
       {route.page === "needs" && <Needs key={route.root ?? ""} root={route.root} />}
       {route.page === "list" && <DashList kind={route.kind} />}
       {route.page === "board" && <Board key={route.root + (route.col ?? "")} root={route.root} col={route.col} />}
+      {route.page === "settings" && <Settings />}
       {route.page === "card" && <Card key={route.root + route.id} root={route.root} id={route.id} />}
       <Toasts />
     </div>

@@ -64,6 +64,9 @@ export function Menu() {
             Refresh all
           </button>
           <NotifySettings />
+          <a className="btn wide" href={hrefs.settings} onClick={() => setOpen(false)}>
+            Settings
+          </a>
           <button
             type="button"
             className="btn wide danger"

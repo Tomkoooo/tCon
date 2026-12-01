@@ -22,6 +22,7 @@ use futures_util::{Stream, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::services::{ServeDir, ServeFile};
 
+pub mod appearance;
 pub mod auth;
 pub mod error;
 pub mod events;
@@ -59,6 +60,8 @@ pub struct AppState {
     pub notifier: Arc<notify::Notifier>,
     /// One pump at a time, so two triggers never start the same task twice.
     pub limits: limits::Limits,
+    /// Home folder (`~/.tcon/settings.json` lives under it).
+    pub home: PathBuf,
     asked_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     /// Tasks `restore` already tried to resume automatically (once per run).
     tried_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
@@ -95,7 +98,8 @@ impl AppState {
             runner,
             watches: Default::default(),
             notifier,
-            limits: limits::Limits::new(o.home),
+            limits: limits::Limits::new(o.home.clone()),
+            home: o.home,
             asked_resume: Default::default(),
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
@@ -210,6 +214,10 @@ async fn list_projects(State(st): State<Arc<AppState>>) -> Json<Vec<projects::Pr
     Json(projects::list(&st.work))
 }
 
+async fn appearance(State(st): State<Arc<AppState>>) -> Json<appearance::Appearance> {
+    Json(appearance::read(&st.home))
+}
+
 #[derive(serde::Deserialize)]
 struct EventsQuery {
     since: Option<String>,
@@ -276,6 +284,7 @@ async fn api_not_found() -> ApiError {
 pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
     let api = Router::new()
         .route("/projects", get(list_projects))
+        .route("/appearance", get(appearance))
         .route("/rpc/{cmd}", post(rpc::rpc))
         .route("/events", get(events))
         .fallback(api_not_found)

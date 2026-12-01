@@ -23,6 +23,7 @@ Anyone with the token has full access to your boards and agents. Do not send it 
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
+- **Settings** (menu) picks the theme for this device: the same themes as the desktop, or **System** to follow the phone's light/dark mode. Until you pick one, the app uses the host's desktop theme. The choice stays on this device only.
 - **Open terminal** on a running agent opens the agent's tmux session in the web terminal. Use it to approve a prompt or type an answer.
 
 The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.
