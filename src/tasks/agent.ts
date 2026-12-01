@@ -22,6 +22,7 @@ import { useTheming } from "../theming/store";
 import { create } from "zustand";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset } from "../accountRotation";
+import { unblockStep } from "./unblock";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -54,6 +55,8 @@ export interface AgentView { kind: AgentViewKind; label: string; title: string }
 export function agentView(task: Task, pane: PaneStatus | undefined, alive: boolean): AgentView {
   const a = task.agent;
   if (alive && pane?.state === "blocked") return { kind: "blocked", label: "Needs you", title: `Claude is waiting for you${pane.kind ? ` (${pane.kind})` : ""}${pane.msg ? ` — ${pane.msg}` : ""}` };
+  // The user answered and Claude carries on, but the file may still say blocked (T-92).
+  if (a === "blocked" && alive && pane?.state === "working") return { kind: "working", label: "Working", title: pane.title || "Claude is working on this task" };
   if (a === "blocked") return { kind: "blocked", label: "Blocked", title: "The agent is blocked and asked a question (see the progress log)" };
   if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return { kind: "failed", label: "Failed", title: "The agent failed — see the progress log" };
   if (a === "queued") return { kind: "queued", label: "Queued", title: "Waiting for a free agent slot" };
@@ -927,6 +930,41 @@ function schedulePlan(root: string, ids: string[]) {
   planBuffer.set(root, cur);
 }
 
+/** Blocked agents whose pane was seen waiting for the user, keyed `root|id`, and pending unblocks. */
+const seenWaiting = new Set<string>();
+const unblockTimers = new Map<string, number>();
+
+/** Set `agent: running` again once a blocked agent's pane works on after the user answered. */
+function checkUnblock() {
+  const statuses = useWorkspace.getState().statuses;
+  const live = new Set<string>();
+  for (const [root, b] of Object.entries(useTasks.getState().boards)) {
+    for (const t of b?.state?.tasks ?? []) {
+      const key = `${root}|${t.id}`;
+      const pane = livePane(t);
+      const step = unblockStep(t.agent, !!pane, pane ? statuses[pane]?.state : undefined, seenWaiting.has(key));
+      if (step === "forget") continue;
+      live.add(key);
+      if (step === "seen") {
+        seenWaiting.add(key);
+        window.clearTimeout(unblockTimers.get(key));
+        unblockTimers.delete(key);
+      } else if (step === "unblock" && !unblockTimers.has(key)) {
+        unblockTimers.set(key, window.setTimeout(() => {
+          unblockTimers.delete(key);
+          const cur = taskById(root, t.id);
+          const p = cur && livePane(cur);
+          if (!cur || cur.agent !== "blocked" || !p || useWorkspace.getState().statuses[p]?.state !== "working") return;
+          seenWaiting.delete(key);
+          void useTasks.getState().update(root, t.id, { agent: "running", log: "Unblocked — continuing after your answer" });
+        }, 1500));
+      }
+    }
+  }
+  for (const key of [...seenWaiting]) if (!live.has(key)) seenWaiting.delete(key);
+  for (const [key, timer] of unblockTimers) if (!live.has(key)) { window.clearTimeout(timer); unblockTimers.delete(key); }
+}
+
 let runtimeInstalled = false;
 /** Auto-pickup prompts, queue pumping and pane-death reaping. Call once (TasksHost). */
 export function installAgentRuntime(): () => void {
@@ -995,6 +1033,14 @@ export function installAgentRuntime(): () => void {
     void onAccountSwitch(was);
   });
 
+  // A blocked agent working again after the user's answer gets unblocked.
+  const offUnblockWs = useWorkspace.subscribe((s, prev) => {
+    if (s.statuses !== prev.statuses) checkUnblock();
+  });
+  const offUnblockTasks = useTasks.subscribe((s, prev) => {
+    if (s.boards !== prev.boards) checkUnblock();
+  });
+
   // New usage readings (or a reset) can lift or start a hold.
   const offUsage = useAccounts.subscribe((s, prev) => {
     if (s.usage === prev.usage && s.activeId === prev.activeId) return;
@@ -1010,6 +1056,10 @@ export function installAgentRuntime(): () => void {
     offLoad();
     offWs();
     offAcct();
+    offUnblockWs();
+    offUnblockTasks();
+    for (const t of unblockTimers.values()) window.clearTimeout(t);
+    unblockTimers.clear();
     void offLimit.then((f) => f());
     window.clearTimeout(timer);
   };
