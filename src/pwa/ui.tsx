@@ -3,6 +3,7 @@ import { Icon, type IconName } from "../components/icons";
 import type { Task } from "../tasks/types";
 import { agentLabel } from "./board";
 import { reconnect, useHostUi } from "./host";
+import { reloadNow, useUpdate } from "./update";
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
@@ -146,6 +147,17 @@ export function ConnBanner() {
       {online ? "Host unreachable, retrying…" : "You're offline — check Tailscale."} Changes made meanwhile arrive when
       it's back.
     </div>
+  );
+}
+
+/** A newer web app is on the host but something is open: reload when the person is ready. */
+export function UpdateBanner() {
+  const ready = useUpdate((s) => s.ready);
+  if (!ready) return null;
+  return (
+    <button type="button" className="banner banner-update" onClick={reloadNow}>
+      New version — tap to reload
+    </button>
   );
 }
 

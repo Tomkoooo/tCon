@@ -81,6 +81,17 @@ with the same task and agent operations.
 | `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
 
+## Host-only operations
+
+`tcon-host` (the headless server, [host API](host-api.md)) is not the desktop app, so these are not registry tools. Agents on the host reach them through the `tcon-host` command, and remote clients through the host's RPC (`POST /api/rpc/<command>`):
+
+| Operation | Command line | Host RPC | Does |
+| --- | --- | --- | --- |
+| Version and update state | `tcon-host --version`, `tcon-host update --check` | `host_info`, `GET /api/info` | running version, web app version, latest release, update state |
+| Update or roll back the host | `tcon-host update --apply` / `--rollback` | `host_update` `{action: check\|apply\|rollback}` | download, verify and swap the binary and phone app; the host restarts, agents keep running in tmux |
+
+Why not registry tools: the registry runs in the desktop app (`tcon` CLI, MCP, socket), which updates through its own updater. The host updater only exists on a host. `host.update_available` and `host.updated` events announce it. See [Update](self-hosting/updating.md).
+
 ## Feature inventory (UI → registry)
 
 Every board, queue and agent action in the interface, and where it stands.

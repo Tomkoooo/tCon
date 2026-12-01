@@ -17,6 +17,10 @@ name: Release
 # 0.y.z-alpha.N) are published as normal releases and auto-update. From 1.0 on, versions with a
 # prerelease tag (1.2.0-beta.1) are published as GitHub prereleases and are not auto-updated.
 #
+# The headless host (tcon-host) is released too: `host` builds its binaries (Linux x86_64/aarch64,
+# macOS universal) and the phone app archive (tcon-web.tar.gz); `publish` lists them with their sha256
+# in host-latest.json, which `tcon-host update` reads (docs/self-hosting/updating.md).
+#
 # Secrets:
 #   TAURI_SIGNING_PRIVATE_KEY           required; the updater key (~/.tauri/tcon-updater.key)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  optional; empty for the current key
@@ -223,9 +227,92 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1 | grep -E 'Signature|Sealed Resources'
 
+  # The headless host: one binary per platform + the phone app, uploaded to the same draft release.
+  host:
+    name: Host (${{ matrix.name }})
+    needs: [check, prepare]
+    if: needs.check.outputs.exists == 'false'
+    permissions:
+      contents: write # upload the host assets to the draft release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04 runners keep the glibc requirement low enough for Debian 12 / Ubuntu 22.04 VMs.
+          - name: Linux x86_64
+            platform: ubuntu-22.04
+            key: linux-x86_64
+          - name: Linux aarch64
+            platform: ubuntu-22.04-arm
+            key: linux-aarch64
+          - name: macOS universal
+            platform: macos-latest
+            key: darwin-universal
+          - name: Web app
+            platform: ubuntu-22.04
+            key: web
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.key == 'web'
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        if: matrix.key != 'web'
+        with:
+          toolchain: stable
+          targets: ${{ matrix.key == 'darwin-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: matrix.key != 'web'
+        with:
+          key: host-${{ matrix.key }}
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          case "${{ matrix.key }}" in
+            web)
+              npm ci --ignore-scripts
+              npm run build:pwa
+              tar -czf out/tcon-web.tar.gz -C dist-pwa .
+              ;;
+            darwin-universal)
+              cargo build --release -p tcon-host --target aarch64-apple-darwin
+              cargo build --release -p tcon-host --target x86_64-apple-darwin
+              lipo -create -output out/tcon-host-darwin-universal \
+                target/aarch64-apple-darwin/release/tcon-host target/x86_64-apple-darwin/release/tcon-host
+              ;;
+            *)
+              cargo build --release -p tcon-host
+              cp target/release/tcon-host "out/tcon-host-${{ matrix.key }}"
+              ;;
+          esac
+          for f in out/tcon-host-*; do
+            [ -e "$f" ] || continue
+            chmod +x "$f"
+            # the binary must run and report this release's version, or `tcon-host update` refuses it
+            "$f" --version
+          done
+
+      - name: Upload to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.check.outputs.version }}
+        run: gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+
   publish:
-    name: Publish release + updater manifest
-    needs: [check, prepare, build]
+    name: Publish release + updater manifests
+    needs: [check, prepare, build, host]
     if: needs.check.outputs.exists == 'false'
     runs-on: ubuntu-latest
     permissions:
@@ -270,6 +357,22 @@ jobs:
           jq -n --arg v "$VERSION" --rawfile notes "$RUNNER_TEMP/notes.md" --argjson p "$platforms" \
             '{version: $v, notes: $notes, pub_date: (now | todate), platforms: $p}' > "$RUNNER_TEMP/latest.json"
           gh release upload "$tag" "$RUNNER_TEMP/latest.json" --clobber --repo "$GITHUB_REPOSITORY"
+
+          # host-latest.json: what `tcon-host update` reads (version, notes, url + sha256 per asset)
+          hdir="$RUNNER_TEMP/host"
+          mkdir -p "$hdir"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'tcon-host-*' --pattern 'tcon-web.tar.gz' --dir "$hdir"
+          assets='{}'
+          for key in linux-x86_64 linux-aarch64 darwin-universal web; do
+            if [ "$key" = web ]; then file=tcon-web.tar.gz; else file="tcon-host-$key"; fi
+            [ -f "$hdir/$file" ] || { echo "::error::$file is missing from the release"; exit 1; }
+            sum=$(sha256sum "$hdir/$file" | cut -d' ' -f1)
+            assets=$(jq --arg k "$key" --arg url "$base/$file" --arg sha "$sum" \
+              '. + {($k): {url: $url, sha256: $sha}}' <<<"$assets")
+          done
+          jq -n --arg v "$VERSION" --rawfile notes "$RUNNER_TEMP/notes.md" --argjson a "$assets" \
+            '{version: $v, notes: $notes, assets: $a}' > "$RUNNER_TEMP/host-latest.json"
+          gh release upload "$tag" "$RUNNER_TEMP/host-latest.json" --clobber --repo "$GITHUB_REPOSITORY"
 
           if [ "$PRERELEASE" = "true" ]; then
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --notes-file "$RUNNER_TEMP/notes.md"

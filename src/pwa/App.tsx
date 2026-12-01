@@ -4,7 +4,8 @@ import { Board, Card, Needs, Projects } from "./screens";
 import { useHostUi } from "./host";
 import { useRoute } from "./route";
 import { startEvents, usePwa } from "./store";
-import { ConnBanner, Toasts } from "./ui";
+import { ConnBanner, Toasts, UpdateBanner } from "./ui";
+import { startUpdateWatch } from "./update";
 import { TokenSetup } from "./Token";
 import { startNotifications } from "./notify";
 import { Settings } from "./Settings";
@@ -17,6 +18,7 @@ export default function App() {
     if (needToken) return;
     startEvents();
     startNotifications();
+    startUpdateWatch();
     void usePwa.getState().loadAll();
     void refreshHostAppearance();
   }, [needToken]);
@@ -26,6 +28,7 @@ export default function App() {
     <div className="shell">
       <ConnBanner />
       {route.page === "home" && <Dashboard />}
+      <UpdateBanner />
       {route.page === "projects" && <Projects />}
       {route.page === "needs" && <Needs key={route.root ?? ""} root={route.root} />}
       {route.page === "list" && <DashList kind={route.kind} />}

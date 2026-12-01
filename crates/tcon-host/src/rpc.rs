@@ -41,6 +41,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("notify_test", notify_test),
     ("notify_settings_get", notify_settings_get),
     ("notify_settings_set", notify_settings_set),
+    ("host_info", host_info),
+    ("host_update", crate::selfupdate::host_update),
 ];
 
 pub async fn rpc(
@@ -444,4 +446,9 @@ fn dashboard_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
         &projects,
         &a.thresholds.unwrap_or_default(),
     ))
+}
+
+/// Versions and update state (the same as `GET /api/info`).
+fn host_info(st: &AppState, _: Value) -> Result<Value, ApiError> {
+    Ok(st.info())
 }

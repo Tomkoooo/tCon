@@ -3,22 +3,47 @@ import react from "@vitejs/plugin-react";
 import { fileIcons } from "./vite-plugin-file-icons";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
+// @ts-expect-error type error without @types/node package
+import { readFileSync, writeFileSync } from "node:fs";
+import type { Plugin } from "vite";
 const host = process.env.TAURI_DEV_HOST;
 
 // The phone web app (`vite build --mode pwa`, `vite --mode pwa`): its own root (pwa/), output in
 // dist-pwa/, no Tauri plugins. In dev, /api is proxied to a local tcon-host (start it with
 // `--allow-origin http://localhost:5173`). scripts/check-pwa.mjs checks the output.
-const pwaConfig = () => ({
+const appVersion = (): string => JSON.parse(readFileSync("package.json", "utf8")).version;
+
+// Stamps the app version into the phone app: `__TCON_VERSION__` in the code, a <meta> in index.html,
+// the cache name in sw.js and dist-pwa/version.json (which tcon-host reports as `webVersion`, so
+// installed copies know when the host serves something newer). scripts/check-pwa.mjs verifies it.
+const stampVersion = (version: string): Plugin => {
+  let outDir = "";
+  return {
+    name: "tcon-stamp-version",
+    configResolved: (c) => {
+      outDir = c.build.outDir.startsWith("/") ? c.build.outDir : `${c.root}/${c.build.outDir}`;
+    },
+    transformIndexHtml: () => [{ tag: "meta", attrs: { name: "tcon-version", content: version }, injectTo: "head" }],
+    closeBundle() {
+      const sw = `${outDir}/sw.js`;
+      writeFileSync(sw, readFileSync(sw, "utf8").replaceAll("__TCON_VERSION__", version));
+      writeFileSync(`${outDir}/version.json`, JSON.stringify({ version }) + "\n");
+    },
+  };
+};
+
+const pwaConfig = (build: boolean) => ({
   root: "pwa",
-  plugins: [react()],
+  define: { __TCON_VERSION__: JSON.stringify(build ? appVersion() : "dev") },
+  plugins: [react(), ...(build ? [stampVersion(appVersion())] : [])],
   build: { outDir: "../dist-pwa", emptyOutDir: true },
   server: { port: 5173, proxy: { "/api": process.env.TCON_HOST_URL ?? "http://127.0.0.1:8787" } },
 });
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) =>
+export default defineConfig(({ mode, command }) =>
   mode === "pwa"
-    ? pwaConfig()
+    ? pwaConfig(command === "build")
     : {
         plugins: [react(), fileIcons()],
 
