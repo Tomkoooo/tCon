@@ -90,6 +90,7 @@ folder name, non-alphanumerics replaced by `_`). The task's `pane` field is set 
 | `agent_resume` | `root, id, prompt?: string` | `AgentInfo` |
 | `agent_status` | `root` | `AgentInfo[]` (every task with a host agent or a live session) |
 | `agent_tail` | `root, id, lines?: number` (default 200, max 2000) | `{ text: string }` |
+| `agent_watch` | `root, id` | `{ text: string }` (the last 60 lines now; `""` when no agent runs) |
 | `queue_pump` | `root, oneShot?: boolean` | `{ started: string[], failed: [id, reason][], waiting: { [id]: reason } }` |
 
 ```ts
@@ -114,6 +115,9 @@ interface AgentInfo {
 - **resume**: `claude --resume <session> '<prompt>'` in a new tmux session (in the task's
   worktree if it has one). Needs a Claude session id on the task.
 - **tail**: the last lines of the agent's terminal (`tmux capture-pane`), plain text.
+- **watch**: for the next 20 s the host tails the agent once a second and sends `agent.output`
+  events whenever the text changed. Call it again every ~10 s while the output is on screen;
+  nothing is tailed once nobody renews. Use it for an open card instead of polling `agent_tail`.
 
 Every 30 s the host checks its agents: a task with `agent: running`, `blocked` or `planning`
 whose `pane` is a `tmux:` session that no longer exists becomes `interrupted` (planners:
@@ -144,8 +148,21 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 
 | Event | Data |
 | --- | --- |
+| `hello` | `{}`: first event of a connection without a resume point; its `id` is where to resume from |
 | `board-changed` | `{ "root": "/work/tCon" }`: files under `.tcon/` changed (debounced 300 ms); reload with `tasks_load` |
 | `agent` | `{ "root", "id", "state" }`: the host started, stopped, resumed or reaped an agent; `state` is the new `agent` value |
+| `agent.started`, `agent.exited`, `agent.limited`, `agent.resumed`, `agent.interrupted` | `{ "root", "id", … }`: agent terminal and usage-limit changes |
+| `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
+| `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
+| `resync` | `{}`: the host can't replay what this client missed; reload everything (`/api/projects` + `tasks_load`) |
+
+**Resuming.** Every event except `agent.output` and `resync` has an `id:` (increasing; a new
+host run starts above the old one's). The host keeps the last 1024 events. Reconnect with
+`Last-Event-ID: <id>` (browsers send it on their own retries) or `?since=<id>` (for a new
+`EventSource`): the host first sends the events after that id, in order, then live ones, so
+nothing is missed and nothing needs reloading. When the id is older than the journal, comes
+from an earlier host run, or the client fell too far behind on a live stream, it gets `resync`
+instead. `agent.output` is never replayed (the next one carries the current text anyway).
 
 ## Static files
 

@@ -21,4 +21,6 @@ export const hostApi = {
   resume: (root: string, id: string, prompt?: string) => invoke<AgentInfo>("agent_resume", { root, id, prompt }),
   status: (root: string) => invoke<AgentInfo[]>("agent_status", { root }),
   tail: (root: string, id: string, lines = 40) => invoke<{ text: string }>("agent_tail", { root, id, lines }),
+  /** `agent.output` events for this card for 20 s (renew every 10 s); returns the current tail. */
+  watch: (root: string, id: string) => invoke<{ text: string }>("agent_watch", { root, id }),
 };

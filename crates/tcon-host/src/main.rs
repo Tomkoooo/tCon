@@ -115,6 +115,16 @@ fn main() {
                 let _ = tokio::task::spawn_blocking(move || s.sweep()).await;
             }
         });
+        let s = st.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(tcon_host::OUTPUT_EVERY);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let s = s.clone();
+                let _ = tokio::task::spawn_blocking(move || s.tail_watched()).await;
+            }
+        });
         let listener = tokio::net::TcpListener::bind(bind)
             .await
             .unwrap_or_else(|e| fail(&format!("can't listen on {bind}: {e}")));

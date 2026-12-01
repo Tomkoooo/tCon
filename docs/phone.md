@@ -25,7 +25,13 @@ Anyone with the token has full access to your boards and agents. Do not send it 
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
 - **Open terminal** on a running agent opens the agent's tmux session in the web terminal. Use it to approve a prompt or type an answer.
 
-The board updates live. A change from the desktop or an agent shows up within a second.
+The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.
+
+- **The dot in the header** says how the live connection is: green **Live**, yellow **Reconnecting…**, red **Offline since 14:02**. Tap it while it's not green to reconnect right away.
+- **Short drops don't lose anything.** After a dead spot, airplane mode or a locked phone, the app reconnects by itself and catches up on what happened meanwhile. Coming back to the app reconnects at once.
+- **Your changes show up at once.** Moving, editing or adding a card, and starting or stopping an agent, update the screen before the host answers. If the host refuses or can't be reached, the change is undone and a message says why.
+- **The last boards are kept on the phone**, so the app opens instantly on what you saw last and then updates.
+- **A running agent's card** shows its terminal output live, how long the agent has been running and its plan phase.
 
 ## Troubleshooting
 

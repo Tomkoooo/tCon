@@ -1,8 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  addTask,
   agentLabel,
+  agentSince,
+  applyMove,
+  applyPatch,
   blockedQuestion,
+  elapsed,
+  extraKey,
+  isPending,
+  pendingTask,
   canResume,
   canStart,
   canStop,
@@ -126,4 +134,53 @@ test("sections, blocked question, terminal text", () => {
   assert.deepEqual(lastLines("a\n\nb  \nc\n", 2), ["b", "c"]);
   assert.equal(tmuxSession("tmux:tcon-x-T-1"), "tcon-x-T-1");
   assert.equal(tmuxSession("abc"), "");
+});
+
+const laneIds = (s: BoardState) => Object.fromEntries(groupBoard(s).map((l) => [l.id, l.tasks.map((t) => t.id)]));
+
+test("optimistic move puts the card where the host will", () => {
+  const before = state([mk("T-1"), mk("T-2"), mk("T-3", { status: "review" })], { todo: ["T-2", "T-1"] });
+  const after = applyMove(before, "T-1", "review", 0);
+  assert.deepEqual(laneIds(after).todo, ["T-2"]);
+  assert.deepEqual(laneIds(after).review, ["T-1", "T-3"]);
+  assert.equal(after.tasks.find((t) => t.id === "T-1")!.status, "review");
+  // index past the end appends; the input is untouched (rollback = keep the old object)
+  assert.deepEqual(laneIds(applyMove(before, "T-2", "review", 99)).review, ["T-3", "T-2"]);
+  assert.deepEqual(laneIds(before).todo, ["T-2", "T-1"]);
+  assert.equal(before.tasks[0].status, "todo");
+  // reorder inside a column
+  assert.deepEqual(laneIds(applyMove(before, "T-1", "todo", 0)).todo, ["T-1", "T-2"]);
+  assert.equal(applyMove(before, "T-9", "done", 0), before);
+});
+
+test("optimistic edit and create", () => {
+  const before = state([mk("T-1"), mk("T-2")]);
+  const edited = applyPatch(before, "T-1", { title: "New", priority: "high" });
+  assert.equal(edited.tasks[0].title, "New");
+  assert.equal(edited.tasks[0].priority, "high");
+  assert.equal(before.tasks[0].title, "T-1");
+  const moved = applyPatch(before, "T-2", { status: "done" });
+  assert.deepEqual(laneIds(moved).done, ["T-2"]);
+
+  const p = pendingTask(1, "Draft", "d", "inbox");
+  assert.ok(isPending(p) && !isPending(mk("T-1")));
+  const added = addTask(before, p);
+  assert.deepEqual(laneIds(added).inbox, ["~1"]);
+  assert.equal(before.tasks.length, 2);
+});
+
+test("agent run start and elapsed time", () => {
+  const log = (lines: string[]) => `## Plan\nx\n\n## Progress log\n${lines.join("\n")}\n`;
+  const s = agentSince(
+    log(["- 2026-12-01 10:00 — Started", "- 2026-12-01 10:30 — Plan written", "- 2026-12-01 11:05 — Resumed"]),
+  );
+  assert.deepEqual(s, new Date(2026, 11, 1, 11, 5));
+  assert.equal(agentSince(log(["- 2026-12-01 10:00 — Plan written"])), null);
+  assert.equal(agentSince(""), null);
+  assert.equal(elapsed(45_000), "45 s");
+  assert.equal(elapsed(12 * 60_000 + 5000), "12 min");
+  assert.equal(elapsed(125 * 60_000), "2 h 5 min");
+  assert.equal(elapsed(-5), "0 s");
+  assert.equal(extraKey(mk("T-1", { extra: [["phase", "2"]] }), "phase"), "2");
+  assert.equal(extraKey(mk("T-1"), "phase"), "");
 });

@@ -32,6 +32,7 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_resume", agent_resume),
     ("agent_status", agent_status),
     ("agent_tail", agent_tail),
+    ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
 ];
 
@@ -231,6 +232,20 @@ fn agent_tail(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let text = st
         .runner
         .tail(&st.root(&a.root)?, &a.id, a.lines.unwrap_or(DEFAULT_TAIL))?;
+    Ok(json!({ "text": text }))
+}
+/// Watch a card's agent output: `agent.output` events for 20 s (renew to keep them coming).
+/// Returns the current tail right away ("" when no agent runs).
+fn agent_watch(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: IdArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    st.watches.renew(&root, &a.id);
+    let text = st
+        .runner
+        .tail(&root, &a.id, crate::watch::OUTPUT_LINES)
+        .unwrap_or_default();
+    // the client has this text now; the next event only comes when it changes
+    st.watches.changed(&(root.clone(), a.id.clone()), &text);
     Ok(json!({ "text": text }))
 }
 

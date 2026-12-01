@@ -1,8 +1,8 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../components/icons";
 import type { Task } from "../tasks/types";
 import { agentLabel } from "./board";
-import { useHostUi } from "./host";
+import { reconnect, useHostUi } from "./host";
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
@@ -74,13 +74,77 @@ export function Toasts() {
   );
 }
 
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** Live-stream state for the header: live / reconnecting / offline since HH:MM. */
+export function connLabel(
+  conn: string,
+  lostAt: number | null,
+  online: boolean,
+  now: number,
+): { tone: string; text: string } {
+  if (conn === "open") return { tone: "ok", text: "Live" };
+  if (!online || (lostAt && now - lostAt > 15_000)) {
+    return { tone: "bad", text: lostAt ? `Offline since ${hhmm(lostAt)}` : "Offline" };
+  }
+  return { tone: "warn", text: conn === "connecting" && !lostAt ? "Connecting…" : "Reconnecting…" };
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  useEffect(() => {
+    const f = () => setOnline(navigator.onLine);
+    window.addEventListener("online", f);
+    window.addEventListener("offline", f);
+    return () => {
+      window.removeEventListener("online", f);
+      window.removeEventListener("offline", f);
+    };
+  }, []);
+  return online;
+}
+
+export function ConnDot() {
+  const conn = useHostUi((s) => s.conn);
+  const lostAt = useHostUi((s) => s.lostAt);
+  const online = useOnline();
+  // re-render while down, so "Reconnecting…" turns into "Offline since …"
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (conn === "open") return;
+    const h = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(h);
+  }, [conn]);
+  const { tone, text } = connLabel(conn, lostAt, online, now);
+  return (
+    <button
+      type="button"
+      className={`conn conn-${tone}`}
+      title={conn === "open" ? "Changes appear by themselves" : "Tap to reconnect now"}
+      onClick={() => conn !== "open" && reconnect()}
+    >
+      <span className="conn-dot" aria-hidden="true" />
+      <span className="conn-text">{text}</span>
+    </button>
+  );
+}
+
+/** Only when the host has been away for a while; short blips just show in the header dot. */
 export function ConnBanner() {
   const conn = useHostUi((s) => s.conn);
-  const online = typeof navigator === "undefined" || navigator.onLine;
-  if (conn === "open" || conn === "connecting") return null;
+  const lostAt = useHostUi((s) => s.lostAt);
+  const online = useOnline();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (conn === "open") return;
+    const h = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(h);
+  }, [conn]);
+  if (connLabel(conn, lostAt, online, now).tone !== "bad") return null;
   return (
     <div className="banner" role="alert">
-      {online ? "Live updates lost, reconnecting…" : "Host unreachable — check Tailscale"}
+      {online ? "Host unreachable, retrying…" : "You're offline — check Tailscale."} Changes made meanwhile arrive when
+      it's back.
     </div>
   );
 }

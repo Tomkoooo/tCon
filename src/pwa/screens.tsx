@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/icons";
-import { tasksApi } from "../tasks/api";
 import type { BoardState, Task } from "../tasks/types";
 import { PRIORITIES } from "../tasks/types";
 import {
+  agentSince,
   blockedQuestion,
   canResume,
   canStart,
   canStop,
   columnCounts,
+  elapsed,
+  extraKey,
   groupBoard,
+  isPending,
   lastLines,
   moveTargets,
   needsYou,
@@ -17,15 +20,14 @@ import {
   sectionText,
   tmuxSession,
 } from "./board";
-import { errText, forgetToken, useHostUi } from "./host";
+import { forgetToken } from "./host";
 import { hostApi } from "./hostApi";
 import { Markdown } from "./Markdown";
 import { hrefs } from "./route";
-import { usePwa } from "./store";
+import { prefetchTail, tailKey, usePwa } from "./store";
 import { startActionLabel } from "../tasks/agentStatus";
-import { AgentBadge, Empty, IconButton, PriorityDot, Sheet, Skeleton } from "./ui";
+import { AgentBadge, ConnDot, Empty, IconButton, PriorityDot, Sheet, Skeleton } from "./ui";
 
-const toast = (e: unknown) => useHostUi.getState().toast(errText(e));
 const rootName = (root: string) => root.split("/").filter(Boolean).pop() ?? root;
 
 export function Header({ title, back, children }: { title: string; back?: string; children?: React.ReactNode }) {
@@ -37,6 +39,7 @@ export function Header({ title, back, children }: { title: string; back?: string
         </a>
       ) : null}
       <h1>{title}</h1>
+      <ConnDot />
       <div className="top-actions">{children}</div>
     </header>
   );
@@ -202,8 +205,20 @@ export function Board({ root }: { root: string }) {
 }
 
 function TaskRow({ root, task }: { root: string; task: Task }) {
+  if (isPending(task)) {
+    // created on this device, the host hasn't answered yet
+    return (
+      <div className="row card pending" aria-busy="true">
+        <span className="grow">
+          <span className="meta">Saving…</span>
+          <strong className="title">{task.title}</strong>
+        </span>
+      </div>
+    );
+  }
+  const warm = canStop(task) ? () => prefetchTail(root, task.id) : undefined;
   return (
-    <a className="row card" href={hrefs.card(root, task.id)}>
+    <a className="row card" href={hrefs.card(root, task.id)} onPointerDown={warm} onMouseEnter={warm}>
       <span className="grow">
         <span className="meta">
           <span className="mono">{task.id}</span> <PriorityDot priority={task.priority} />
@@ -230,20 +245,13 @@ function QuickAdd({ root, column, onClose }: { root: string; column: string; onC
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [status, setStatus] = useState(column);
-  const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
-  const save = async () => {
-    if (!title.trim() || busy) return;
-    setBusy(true);
-    try {
-      await tasksApi.create(root, title.trim(), desc, status);
-      await usePwa.getState().reload(root);
-      onClose();
-    } catch (e) {
-      toast(e);
-      setBusy(false);
-    }
+  const save = () => {
+    if (!title.trim()) return;
+    // the card shows up right away; the store rolls it back with a toast if the host refuses
+    void usePwa.getState().add(root, title.trim(), desc, status);
+    onClose();
   };
   return (
     <Sheet title="New card" onClose={onClose}>
@@ -251,7 +259,7 @@ function QuickAdd({ root, column, onClose }: { root: string; column: string; onC
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          save();
         }}
       >
         <label className="lbl" htmlFor="qa-title">
@@ -272,8 +280,8 @@ function QuickAdd({ root, column, onClose }: { root: string; column: string; onC
             </option>
           ))}
         </select>
-        <button type="submit" className="btn primary wide" disabled={!title.trim() || busy}>
-          {busy ? "Adding…" : "Add card"}
+        <button type="submit" className="btn primary wide" disabled={!title.trim()}>
+          Add card
         </button>
       </form>
     </Sheet>
@@ -289,14 +297,12 @@ export function Card({ root, id }: { root: string; id: string }) {
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const act = async (fn: () => Promise<unknown>) => {
+  /** Show the agent's new state at once (`agent`), then ask the host; rolled back on error. */
+  const act = async (agent: string, fn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
     try {
-      await fn();
-      await usePwa.getState().reload(root);
-    } catch (e) {
-      toast(e);
+      await usePwa.getState().edit(root, id, { agent }, fn);
     } finally {
       setBusy(false);
     }
@@ -341,7 +347,7 @@ export function Card({ root, id }: { root: string; id: string }) {
               type="button"
               className="btn primary"
               disabled={busy}
-              onClick={() => void act(() => hostApi.start(root, id, "work"))}
+              onClick={() => void act("running", () => hostApi.start(root, id, "work"))}
             >
               <Icon name="play" size={16} /> {canResume(task) ? "Start new agent" : startActionLabel(task.agent)}
             </button>
@@ -351,7 +357,7 @@ export function Card({ root, id }: { root: string; id: string }) {
               type="button"
               className="btn"
               disabled={busy}
-              onClick={() => void act(() => hostApi.start(root, id, "plan"))}
+              onClick={() => void act("planning", () => hostApi.start(root, id, "plan"))}
             >
               Plan
             </button>
@@ -361,7 +367,7 @@ export function Card({ root, id }: { root: string; id: string }) {
               type="button"
               className="btn"
               disabled={busy}
-              onClick={() => void act(() => hostApi.resume(root, id))}
+              onClick={() => void act("running", () => hostApi.resume(root, id))}
             >
               Resume agent
             </button>
@@ -371,7 +377,7 @@ export function Card({ root, id }: { root: string; id: string }) {
               type="button"
               className="btn danger"
               disabled={busy}
-              onClick={() => void act(() => hostApi.stop(root, id))}
+              onClick={() => void act("idle", () => hostApi.stop(root, id))}
             >
               <Icon name="stop" size={16} /> Stop agent
             </button>
@@ -384,7 +390,7 @@ export function Card({ root, id }: { root: string; id: string }) {
           </button>
         </div>
 
-        {active ? <LiveTail root={root} id={id} session={session} /> : null}
+        {active ? <LiveTail root={root} task={task} session={session} /> : null}
 
         {task.description.trim() ? (
           <section>
@@ -411,7 +417,7 @@ export function Card({ root, id }: { root: string; id: string }) {
               className="btn wide"
               onClick={() => {
                 setMoving(false);
-                void act(() => tasksApi.move(root, id, c.id, state.tasks.filter((t) => t.status === c.id).length));
+                void usePwa.getState().move(root, id, c.id, state.tasks.filter((t) => t.status === c.id).length);
               }}
             >
               {c.title}
@@ -428,17 +434,11 @@ function EditSheet({ root, task, onClose }: { root: string; task: Task; onClose:
   const [title, setTitle] = useState(task.title);
   const [desc, setDesc] = useState(task.description);
   const [prio, setPrio] = useState(task.priority);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try {
-      await tasksApi.update(root, task.id, { title: title.trim() || task.title, description: desc, priority: prio });
-      await usePwa.getState().reload(root);
-      onClose();
-    } catch (e) {
-      toast(e);
-      setBusy(false);
-    }
+  const save = () => {
+    void usePwa
+      .getState()
+      .edit(root, task.id, { title: title.trim() || task.title, description: desc, priority: prio });
+    onClose();
   };
   return (
     <Sheet title={`Edit ${task.id}`} onClose={onClose}>
@@ -446,7 +446,7 @@ function EditSheet({ root, task, onClose }: { root: string; task: Task; onClose:
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          save();
         }}
       >
         <label className="lbl" htmlFor="ed-title">
@@ -467,22 +467,30 @@ function EditSheet({ root, task, onClose }: { root: string; task: Task; onClose:
             </option>
           ))}
         </select>
-        <button type="submit" className="btn primary wide" disabled={busy}>
-          {busy ? "Saving…" : "Save"}
+        <button type="submit" className="btn primary wide">
+          Save
         </button>
       </form>
     </Sheet>
   );
 }
 
-/** Last terminal lines of a running agent, refreshed every 3 s while the card is open. */
-function LiveTail({ root, id, session, lines = 14 }: { root: string; id: string; session: string; lines?: number }) {
-  const text = useTail(root, id);
+/** A running agent's terminal, pushed by the host (`agent.output`) while the card is open, with
+ *  how long the agent has been at it. */
+function LiveTail({ root, task, session, lines = 14 }: { root: string; task: Task; session: string; lines?: number }) {
+  const text = useLiveOutput(root, task.id);
+  const since = agentSince(task.sections);
+  const now = useNow(since ? 15_000 : 0);
+  const phase = extraKey(task, "phase");
   return (
     <section>
-      <h3>Live</h3>
+      <h3 className="live-head">
+        <span className="live-dot" aria-hidden="true" /> Live
+        {since ? <span className="dim">· {elapsed(now - since.getTime())}</span> : null}
+        {phase ? <span className="dim">· phase {phase}</span> : null}
+      </h3>
       <pre className="tail" aria-live="off">
-        {lastLines(text, lines).join("\n") || "No output yet."}
+        {text === undefined ? "Loading…" : lastLines(text, lines).join("\n") || "No output yet."}
       </pre>
       {session ? (
         <a
@@ -498,25 +506,43 @@ function LiveTail({ root, id, session, lines = 14 }: { root: string; id: string;
   );
 }
 
-function useTail(root: string, id: string, ms = 3000): string {
-  const [text, setText] = useState("");
+/** Watch a card's agent output while mounted: the host pushes changes as `agent.output`; the
+ *  lease is renewed every 10 s (the renewal also returns the text, so it works without the stream). */
+function useLiveOutput(root: string, id: string): string | undefined {
+  const text = usePwa((s) => s.tails[tailKey(root, id)]);
   useEffect(() => {
     let live = true;
-    const pull = () =>
-      hostApi.tail(root, id, 60).then(
-        (r) => live && setText(r.text),
+    const renew = () =>
+      hostApi.watch(root, id).then(
+        (r) => live && usePwa.getState().setTail(root, id, r.text),
         () => undefined,
       );
-    void pull();
+    void renew();
     const h = setInterval(() => {
-      if (!document.hidden) void pull();
-    }, ms);
+      if (!document.hidden) void renew();
+    }, 10_000);
+    const back = () => {
+      if (!document.hidden) void renew();
+    };
+    document.addEventListener("visibilitychange", back);
     return () => {
       live = false;
       clearInterval(h);
+      document.removeEventListener("visibilitychange", back);
     };
-  }, [root, id, ms]);
+  }, [root, id]);
   return text;
+}
+
+/** The current time, updated every `ms` (0 = never). */
+function useNow(ms: number): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!ms) return;
+    const h = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(h);
+  }, [ms]);
+  return now;
 }
 
 // ---------- Needs you ----------
@@ -553,7 +579,7 @@ export function Needs() {
 }
 
 function BlockedCard({ root, task }: { root: string; task: Task }) {
-  const text = useTail(root, task.id, 5000);
+  const text = useLiveOutput(root, task.id) ?? "";
   const q = blockedQuestion(task.sections);
   const session = tmuxSession(task.paneId);
   return (

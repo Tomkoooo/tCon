@@ -1,6 +1,6 @@
 // Connection to tcon-host: token storage, the HTTP transport and the project list.
 import { create } from "zustand";
-import { HostError, httpTransport, setTransport, TOKEN_KEY, type ConnState } from "../transport";
+import { HostError, httpTransport, setTransport, TOKEN_KEY, type ConnState, type HttpTransport } from "../transport";
 import type { HostProject } from "./hostApi";
 
 export function getToken(): string | null {
@@ -37,6 +37,8 @@ export interface Toast {
 
 interface HostUi {
   conn: ConnState;
+  /** when the live stream was lost (ms), null while it's open */
+  lostAt: number | null;
   /** the token is missing or was rejected: show the setup screen */
   needToken: boolean;
   toasts: Toast[];
@@ -48,6 +50,7 @@ interface HostUi {
 let toastId = 0;
 export const useHostUi = create<HostUi>((set, get) => ({
   conn: "connecting",
+  lostAt: null,
   needToken: !token(),
   toasts: [],
   setNeedToken: (needToken) => set({ needToken }),
@@ -59,16 +62,44 @@ export const useHostUi = create<HostUi>((set, get) => ({
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));
 
+let http: HttpTransport | null = null;
+
 export function initHost() {
-  setTransport(
-    httpTransport({
-      fetch: (...a) => fetch(...a),
-      EventSource,
-      token,
-      onUnauthorized: () => useHostUi.getState().setNeedToken(true),
-      onConn: (conn) => useHostUi.setState({ conn }),
-    }),
-  );
+  http = httpTransport({
+    fetch: (...a) => fetch(...a),
+    EventSource,
+    token,
+    onUnauthorized: () => useHostUi.getState().setNeedToken(true),
+    onConn: (conn) =>
+      useHostUi.setState((s) => ({
+        conn,
+        lostAt: conn === "open" ? null : conn === "lost" ? (s.lostAt ?? Date.now()) : s.lostAt,
+      })),
+  });
+  setTransport(http);
+  watchResume();
+}
+
+/** Reconnect the event stream now (it resumes after the last event, so nothing is missed). */
+export const reconnect = () => http?.reconnect();
+
+/** Back from the background (iOS PWA resume, laptop wake) or back online: a suspended stream can
+ *  look open but be dead, so reconnect when we were away for a while or the stream isn't open. */
+function watchResume() {
+  let hiddenAt = 0;
+  const back = () => {
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    if (away > 5000 || useHostUi.getState().conn !== "open") reconnect();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else back();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) reconnect();
+  });
+  window.addEventListener("online", () => reconnect());
 }
 
 export async function fetchProjects(): Promise<HostProject[]> {

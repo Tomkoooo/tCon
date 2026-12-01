@@ -317,7 +317,7 @@ async fn reaper_marks_vanished_tmux_agents_interrupted() {
     assert_eq!(agent("T-4"), "done");
     let evs: Vec<Value> = std::iter::from_fn(|| rx.try_recv().ok())
         .filter(|e| e.name == "agent")
-        .map(|e| e.data)
+        .map(|e| e.event.data)
         .collect();
     assert_eq!(evs.len(), 2);
     assert!(evs.contains(&json!({ "root": r, "id": "T-1", "state": "interrupted" })));
@@ -980,4 +980,94 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
+}
+
+/// Read the SSE body until `pred` matches the text so far (or 5 s pass).
+async fn read_sse(res: axum::response::Response, pred: impl Fn(&str) -> bool) -> String {
+    let mut body = res.into_body();
+    let mut text = String::new();
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        while let Some(Ok(frame)) = body.frame().await {
+            if let Some(d) = frame.data_ref() {
+                text.push_str(&String::from_utf8_lossy(d));
+                if pred(&text) {
+                    return;
+                }
+            }
+        }
+    })
+    .await;
+    text
+}
+
+async fn events_req(st: &Arc<AppState>, last: Option<(&str, String)>) -> axum::response::Response {
+    let mut url = format!("/api/events?token={TOKEN}");
+    let mut req = Request::get("/");
+    match last {
+        Some(("header", id)) => req = req.header("last-event-id", id),
+        Some((_, id)) => url.push_str(&format!("&since={id}")),
+        None => {}
+    }
+    let req = req.uri(url).body(Body::empty()).unwrap();
+    router(st.clone(), None).oneshot(req).await.unwrap()
+}
+
+#[tokio::test]
+async fn events_replay_after_reconnect() {
+    let e = env("claude", None);
+    let ev = |id: &str| tcon_host::events::agent(&e.proj, id, "running");
+    let first = e.st.bus.send(ev("T-1"));
+    let second = e.st.bus.send(ev("T-2"));
+    let third = e.st.bus.send(ev("T-3"));
+
+    // Last-Event-ID: only what came after it, each with its id.
+    let text = read_sse(
+        events_req(&e.st, Some(("header", first.to_string()))).await,
+        |t| t.contains("T-3"),
+    )
+    .await;
+    assert!(!text.contains("T-1"), "{text}");
+    assert!(text.contains(&format!("id: {second}")), "{text}");
+    assert!(text.contains(&format!("id: {third}")), "{text}");
+    assert!(text.find("T-2") < text.find("T-3"));
+
+    // ?since= works the same; live events follow the replay.
+    let res = events_req(&e.st, Some(("query", second.to_string()))).await;
+    let bus = e.st.bus.clone();
+    let proj = e.proj.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        bus.send(tcon_host::events::agent(&proj, "T-4", "idle"));
+    });
+    let text = read_sse(res, |t| t.contains("T-4")).await;
+    assert!(
+        !text.contains("T-2") && text.contains("T-3") && text.contains("T-4"),
+        "{text}"
+    );
+
+    // A first connection gets a cursor to resume from.
+    let text = read_sse(events_req(&e.st, None).await, |t| t.contains("hello")).await;
+    assert!(text.contains("event: hello"), "{text}");
+    assert!(
+        text.contains(&format!("id: {}", e.st.bus.next_id() - 1)),
+        "{text}"
+    );
+
+    // An id from another host run: resync instead of a replay.
+    let text = read_sse(events_req(&e.st, Some(("query", "7".into()))).await, |t| {
+        t.contains("resync")
+    })
+    .await;
+    assert!(text.contains("event: resync"), "{text}");
+    assert!(!text.contains("T-3"), "{text}");
+}
+
+#[tokio::test]
+async fn agent_watch_needs_a_valid_root() {
+    let e = env("claude", None);
+    let (s, v) = rpc(&e.st, "agent_watch", json!({ "root": e.proj, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v, json!({ "text": "" })); // no agent runs: empty, not an error
+    let (s, _) = rpc(&e.st, "agent_watch", json!({ "root": "/etc", "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
 }

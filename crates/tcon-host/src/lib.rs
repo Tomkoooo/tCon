@@ -6,6 +6,7 @@
 //! - [`auth`]: bearer token, `Origin` check, failed-login rate limit.
 //! - [`events`]: file watcher → `board-changed`, agent changes → `agent`.
 //! - [`runner`]: tmux sessions for agents (start, stop, resume, tail, reaper).
+//! - [`watch`]: live terminal output of the agents whose card a client has open.
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,10 +14,11 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
-use futures_util::Stream;
+use futures_util::{Stream, StreamExt};
 use tokio::sync::broadcast::error::RecvError;
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -28,11 +30,15 @@ pub mod projects;
 pub mod rpc;
 pub mod runner;
 pub mod token;
+pub mod watch;
 
 use error::ApiError;
 use events::{Bus, Watchers};
 use runner::{BusSink, Runner};
 use tcon_core::agent::pump::{self, PumpReport};
+
+/// How often watched agents' terminals are tailed for `agent.output`.
+pub const OUTPUT_EVERY: Duration = Duration::from_secs(1);
 
 /// How often the reaper checks host agents (and picks up new projects to watch).
 pub const REAP_EVERY: Duration = Duration::from_secs(30);
@@ -46,6 +52,7 @@ pub struct AppState {
     pub bus: Bus,
     pub watchers: Arc<Watchers>,
     pub runner: Runner,
+    pub watches: watch::Watches,
     /// One pump at a time, so two triggers never start the same task twice.
     pub limits: limits::Limits,
     asked_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
@@ -81,6 +88,7 @@ impl AppState {
             bus,
             watchers,
             runner,
+            watches: Default::default(),
             limits: limits::Limits::new(o.home),
             asked_resume: Default::default(),
             tried_resume: Default::default(),
@@ -167,6 +175,11 @@ impl AppState {
         report
     }
 
+    /// Send `agent.output` for the agents clients are watching.
+    pub fn tail_watched(&self) {
+        self.watches.tick(&self.runner, &self.bus);
+    }
+
     /// Startup: watch every project and adopt agent sessions that survived a host restart.
     pub fn adopt_all(&self) {
         for p in projects::list(&self.work) {
@@ -182,24 +195,61 @@ async fn list_projects(State(st): State<Arc<AppState>>) -> Json<Vec<projects::Pr
     Json(projects::list(&st.work))
 }
 
+#[derive(serde::Deserialize)]
+struct EventsQuery {
+    since: Option<String>,
+}
+
+fn sse(ev: &events::Stamped) -> Event {
+    let e = Event::default().event(ev.name).data(ev.data.to_string());
+    if ev.id == 0 {
+        e
+    } else {
+        e.id(ev.id.to_string())
+    }
+}
+
+/// `GET /api/events`: replays what the client missed since `Last-Event-ID` (or `?since=`), then
+/// streams live; a `resync` event tells it to reload instead.
 async fn events(
     State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Query(q): Query<EventsQuery>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
-    let rx = st.bus.subscribe();
-    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
-        loop {
-            match rx.recv().await {
-                Ok(ev) => {
-                    return Some((
-                        Ok(Event::default().event(ev.name).data(ev.data.to_string())),
-                        rx,
-                    ));
-                }
-                Err(RecvError::Lagged(_)) => continue,
-                Err(RecvError::Closed) => return None,
-            }
+    let last = headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .or(q.since)
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let (replay, rx) = st.bus.subscribe_since(last);
+    let first: Vec<Result<Event, Infallible>> = match replay {
+        // Sets the client's last event id, so its first reconnect already resumes.
+        events::Replay::Fresh(cursor) => vec![Ok(Event::default()
+            .event("hello")
+            .data("{}")
+            .id(cursor.to_string()))],
+        events::Replay::Events(evs) => evs.iter().map(|e| Ok(sse(e))).collect(),
+        events::Replay::Resync => vec![Ok(sse(&events::Stamped {
+            id: 0,
+            event: events::resync(),
+        }))],
+    };
+    let live = futures_util::stream::unfold(rx, |mut rx| async move {
+        match rx.recv().await {
+            Ok(ev) => Some((Ok(sse(&ev)), rx)),
+            // Too slow to keep up: events were dropped, so the client must reload.
+            Err(RecvError::Lagged(_)) => Some((
+                Ok(sse(&events::Stamped {
+                    id: 0,
+                    event: events::resync(),
+                })),
+                rx,
+            )),
+            Err(RecvError::Closed) => None,
         }
     });
+    let stream = futures_util::stream::iter(first).chain(live);
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 
