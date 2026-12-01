@@ -1,6 +1,8 @@
 //! Handlers of the [`Mode::File`](super::Mode::File) tools: they read and write `.tcon/` only.
 use serde_json::{Value, json};
 
+use std::path::Path;
+
 use super::{ToolError, root_of};
 use crate::tasks::{self, BoardSettings, Task, TaskPatch};
 
@@ -210,6 +212,33 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .collect();
             let rep = crate::agent_worktree::clean_merged(&home, &root, &keep).map_err(fail)?;
             serde_json::to_value(rep).map_err(|e| fail(e.to_string()))
+        }
+        "sync_status" => serde_json::to_value(crate::sync::engine::status(Path::new(&root)))
+            .map_err(|e| fail(e.to_string())),
+        "sync_now" => {
+            let r = crate::sync::remote::sync_now(
+                Path::new(&root),
+                args["byName"].as_bool() == Some(true),
+            )
+            .map_err(fail)?;
+            serde_json::to_value(r).map_err(|e| fail(e.to_string()))
+        }
+        "sync_resolve" => {
+            let choice = crate::sync::merge::Choice::parse(s(args, "keep"))
+                .ok_or_else(|| ToolError::Invalid("keep must be mine, theirs or both".into()))?;
+            crate::sync::engine::resolve_conflict(Path::new(&root), s(args, "id"), choice)
+                .map_err(fail)?;
+            Ok(json!({"resolved": s(args, "id")}))
+        }
+        "projects_match" => {
+            let cfg = crate::sync::remote::load_config().ok_or_else(|| {
+                fail("no host configured: run `tcon sync connect <http://host:port>`".into())
+            })?;
+            let me = crate::sync::matching::local_ref(Path::new(&root));
+            let found = crate::sync::remote::HttpHost::new(cfg)
+                .projects_match(&me, args["byName"].as_bool() == Some(true))
+                .map_err(fail)?;
+            Ok(json!({"project": me, "matches": found}))
         }
         _ => Err(ToolError::Unknown(format!("not a file tool: {name}"))),
     }

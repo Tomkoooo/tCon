@@ -75,6 +75,10 @@ with the same task and agent operations.
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
+| `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |
+| `sync_now` | write | file | sync the board with the host now (pull, merge, renumber, push) |
+| `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
+| `projects_match` | read | file | find this project on the host by git remote |
 
 ## Feature inventory (UI → registry)
 
@@ -129,6 +133,8 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
 | `skill_status` | `skill_status` |
+| Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
+| `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
 | `skill_sync` | `skill_update` |
 | `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
 | `task_worktree_list` | `worktrees_list` |

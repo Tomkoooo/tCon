@@ -1285,3 +1285,63 @@ async fn tmux_terminals_open_list_send_reattach_close() {
         .args(["-L", &socket, "kill-server"])
         .output();
 }
+
+#[tokio::test]
+async fn sync_commands_serve_only_board_files() {
+    let e = env("claude", None);
+    let card = "---\nid: T-1\ntitle: x\nstatus: todo\n---\n\nd\n";
+    let (s, v) = rpc(
+        &e.st,
+        "sync_push",
+        json!({ "root": e.proj, "files": [
+            { "path": ".tcon/tasks/T-1.md", "text": card },
+            { "path": ".env", "text": "KEY=secret" },
+            { "path": ".tcon/tasks/../../x.md", "text": "x" },
+        ]}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v[0]["status"], "ok");
+    assert!(v[1]["status"].as_str().unwrap().starts_with("refused"));
+    assert!(v[2]["status"].as_str().unwrap().starts_with("refused"));
+    assert!(!Path::new(&e.proj).join(".env").exists());
+
+    let (_, m) = rpc(&e.st, "sync_manifest", json!({ "root": e.proj })).await;
+    assert_eq!(m.as_object().unwrap().len(), 1);
+    let (_, p) = rpc(
+        &e.st,
+        "sync_pull",
+        json!({ "root": e.proj, "paths": [".tcon/tasks/T-1.md"] }),
+    )
+    .await;
+    assert_eq!(p[".tcon/tasks/T-1.md"], card);
+    let (s, _) = rpc(
+        &e.st,
+        "sync_pull",
+        json!({ "root": e.proj, "paths": ["../../etc/passwd"] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    // A stale push (wrong base hash) is reported, not applied.
+    let (_, v) = rpc(
+        &e.st,
+        "sync_push",
+        json!({ "root": e.proj, "files": [{ "path": ".tcon/tasks/T-1.md", "text": "z", "baseHash": "0000000000000000" }]}),
+    )
+    .await;
+    assert_eq!(v[0]["status"], "stale");
+    let outside = e.dir.to_string_lossy().into_owned();
+    let (s, _) = rpc(&e.st, "sync_manifest", json!({ "root": outside })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    // Projects are matched by name when asked (the temp project has no git remote).
+    let (_, v) = rpc(
+        &e.st,
+        "projects_match",
+        json!({ "name": "Demo", "remote": null, "byName": true }),
+    )
+    .await;
+    assert_eq!(v[0]["root"], e.proj);
+    let (_, v) = rpc(&e.st, "projects_match", json!({ "name": "Demo" })).await;
+    assert_eq!(v, json!([]));
+}

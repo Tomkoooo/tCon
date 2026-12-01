@@ -6,6 +6,7 @@
 //! - [`tools`]: the tool registry behind the `tcon` CLI, the MCP server and the app socket.
 //! - [`sessions`]: Claude Code session ids per pane, and copying transcripts between accounts.
 //! - [`agent_worktree`]: git worktrees for task agents.
+//! - [`sync`]: two-way board sync between a local tCon and a host.
 //! - [`osc`], [`limits`]: parsing terminal output (program status, usage-limit messages).
 //! - [`platform`]: the Unix/Windows differences (shell, startup scripts, links, the session hook).
 //! - [`pty`]: the PTY session manager (ring buffers; events go to a `PtySink`, not Tauri).
@@ -21,5 +22,6 @@ pub mod platform;
 pub mod process;
 pub mod pty;
 pub mod sessions;
+pub mod sync;
 pub mod tasks;
 pub mod tools;

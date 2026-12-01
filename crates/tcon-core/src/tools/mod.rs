@@ -439,6 +439,61 @@ pub fn registry() -> Vec<Tool> {
             Live,
             schema(vec![], &[]),
         ),
+        tool(
+            "sync_status",
+            "Board sync with the host: not-connected | in-sync | pending | conflicts | offline, last sync, files waiting to go out and cards with conflict markers. No network.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "sync_now",
+            "Sync this project's board (tasks, plans, reviews, board.json) with the host now: pull, three-way merge, renumber ids created offline, push. Needs the host set up with `tcon sync connect`. Never sends .env, credentials or Claude sessions.",
+            Write,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match the host project by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
+        tool(
+            "sync_resolve",
+            "Resolve the sync conflict on a card: keep `mine`, `theirs` or `both` (mine first). Run sync_now afterwards to send the result.",
+            Write,
+            File,
+            schema(
+                vec![
+                    id.clone(),
+                    (
+                        "keep",
+                        json!({"type": "string", "enum": ["mine", "theirs", "both"]}),
+                    ),
+                ],
+                &["id", "keep"],
+            ),
+        ),
+        tool(
+            "projects_match",
+            "Find this project on the host by git remote (not by path). Returns the host's matching projects: folder, name, normalized remote.",
+            Read,
+            File,
+            schema(
+                vec![(
+                    "byName",
+                    with(
+                        "Match by folder name when the project has no git remote",
+                        json!({"type": "boolean"}),
+                    ),
+                )],
+                &[],
+            ),
+        ),
     ]
 }
 

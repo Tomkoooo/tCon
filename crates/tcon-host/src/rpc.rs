@@ -8,6 +8,9 @@ use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::sync;
+use tcon_core::sync::engine::{DirRemote, PushFile, Remote};
+use tcon_core::sync::matching::ProjectRef;
 use tcon_core::tasks::{self, BoardSettings, BulkOp, BulkResult, TaskPatch};
 
 use crate::AppState;
@@ -40,6 +43,11 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("term_send", term_send),
     ("agent_prompt", agent_prompt),
     ("agent_answer", agent_answer),
+    ("sync_manifest", sync_manifest),
+    ("sync_pull", sync_pull),
+    ("sync_push", sync_push),
+    ("sync_status", sync_status),
+    ("projects_match", projects_match),
 ];
 
 pub async fn rpc(
@@ -364,4 +372,88 @@ fn agent_answer(st: &AppState, v: Value) -> Result<Value, ApiError> {
     st.runner
         .agent_answer(&st.root(&a.root)?, &a.id, &a.answer)?;
     Ok(Value::Null)
+}
+
+// ---- two-way board sync (docs/sync.md): the host is a file store with a stale-write check ----
+
+fn sync_remote(st: &AppState, root: &str) -> Result<DirRemote, ApiError> {
+    Ok(DirRemote {
+        root: st.root(root)?.into(),
+    })
+}
+fn sync_manifest(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    to_json(
+        sync_remote(st, &a.root)?
+            .manifest()
+            .map_err(ApiError::bad)?,
+    )
+}
+#[derive(Deserialize)]
+struct PullArgs {
+    root: String,
+    paths: Vec<String>,
+}
+fn sync_pull(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: PullArgs = parse(v)?;
+    to_json(
+        sync_remote(st, &a.root)?
+            .pull(&a.paths)
+            .map_err(ApiError::bad)?,
+    )
+}
+#[derive(Deserialize)]
+struct PushArgs {
+    root: String,
+    files: Vec<PushFile>,
+}
+fn sync_push(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: PushArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let res = sync_remote(st, &a.root)?
+        .push(&a.files)
+        .map_err(ApiError::bad)?;
+    if res.iter().any(|r| r.status == "ok") {
+        st.watchers.ensure(&root);
+    }
+    to_json(res)
+}
+fn sync_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let files = sync::engine::local_manifest(std::path::Path::new(&root));
+    Ok(json!({
+        "root": root,
+        "remote": sync::matching::git_remote(std::path::Path::new(&root)),
+        "files": files.len(),
+    }))
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MatchArgs {
+    name: String,
+    #[serde(default)]
+    remote: Option<String>,
+    #[serde(default)]
+    by_name: bool,
+}
+/// The host's projects that are the same project as the caller's (same git remote, or the same
+/// folder name when `byName`), whatever their paths.
+fn projects_match(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: MatchArgs = parse(v)?;
+    let me = ProjectRef {
+        name: a.name,
+        root: String::new(),
+        remote: a.remote,
+    };
+    let mine: Vec<ProjectRef> = crate::projects::list(&st.work)
+        .into_iter()
+        .map(|p| ProjectRef {
+            remote: sync::matching::git_remote(std::path::Path::new(&p.root)),
+            name: p.name,
+            root: p.root,
+        })
+        .collect();
+    let found: Vec<&ProjectRef> = sync::matching::find_match(&me, &mine, a.by_name);
+    to_json(found)
 }

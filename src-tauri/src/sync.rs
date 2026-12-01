@@ -6,7 +6,7 @@
 //!
 //! What is **never** synced is enforced here, not just by convention:
 //! * the bundle only has the sections in [`Bundle`] (an allowlist by construction),
-//! * [`is_syncable_path`] is the gate any file-based sync (the git task sync) must pass,
+//! * [`is_syncable_path`] (in `tcon_core::sync`) is the gate any file-based sync must pass,
 //! * profile `env` values are dropped on export and never overwritten on import.
 use std::path::Path;
 
@@ -59,55 +59,6 @@ struct Envelope {
     salt: String,
     nonce: String,
     ct: String,
-}
-
-/// Paths (relative to a project or a home directory, `/`-separated or not) that must never
-/// enter any sync. Anything that isn't clearly sync data is refused.
-#[allow(dead_code)] // gate for the git task sync (next step)
-pub fn is_syncable_path(rel: &str) -> bool {
-    let norm = rel.replace('\\', "/");
-    if norm.starts_with('/') || norm.contains("..") {
-        return false;
-    }
-    let lower = norm.to_lowercase();
-    let comps: Vec<&str> = lower
-        .split('/')
-        .filter(|c| !c.is_empty() && *c != ".")
-        .collect();
-    const DENY_COMPONENT: &[&str] = &[
-        ".claude",
-        ".claude.json",
-        ".ssh",
-        ".gnupg",
-        ".aws",
-        ".config",
-        "keychains",
-        "library",
-        "sessions",
-        "projects",
-        "pty",
-        "terminals",
-        ".env",
-        ".git",
-    ];
-    if comps.iter().any(|c| {
-        DENY_COMPONENT.contains(c) || c.starts_with(".env") || c.contains("claude_config_dir")
-    }) {
-        return false;
-    }
-    let name = comps.last().copied().unwrap_or("");
-    if name.contains("credential")
-        || name.contains("secret")
-        || name.contains("token")
-        || name.ends_with(".key")
-        || name.ends_with(".pem")
-    {
-        return false;
-    }
-    // Positive list: board tasks and the two config files.
-    matches!(comps.as_slice(), [".tcon", "tasks", f] if f.ends_with(".md"))
-        || matches!(comps.as_slice(), [".tcon", "board.json"])
-        || matches!(comps.as_slice(), ["settings.json"] | ["keybindings.json"])
 }
 
 fn derive(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
@@ -345,40 +296,6 @@ mod tests {
             )
             .is_err()
         );
-    }
-
-    #[test]
-    fn allowlist_accepts_only_sync_data() {
-        for ok in [
-            ".tcon/tasks/T-1.md",
-            ".tcon/board.json",
-            "settings.json",
-            "keybindings.json",
-        ] {
-            assert!(is_syncable_path(ok), "{ok}");
-        }
-        for bad in [
-            ".claude/settings.json",
-            ".claude.json",
-            ".claude/projects/x/abc.jsonl",
-            "../x",
-            "/etc/passwd",
-            ".ssh/id_ed25519",
-            ".env",
-            ".env.local",
-            "Library/Keychains/login.keychain-db",
-            ".tcon/tasks/../../.ssh/id_rsa",
-            ".tcon/tasks/secrets.md",
-            ".tcon/tasks/T-1.json",
-            "src/main.rs",
-            ".tcon/sessions/s.json",
-            ".git/config",
-            "CLAUDE_CONFIG_DIR/.credentials.json",
-            ".tcon\\tasks\\..\\..\\.claude\\x.md",
-            ".tcon/tasks/T-1.md.key",
-        ] {
-            assert!(!is_syncable_path(bad), "{bad}");
-        }
     }
 
     #[test]

@@ -77,6 +77,19 @@ Only the commands below exist; anything else gives `404`.
 | `tasks_set_queue` | `root, queue: string[], batch?: string[] \| null` | `Board` |
 | `tasks_save_settings` | `root, settings: BoardSettings` | `Board` |
 
+### Board sync (docs/sync.md)
+
+The host is a file store for `.tcon/tasks`, `plans`, `reviews` and `board.json`; the client merges. Paths must pass
+`sync::is_syncable_path` (anything else is refused), files are capped at 1 MB.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `sync_manifest` | `root` | `{ [path]: hash }` of the syncable files |
+| `sync_pull` | `root, paths: string[]` | `{ [path]: text }` |
+| `sync_push` | `root, files: { path, text, baseHash? }[]` | `{ path, status: "ok" \| "stale" \| "refused: …" }[]`; `stale` when the file changed since `baseHash` |
+| `sync_status` | `root` | `{ root, remote, files }` |
+| `projects_match` | `name, remote?, byName?` (no `root`) | the host's projects with the same normalized git remote (or folder name when `byName`) |
+
 ### Agents
 
 Each agent runs in its own tmux session named `tcon-<project>-<task id>` (project = the
