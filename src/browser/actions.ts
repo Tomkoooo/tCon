@@ -19,7 +19,9 @@ export function toggleBrowserView() {
   const p = activeProject();
   if (!p) return;
   const on = p.sidebarOpen && p.sidebarTab === "browser";
-  useWorkspace.getState().updateProject(p.id, on ? { sidebarOpen: false } : { sidebarOpen: true, sidebarTab: "browser" });
+  useWorkspace
+    .getState()
+    .updateProject(p.id, on ? { sidebarOpen: false } : { sidebarOpen: true, sidebarTab: "browser" });
 }
 
 /** "Browser: Open URL…": the Browser view's address box. */
@@ -76,7 +78,12 @@ export function openDevServer(engine?: BrowserEngine) {
   if (!p) return;
   const url = projectDevUrl(p);
   if (!url) {
-    useBrowser.getState().setNotice("No dev server yet. Start one in a terminal (npm run dev…) or set its URL in Project Settings.", false);
+    useBrowser
+      .getState()
+      .setNotice(
+        "No dev server yet. Start one in a terminal (npm run dev…) or set its URL in Project Settings.",
+        false,
+      );
     showBrowserView(p.id);
     return;
   }

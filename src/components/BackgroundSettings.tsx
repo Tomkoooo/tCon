@@ -2,8 +2,14 @@
 // after the window closes, and the menu-bar icon (src-tauri/src/background.rs).
 import { useEffect, useState } from "react";
 import {
-  DEFAULT_SHORTCUT, KEEP_RUNNING_KEY, LAUNCH_AT_LOGIN_KEY, SHORTCUT_KEY, SHOW_TRAY_KEY,
-  backgroundApi, formatShortcut, useBackground,
+  DEFAULT_SHORTCUT,
+  KEEP_RUNNING_KEY,
+  LAUNCH_AT_LOGIN_KEY,
+  SHORTCUT_KEY,
+  SHOW_TRAY_KEY,
+  backgroundApi,
+  formatShortcut,
+  useBackground,
 } from "../background/bridge";
 import { SettingRow, SettingsSection, useSetting } from "./settingsKit";
 import { Toggle } from "./ui";
@@ -60,7 +66,11 @@ function ShortcutRecorder({ value, onChange }: { value: string; onChange(v: stri
           Reset to {formatShortcut(DEFAULT_SHORTCUT)}
         </button>
       )}
-      {error && <span className="hint" style={{ color: "var(--danger)" }}>{error}</span>}
+      {error && (
+        <span className="hint" style={{ color: "var(--danger)" }}>
+          {error}
+        </span>
+      )}
     </div>
   );
 }
@@ -73,7 +83,10 @@ export function BackgroundSection() {
   const status = useBackground((s) => s.status);
 
   useEffect(() => {
-    backgroundApi.status().then((s) => useBackground.setState({ status: s })).catch(() => {});
+    backgroundApi
+      .status()
+      .then((s) => useBackground.setState({ status: s }))
+      .catch(() => {});
   }, []);
 
   const shortcutDesc = status?.shortcutError ? (
@@ -91,7 +104,12 @@ export function BackgroundSection() {
       title="Quick panel & background"
       description="tCon can keep running after you close its window, so the quick panel is one shortcut away."
     >
-      <SettingRow label="Quick panel shortcut" settingKey={SHORTCUT_KEY} keywords="global hotkey shortcut quick add todo spotlight panel" description={shortcutDesc}>
+      <SettingRow
+        label="Quick panel shortcut"
+        settingKey={SHORTCUT_KEY}
+        keywords="global hotkey shortcut quick add todo spotlight panel"
+        description={shortcutDesc}
+      >
         <ShortcutRecorder value={shortcut} onChange={setShortcut} />
       </SettingRow>
       <SettingRow
@@ -110,7 +128,11 @@ export function BackgroundSection() {
       >
         <Toggle checked={keep} onChange={setKeep} />
       </SettingRow>
-      <SettingRow label={isMac ? "Show menu-bar icon" : "Show tray icon"} settingKey={SHOW_TRAY_KEY} keywords="tray menu bar icon status">
+      <SettingRow
+        label={isMac ? "Show menu-bar icon" : "Show tray icon"}
+        settingKey={SHOW_TRAY_KEY}
+        keywords="tray menu bar icon status"
+      >
         <Toggle checked={tray} onChange={setTray} />
       </SettingRow>
     </SettingsSection>

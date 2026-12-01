@@ -29,8 +29,22 @@ function cssVar(name: string) {
 }
 
 const ANSI_KEYS = [
-  "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
-  "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "brightBlack",
+  "brightRed",
+  "brightGreen",
+  "brightYellow",
+  "brightBlue",
+  "brightMagenta",
+  "brightCyan",
+  "brightWhite",
 ] as const;
 
 /** xterm theme from the current CSS tokens (set by the theming store). */
@@ -266,7 +280,8 @@ let parkingEl: HTMLDivElement | null = null;
 function parking() {
   if (!parkingEl) {
     parkingEl = document.createElement("div");
-    parkingEl.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:600px;visibility:hidden;pointer-events:none;";
+    parkingEl.style.cssText =
+      "position:fixed;left:-10000px;top:0;width:900px;height:600px;visibility:hidden;pointer-events:none;";
     document.body.appendChild(parkingEl);
   }
   return parkingEl;

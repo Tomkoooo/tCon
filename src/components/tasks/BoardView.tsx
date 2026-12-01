@@ -10,7 +10,17 @@ import { useContextMenu } from "../ContextMenu";
 import { boardMenuItems, taskMenuItems } from "./TasksView";
 import { TaskDrawer } from "./TaskDrawer";
 import {
-  AgentChip, ClaudeMark, Labels, PriorityIcon, StatusIcon, TASK_DRAG, adjustedIndex, dropIndexFor, readDrag, relTime, type DragPayload,
+  AgentChip,
+  ClaudeMark,
+  Labels,
+  PriorityIcon,
+  StatusIcon,
+  TASK_DRAG,
+  adjustedIndex,
+  dropIndexFor,
+  readDrag,
+  relTime,
+  type DragPayload,
 } from "./parts";
 import { Icon } from "../icons";
 import { QueueControl, RunQueuePanel, queueCounts } from "./RunQueue";
@@ -20,13 +30,20 @@ import "./tasks.css";
 
 const isTyping = (t: EventTarget | null) => {
   const el = t as HTMLElement | null;
-  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+  return (
+    !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)
+  );
 };
 
 function matches(t: Task, q: string) {
   if (!q) return true;
   const s = q.toLowerCase();
-  return t.title.toLowerCase().includes(s) || t.id.toLowerCase().includes(s) || t.labels.some((l) => l.toLowerCase().includes(s)) || t.description.toLowerCase().includes(s);
+  return (
+    t.title.toLowerCase().includes(s) ||
+    t.id.toLowerCase().includes(s) ||
+    t.labels.some((l) => l.toLowerCase().includes(s)) ||
+    t.description.toLowerCase().includes(s)
+  );
 }
 
 export function BoardView({ project }: { project: Project }) {
@@ -50,11 +67,12 @@ export function BoardView({ project }: { project: Project }) {
   const columns = state?.board.columns ?? [];
   const visible = useMemo(() => {
     const out: Record<string, string[]> = {};
-    for (const c of columns) out[c.id] = (state?.columns[c.id] ?? []).filter((id) => byId.has(id) && matches(byId.get(id)!, filter));
+    for (const c of columns)
+      out[c.id] = (state?.columns[c.id] ?? []).filter((id) => byId.has(id) && matches(byId.get(id)!, filter));
     return out;
   }, [state, columns, byId, filter]);
 
-  const openTask = openId ? byId.get(openId) ?? null : null;
+  const openTask = openId ? (byId.get(openId) ?? null) : null;
   useEffect(() => {
     // Keyboard-ready as soon as the board opens (unless a drawer takes focus).
     if (!useTasks.getState().openTask[root.replace(/\/+$/, "")]) rootRef.current?.focus();
@@ -154,7 +172,7 @@ export function BoardView({ project }: { project: Project }) {
       case "n":
       case "N":
         e.preventDefault();
-        setAdding(pos ? columns[pos[0]].id : columns[0]?.id ?? "inbox");
+        setAdding(pos ? columns[pos[0]].id : (columns[0]?.id ?? "inbox"));
         break;
       case "/":
         e.preventDefault();
@@ -238,7 +256,12 @@ export function BoardView({ project }: { project: Project }) {
         </div>
         <div className="tkb-stats">
           <span>{counts.open} open</span>
-          {counts.agents > 0 && <span className="tkb-stat-agents"><ClaudeMark size={11} />{counts.agents} agent{counts.agents > 1 ? "s" : ""} running</span>}
+          {counts.agents > 0 && (
+            <span className="tkb-stat-agents">
+              <ClaudeMark size={11} />
+              {counts.agents} agent{counts.agents > 1 ? "s" : ""} running
+            </span>
+          )}
           {counts.queued > 0 && <span>{counts.queued} queued</span>}
         </div>
         <span className="sb-spacer" />
@@ -268,14 +291,23 @@ export function BoardView({ project }: { project: Project }) {
           >
             <Icon name="queue" size={14} />
             Queue{queueCounts(state).queued > 0 ? ` · ${queueCounts(state).queued}` : ""}
-            {state.board.settings.autoPickup === "auto" && <span className="tkb-auto-badge" title="Tasks entering Todo are queued automatically">auto</span>}
+            {state.board.settings.autoPickup === "auto" && (
+              <span className="tkb-auto-badge" title="Tasks entering Todo are queued automatically">
+                auto
+              </span>
+            )}
           </button>
         )}
         <button className="btn small primary" title="New task (N)" onClick={() => setAdding(columns[0]?.id ?? "inbox")}>
           <Icon name="plus" size={14} />
           New task
         </button>
-        <button className="icon-btn" title="Board settings" aria-label="Board settings" onClick={(e) => menu.open(e, boardMenuItems(root, state, { inBoard: true }))}>
+        <button
+          className="icon-btn"
+          title="Board settings"
+          aria-label="Board settings"
+          onClick={(e) => menu.open(e, boardMenuItems(root, state, { inBoard: true }))}
+        >
           <Icon name="more" />
         </button>
       </div>
@@ -285,7 +317,10 @@ export function BoardView({ project }: { project: Project }) {
       {!state && loading && <div className="tkb-empty">Loading…</div>}
 
       {state && (
-        <div className="tkb-columns" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDrop(null)}>
+        <div
+          className="tkb-columns"
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDrop(null)}
+        >
           {columns.map((col) => {
             const ids = visible[col.id] ?? [];
             return (
@@ -295,7 +330,8 @@ export function BoardView({ project }: { project: Project }) {
                 onDragOver={(e) => {
                   if (!e.dataTransfer.types.includes(TASK_DRAG)) return;
                   e.preventDefault();
-                  if (drop?.column !== col.id || drop.index !== ids.length) setDrop({ column: col.id, index: ids.length });
+                  if (drop?.column !== col.id || drop.index !== ids.length)
+                    setDrop({ column: col.id, index: ids.length });
                 }}
                 onDrop={(e) => onDrop(e, col.id, ids.length)}
               >
@@ -314,7 +350,12 @@ export function BoardView({ project }: { project: Project }) {
                   )}
                   <span className="tkb-col-count">{ids.length}</span>
                   <span className="sb-spacer" />
-                  <button className="sb-icon-btn" title={`Add to ${col.title}`} aria-label={`Add to ${col.title}`} onClick={() => setAdding(col.id)}>
+                  <button
+                    className="sb-icon-btn"
+                    title={`Add to ${col.title}`}
+                    aria-label={`Add to ${col.title}`}
+                    onClick={() => setAdding(col.id)}
+                  >
                     <Icon name="plus" size={14} />
                   </button>
                 </div>
@@ -389,18 +430,53 @@ export function BoardView({ project }: { project: Project }) {
       )}
 
       <div className="tkb-hints">
-        <span><kbd>N</kbd> new</span>
-        <span><kbd>↑↓←→</kbd> select</span>
-        <span><kbd>⇧←→</kbd> move</span>
-        <span><kbd>↵</kbd> open</span>
-        <span><kbd>C</kbd> Claude</span>
-        <span><kbd>⌘</kbd>/<kbd>⇧</kbd>click, <kbd>⌘A</kbd> multi-select</span>
-        <span><kbd>/</kbd> filter</span>
-        <span><kbd>Esc</kbd> close</span>
+        <span>
+          <kbd>N</kbd> new
+        </span>
+        <span>
+          <kbd>↑↓←→</kbd> select
+        </span>
+        <span>
+          <kbd>⇧←→</kbd> move
+        </span>
+        <span>
+          <kbd>↵</kbd> open
+        </span>
+        <span>
+          <kbd>C</kbd> Claude
+        </span>
+        <span>
+          <kbd>⌘</kbd>/<kbd>⇧</kbd>click, <kbd>⌘A</kbd> multi-select
+        </span>
+        <span>
+          <kbd>/</kbd> filter
+        </span>
+        <span>
+          <kbd>Esc</kbd> close
+        </span>
       </div>
 
-      {state && picked.size > 0 && <BulkBar root={root} state={state} ids={[...picked]} onClear={() => { setPicked(new Set()); focusBoard(); }} />}
-      {queueOpen && state && <RunQueuePanel root={root} state={state} onClose={() => { setQueueOpen(false); focusBoard(); }} />}
+      {state && picked.size > 0 && (
+        <BulkBar
+          root={root}
+          state={state}
+          ids={[...picked]}
+          onClear={() => {
+            setPicked(new Set());
+            focusBoard();
+          }}
+        />
+      )}
+      {queueOpen && state && (
+        <RunQueuePanel
+          root={root}
+          state={state}
+          onClose={() => {
+            setQueueOpen(false);
+            focusBoard();
+          }}
+        />
+      )}
       {openTask && state && <TaskDrawer key={openTask.id} root={root} task={openTask} state={state} onClose={close} />}
       {menu.element}
     </div>

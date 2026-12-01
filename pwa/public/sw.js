@@ -1,9 +1,23 @@
-// App shell cache. Only same-origin GET requests under /pwa/ are cached; the WebSocket (/ws),
-// RPC and terminal data never pass through here (a service worker can't see WebSocket traffic).
-const CACHE = "tcon-pwa-shell-v1";
+// Service worker of the tCon phone app. It caches the app shell only (the page, /assets/*, the
+// manifest and icons). It never touches /api/* (board data, event stream) or /term/* (terminal).
+const CACHE = "tcon-shell-v1";
+const OFFLINE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tCon</title><body style="font:16px system-ui;background:#0d0452;color:#e8e6f8;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">
+<main><h1>Host unreachable</h1><p>Check Tailscale, then reload.</p></main>`;
+
+const isShell = (url) =>
+  url.origin === self.location.origin &&
+  !url.pathname.startsWith("/api/") &&
+  !url.pathname.startsWith("/term/") &&
+  (url.pathname === "/" || url.pathname.startsWith("/assets/") || /\.(png|webmanifest|svg|ico)$/.test(url.pathname));
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/pwa/", "/pwa/manifest.webmanifest"])).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon-192.png"]))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (e) => {
@@ -17,18 +31,40 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (req.method !== "GET" || url.origin !== self.location.origin || !url.pathname.startsWith("/pwa/")) return;
-  // Network first, so a new host version shows up at once; the cache answers when the host is unreachable.
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/term/"))
+    return;
+
+  if (req.mode === "navigate") {
+    // network first so a new deploy shows up; the cached shell (or the offline note) when unreachable
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) caches.open(CACHE).then((c) => c.put("/", res.clone()));
+          return res;
+        })
+        .catch(() =>
+          caches
+            .match("/")
+            .then(
+              (hit) =>
+                hit || new Response(OFFLINE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }),
+            ),
+        ),
+    );
+    return;
+  }
+  if (!isShell(url)) return;
+  // hashed assets never change: cache first
   e.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match("/pwa/"))),
+    caches.match(req).then(
+      (hit) =>
+        hit ||
+        fetch(req).then((res) => {
+          if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
+          return res;
+        }),
+    ),
   );
 });

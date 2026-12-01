@@ -1,16 +1,17 @@
-// First run: pair this browser with the host. Camera QR scan (bundled jsQR: BarcodeDetector is
-// missing on iOS Safari) or paste the link.
+// Pair this browser with the host: camera QR scan (bundled jsQR, since BarcodeDetector is missing on
+// iOS Safari) or paste the link. Needs a secure context for the device key (HTTPS or localhost).
 import jsQR from "jsqr";
 import { useEffect, useRef, useState } from "react";
-import { pair, type PairProgress } from "./client";
-import { cryptoSupport, savePaired } from "./device";
+import { cryptoSupport } from "./device";
+import { pairDevice, type PairProgress } from "./pairing";
 import { parsePairingLink } from "./protocol";
-import { connect } from "./store";
 
 function deviceName(): string {
   const ua = navigator.userAgent;
-  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac browser" : "Browser";
-  return `${os}`;
+  if (/iPhone/.test(ua)) return "iPhone";
+  if (/iPad/.test(ua)) return "iPad";
+  if (/Android/.test(ua)) return "Android phone";
+  return /Mac/.test(ua) ? "Mac browser" : "Browser";
 }
 
 export function Pair() {
@@ -20,7 +21,7 @@ export function Pair() {
   const [scanning, setScanning] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const blocked = cryptoSupport();
-  const busy = progress && progress.state !== "error";
+  const busy = progress !== null;
 
   async function go(text: string) {
     setErr(null);
@@ -29,9 +30,8 @@ export function Pair() {
       return;
     }
     try {
-      const paired = await pair(text, name.trim() || "Phone", setProgress);
-      savePaired(paired);
-      connect(paired);
+      await pairDevice(text, name.trim() || "Phone", setProgress);
+      location.reload(); // restart with the session: opens the event stream
     } catch (e) {
       setErr((e as Error).message);
       setProgress(null);
@@ -39,10 +39,16 @@ export function Pair() {
   }
 
   return (
-    <main className="screen-pad">
-      <h1>Pair with tCon</h1>
-      <p className="hint">On the computer: Settings → Remote access → Pair a device. Then scan the QR code or paste the link.</p>
-      {blocked && <p className="error" role="alert">{blocked}</p>}
+    <section aria-label="Pair this device">
+      <h2>Pair this device</h2>
+      <p className="dim">
+        On the computer: Settings → Remote → Pair a device. Then scan the QR code or paste the link.
+      </p>
+      {blocked && (
+        <p className="error" role="alert">
+          {blocked}
+        </p>
+      )}
       {!busy && !blocked && (
         <>
           {scanning ? (
@@ -55,42 +61,58 @@ export function Pair() {
               onClose={() => setScanning(false)}
             />
           ) : (
-            <button className="btn primary wide" onClick={() => setScanning(true)}>Scan QR code</button>
+            <button type="button" className="btn primary wide" onClick={() => setScanning(true)}>
+              Scan QR code
+            </button>
           )}
-          <label className="field">
-            <span>Pairing link</span>
-            <textarea value={link} onChange={(e) => setLink(e.target.value)} rows={3} placeholder="tcon-pair:v1:…" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+          <label className="lbl" htmlFor="pair-link">
+            Pairing link
           </label>
-          <label className="field">
-            <span>Name of this device</span>
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+          <textarea
+            id="pair-link"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            rows={3}
+            placeholder="tcon-pair:v1:…"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <label className="lbl" htmlFor="pair-name">
+            Name of this device
           </label>
-          <button className="btn wide" disabled={!link.trim()} onClick={() => go(link)}>Pair</button>
+          <input id="pair-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
+          <button type="button" className="btn wide" disabled={!link.trim()} onClick={() => void go(link)}>
+            Pair
+          </button>
         </>
       )}
-      {busy && <Progress p={progress!} />}
-      {err && <p className="error" role="alert">{err}</p>}
-    </main>
+      {progress && <Progress p={progress} />}
+      {err && (
+        <p className="error" role="alert">
+          {err}
+        </p>
+      )}
+    </section>
   );
 }
 
 function Progress({ p }: { p: PairProgress }) {
   return (
-    <section className="card" aria-live="polite">
+    <div aria-live="polite">
       {p.state === "connecting" && <p>Connecting to the host…</p>}
       {p.state === "pending" && (
         <>
-          <p><b>Waiting for approval on the computer.</b></p>
-          {p.hostFingerprint && <p className="hint">Host fingerprint: <code>{p.hostFingerprint}</code>. Check that it matches the one on the computer.</p>}
-          {p.code && (
-            <p className="hint">
-              For terminal access the computer asks for this code: <b className="code">{p.code}</b>
-            </p>
-          )}
+          <p>
+            <b>Waiting for approval on the computer.</b>
+          </p>
+          <p className="dim">
+            Check that the device on the computer shows this fingerprint: <code>{p.fingerprint}</code>
+          </p>
         </>
       )}
       {p.state === "approved" && <p>Approved. Opening…</p>}
-    </section>
+    </div>
   );
 }
 
@@ -140,7 +162,9 @@ function Scanner({ onResult, onClose }: { onResult: (t: string) => void; onClose
     <div className="scanner">
       <video ref={video} playsInline muted />
       {err && <p className="error">{err}</p>}
-      <button className="btn wide" onClick={onClose}>Cancel</button>
+      <button className="btn wide" onClick={onClose}>
+        Cancel
+      </button>
     </div>
   );
 }

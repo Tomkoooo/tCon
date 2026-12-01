@@ -2,12 +2,36 @@
 // with drag & drop. Built for jotting things down fast during a meeting.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBoard, useTasks } from "../../tasks/store";
-import { canQueue, enqueue, hasAgentChat, installSkill, openAgentChat, queueActive, planTasks, projectForRoot, resumeAgent, resumeQueue, startAgent, stopAfterCurrent, stopAgent, livePane } from "../../tasks/agent";
+import {
+  canQueue,
+  enqueue,
+  hasAgentChat,
+  installSkill,
+  openAgentChat,
+  queueActive,
+  planTasks,
+  projectForRoot,
+  resumeAgent,
+  resumeQueue,
+  startAgent,
+  stopAfterCurrent,
+  stopAgent,
+  livePane,
+} from "../../tasks/agent";
 import { openBoard, quickAddTask } from "../../tasks/actions";
 import { DEFAULT_SETTINGS, PRIORITIES, type AutoPickup, type BoardState, type Task } from "../../tasks/types";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
 import {
-  AgentChip, ClaudeMark, PriorityIcon, StatusIcon, TASK_DRAG, adjustedIndex, dropIndexFor, readDrag, useAgentView, type DragPayload,
+  AgentChip,
+  ClaudeMark,
+  PriorityIcon,
+  StatusIcon,
+  TASK_DRAG,
+  adjustedIndex,
+  dropIndexFor,
+  readDrag,
+  useAgentView,
+  type DragPayload,
 } from "./parts";
 import { Icon } from "../icons";
 import { BulkBar } from "./BulkBar";
@@ -29,18 +53,32 @@ function loadCollapsed(): Record<string, boolean> {
 export function boardMenuItems(root: string, state: BoardState | null, opts: { inBoard?: boolean } = {}): MenuItem[] {
   const st = useTasks.getState();
   const s = state?.board.settings ?? DEFAULT_SETTINGS;
-  const pickup: [AutoPickup, string][] = [["off", "Do Nothing"], ["ask", "Ask to Start Claude"], ["auto", "Queue for Claude Automatically"]];
+  const pickup: [AutoPickup, string][] = [
+    ["off", "Do Nothing"],
+    ["ask", "Ask to Start the Agent"],
+    ["auto", "Queue the Agent Automatically"],
+  ];
   return [
-    ...(opts.inBoard ? [] : [
-      { header: "When a task enters Todo" },
-      ...pickup.map(([v, label]) => ({ label, checked: s.autoPickup === v, action: () => void st.saveSettings(root, { autoPickup: v }) })),
-      { label: "Plan New Inbox Cards with Claude", checked: s.inboxAutoPlan, action: () => void st.saveSettings(root, { inboxAutoPlan: !s.inboxAutoPlan }) },
-      "sep" as const,
-      s.paused
-        ? { label: "Resume Queue", action: () => void resumeQueue(root) }
-        : { label: "Stop Queue After Current Tasks", action: () => void stopAfterCurrent(root) },
-      "sep" as const,
-    ]),
+    ...(opts.inBoard
+      ? []
+      : [
+          { header: "When a task enters Todo" },
+          ...pickup.map(([v, label]) => ({
+            label,
+            checked: s.autoPickup === v,
+            action: () => void st.saveSettings(root, { autoPickup: v }),
+          })),
+          {
+            label: "Plan New Inbox Cards with Claude",
+            checked: s.inboxAutoPlan,
+            action: () => void st.saveSettings(root, { inboxAutoPlan: !s.inboxAutoPlan }),
+          },
+          "sep" as const,
+          s.paused
+            ? { label: "Resume Queue", action: () => void resumeQueue(root) }
+            : { label: "Stop Queue After Current Tasks", action: () => void stopAfterCurrent(root) },
+          "sep" as const,
+        ]),
     { header: "Concurrent agents" },
     ...[1, 2, 3, 4].map((n) => ({
       label: `${n} at a time`,
@@ -58,46 +96,108 @@ export function boardMenuItems(root: string, state: BoardState | null, opts: { i
       label: "Install tCon Task Skill",
       checked: false,
       action: () =>
-        void installSkill()
-          .then((paths) => st.setNotice(`Installed the tcon-tasks skill (${paths.length} location${paths.length === 1 ? "" : "s"}).`))
-          .catch((e) => st.setNotice(`Couldn't install the skill: ${e}`, true)),
+        void installSkill().then((msg) =>
+          st.setNotice(
+            msg || "The tcon-tasks skill is installed and up to date for every Claude account.",
+            msg.startsWith("Couldn't"),
+          ),
+        ),
     },
-    { label: "Import Notes as Tasks…", title: "Paste notes; Claude splits them into Inbox cards", action: () => st.setImportOpen(true) },
-    { label: "Plan Inbox with Claude", title: "Plan every Inbox card and move it to Todo, without changing code", action: () => void planTasks(root, state?.columns.inbox ?? []) },
+    {
+      label: "Import Notes as Tasks…",
+      title: "Paste notes; Claude splits them into Inbox cards",
+      action: () => st.setImportOpen(true),
+    },
+    {
+      label: "Plan Inbox with Claude",
+      title: "Plan every Inbox card and move it to Todo, without changing code",
+      action: () => void planTasks(root, state?.columns.inbox ?? []),
+    },
+    {
+      label: "Branches & Worktrees…",
+      title: "tCon worktrees and tcon/* branches: size, merged state, clean up",
+      action: () => st.setCleanupRoot(root),
+    },
     { label: "Reload Tasks", checked: false, action: () => void st.load(root) },
   ];
 }
 
 /** Per-task context menu (sidebar rows, board cards). */
-export function taskMenuItems(root: string, task: Task, state: BoardState | null, extra: { open?: () => void } = {}): MenuItem[] {
+export function taskMenuItems(
+  root: string,
+  task: Task,
+  state: BoardState | null,
+  extra: { open?: () => void } = {},
+): MenuItem[] {
   const st = useTasks.getState();
   const alive = !!livePane(task);
-  const running = task.agent === "running" || task.agent === "blocked" || task.agent === "queued" || task.agent === "planning";
+  const running =
+    task.agent === "running" || task.agent === "blocked" || task.agent === "queued" || task.agent === "planning";
   const items: MenuItem[] = [];
   if (extra.open) items.push({ label: "Open", hint: "↵", action: extra.open });
-  items.push(running && (alive || task.agent === "queued")
-    ? { label: task.agent === "queued" ? "Remove from Agent Queue" : task.agent === "planning" ? "Stop Planner" : "Stop Agent", action: () => void stopAgent(root, task.id) }
-    : { label: "Let Claude Work on This", action: () => void startAgent(root, task.id) });
+  items.push(
+    running && (alive || task.agent === "queued")
+      ? {
+          label:
+            task.agent === "queued"
+              ? "Remove from Agent Queue"
+              : task.agent === "planning"
+                ? "Stop Planner"
+                : "Stop Agent",
+          action: () => void stopAgent(root, task.id),
+        }
+      : { label: "Let Claude Work on This", action: () => void startAgent(root, task.id) },
+  );
   // While agents work, a task can wait its turn instead of starting in a free slot.
   if (!running && canQueue(task) && queueActive(state)) {
-    items.push({ label: "Add to Agent Queue", title: "Start it when the run queue gets to it", action: () => void enqueue(root, [task.id]) });
+    items.push({
+      label: "Add to Agent Queue",
+      title: "Start it when the run queue gets to it",
+      action: () => void enqueue(root, [task.id]),
+    });
   }
   if (task.agent === "interrupted" || task.agent === "limited") {
     items.push(
-      { label: "Resume Agent", title: "Continue the agent's Claude session where it stopped", action: () => void resumeAgent(root, task.id, "Resumed by user") },
-      { label: "Discard Agent Session", action: () => void st.update(root, task.id, { agent: "idle", paneId: "", log: "Agent session discarded by user" }) },
+      {
+        label: "Resume Agent",
+        title: "Continue the agent's Claude session where it stopped",
+        action: () => void resumeAgent(root, task.id, "Resumed by user"),
+      },
+      {
+        label: "Discard Agent Session",
+        action: () =>
+          void st.update(root, task.id, { agent: "idle", paneId: "", log: "Agent session discarded by user" }),
+      },
     );
   }
-  if (!running && task.status !== "done") items.push({ label: "Plan with Claude", title: "Write a plan and move it to Todo, without changing code", action: () => void planTasks(root, [task.id]) });
+  if (!running && task.status !== "done")
+    items.push({
+      label: "Plan with Claude",
+      title: "Write a plan and move it to Todo, without changing code",
+      action: () => void planTasks(root, [task.id]),
+    });
   if (alive) items.push({ label: "Open Agent Terminal", action: () => openAgentChat(root, task.id) });
-  else if (hasAgentChat(task)) items.push({ label: "Open Agent Chat", title: "Resume the Claude session that worked on this task", action: () => openAgentChat(root, task.id) });
+  else if (hasAgentChat(task))
+    items.push({
+      label: "Open Agent Chat",
+      title: "Resume the Claude session that worked on this task",
+      action: () => openAgentChat(root, task.id),
+    });
   items.push("sep");
   for (const c of state?.board.columns ?? []) {
-    if (c.id !== task.status) items.push({ label: `Move to ${c.title}`, action: () => void st.move(root, task.id, c.id, Number.MAX_SAFE_INTEGER) });
+    if (c.id !== task.status)
+      items.push({
+        label: `Move to ${c.title}`,
+        action: () => void st.move(root, task.id, c.id, Number.MAX_SAFE_INTEGER),
+      });
   }
   items.push("sep", { header: "Priority" });
   for (const p of PRIORITIES) {
-    items.push({ label: p.label, checked: task.priority === p.id, action: () => void st.update(root, task.id, { priority: p.id }) });
+    items.push({
+      label: p.label,
+      checked: task.priority === p.id,
+      action: () => void st.update(root, task.id, { priority: p.id }),
+    });
   }
   items.push("sep", { label: "Delete Task", action: () => void confirmDelete(root, task) });
   return items;
@@ -117,11 +217,21 @@ export function TasksTitleActions({ root }: { root: string }) {
   return (
     <span className="tk-title-actions">
       {project && (
-        <button className="sb-icon-btn" title="Open board" aria-label="Open board" onClick={() => openBoard(project.id)}>
+        <button
+          className="sb-icon-btn"
+          title="Open board"
+          aria-label="Open board"
+          onClick={() => openBoard(project.id)}
+        >
           <Icon name="board" />
         </button>
       )}
-      <button className="sb-icon-btn" title="Board settings" aria-label="Board settings" onClick={(e) => menu.open(e, boardMenuItems(root, state))}>
+      <button
+        className="sb-icon-btn"
+        title="Board settings"
+        aria-label="Board settings"
+        onClick={(e) => menu.open(e, boardMenuItems(root, state))}
+      >
         <Icon name="more" />
       </button>
       {menu.element}
@@ -131,7 +241,15 @@ export function TasksTitleActions({ root }: { root: string }) {
 
 // ---------------- capture ----------------
 
-export function QuickCapture({ root, column = "inbox", autoFocusAt }: { root: string; column?: string; autoFocusAt?: number }) {
+export function QuickCapture({
+  root,
+  column = "inbox",
+  autoFocusAt,
+}: {
+  root: string;
+  column?: string;
+  autoFocusAt?: number;
+}) {
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [showDetails, setShowDetails] = useState(false);
@@ -204,18 +322,29 @@ export function QuickCapture({ root, column = "inbox", autoFocusAt }: { root: st
         />
       )}
       <div className="tk-capture-meta">
-        <button className="tk-link" onClick={() => {
-          setShowDetails((v) => !v);
-          if (!showDetails) requestAnimationFrame(() => detailsRef.current?.focus());
-        }}>
-          <Icon name={showDetails ? "chevronDown" : "chevronRight"} size={12} />Details <span className="tk-kbd">⇧↵</span>
+        <button
+          className="tk-link"
+          onClick={() => {
+            setShowDetails((v) => !v);
+            if (!showDetails) requestAnimationFrame(() => detailsRef.current?.focus());
+          }}
+        >
+          <Icon name={showDetails ? "chevronDown" : "chevronRight"} size={12} />
+          Details <span className="tk-kbd">⇧↵</span>
         </button>
         <span className="sb-spacer" />
-        {flash ? <span className="tk-flash">{flash}</span> : (
+        {flash ? (
+          <span className="tk-flash">{flash}</span>
+        ) : (
           <span className="tk-target" title="Column for new tasks">
             Add to
             {(["inbox", "todo"] as const).map((c) => (
-              <button key={c} className={`tk-target-btn${target === c ? " on" : ""}`} aria-pressed={target === c} onClick={() => setTarget(c)}>
+              <button
+                key={c}
+                className={`tk-target-btn${target === c ? " on" : ""}`}
+                aria-pressed={target === c}
+                onClick={() => setTarget(c)}
+              >
                 {c === "inbox" ? "Inbox" : "Todo"}
               </button>
             ))}
@@ -291,58 +420,78 @@ export function TasksView({ root }: { root: string }) {
   return (
     <div className="tk-view">
       <QuickCapture root={root} autoFocusAt={captureAt} />
-      {notice && <div className={`tk-notice${notice.error ? " tk-notice-error" : ""}`} onClick={() => useTasks.getState().setNotice(null)}>{notice.text}</div>}
+      {notice && (
+        <div
+          className={`tk-notice${notice.error ? " tk-notice-error" : ""}`}
+          onClick={() => useTasks.getState().setNotice(null)}
+        >
+          {notice.text}
+        </div>
+      )}
       <div className="tk-list" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDrop(null)}>
         {error && <div className="sb-empty sb-error">{error}</div>}
         {!state && loading && <div className="sb-empty">Loading…</div>}
         {state && state.tasks.length === 0 && (
-          <div className="sb-empty" title="Tasks are Markdown files in .tcon/tasks/">No tasks. Type one above and press ↵.</div>
+          <div className="sb-empty" title="Tasks are Markdown files in .tcon/tasks/">
+            No tasks. Type one above and press ↵.
+          </div>
         )}
-        {state && state.tasks.length > 0 && state.board.columns.map((col) => {
-          const ids = state.columns[col.id] ?? [];
-          const isCollapsed = !!collapsed[col.id];
-          return (
-            <div key={col.id} className="tk-group">
-              <div
-                className={`tk-group-header${drop?.column === col.id && (isCollapsed || !ids.length) ? " tk-drop-into" : ""}`}
-                onClick={() => setCollapsed((c) => ({ ...c, [col.id]: !c[col.id] }))}
-                onDragOver={(e) => {
-                  if (!e.dataTransfer.types.includes(TASK_DRAG)) return;
-                  e.preventDefault();
-                  setDrop({ column: col.id, index: isCollapsed ? 0 : ids.length });
-                }}
-                onDrop={(e) => onDrop(e, col.id, isCollapsed ? 0 : ids.length)}
-              >
-                <Icon name="chevronRight" size={14} className={`sb-chevron${isCollapsed ? "" : " sb-open"}`} />
-                <StatusIcon status={col.id} size={12} />
-                <span className="tk-group-title">{col.title}</span>
-                <span className="sb-count">{ids.length}</span>
+        {state &&
+          state.tasks.length > 0 &&
+          state.board.columns.map((col) => {
+            const ids = state.columns[col.id] ?? [];
+            const isCollapsed = !!collapsed[col.id];
+            return (
+              <div key={col.id} className="tk-group">
+                <div
+                  className={`tk-group-header${drop?.column === col.id && (isCollapsed || !ids.length) ? " tk-drop-into" : ""}`}
+                  onClick={() => setCollapsed((c) => ({ ...c, [col.id]: !c[col.id] }))}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(TASK_DRAG)) return;
+                    e.preventDefault();
+                    setDrop({ column: col.id, index: isCollapsed ? 0 : ids.length });
+                  }}
+                  onDrop={(e) => onDrop(e, col.id, isCollapsed ? 0 : ids.length)}
+                >
+                  <Icon name="chevronRight" size={14} className={`sb-chevron${isCollapsed ? "" : " sb-open"}`} />
+                  <StatusIcon status={col.id} size={12} />
+                  <span className="tk-group-title">{col.title}</span>
+                  <span className="sb-count">{ids.length}</span>
+                </div>
+                {!isCollapsed &&
+                  ids.map((id, i) => {
+                    const t = byId.get(id);
+                    if (!t) return null;
+                    return (
+                      <TaskRow
+                        key={id}
+                        root={root}
+                        task={t}
+                        column={col.id}
+                        index={i}
+                        dropBefore={drop?.column === col.id && drop.index === i}
+                        dropAfter={drop?.column === col.id && drop.index === i + 1 && i === ids.length - 1}
+                        onDragOverRow={(index) => setDrop({ column: col.id, index })}
+                        onDropRow={(e, index) => onDrop(e, col.id, index)}
+                        picked={picked.has(id)}
+                        onClickRow={(e) => clickRow(e, col.id, id)}
+                        onMenu={(e) => menu.open(e, taskMenuItems(root, t, state, { open: () => open(id) }))}
+                      />
+                    );
+                  })}
               </div>
-              {!isCollapsed && ids.map((id, i) => {
-                const t = byId.get(id);
-                if (!t) return null;
-                return (
-                  <TaskRow
-                    key={id}
-                    root={root}
-                    task={t}
-                    column={col.id}
-                    index={i}
-                    dropBefore={drop?.column === col.id && drop.index === i}
-                    dropAfter={drop?.column === col.id && drop.index === i + 1 && i === ids.length - 1}
-                    onDragOverRow={(index) => setDrop({ column: col.id, index })}
-                    onDropRow={(e, index) => onDrop(e, col.id, index)}
-                    picked={picked.has(id)}
-                    onClickRow={(e) => clickRow(e, col.id, id)}
-                    onMenu={(e) => menu.open(e, taskMenuItems(root, t, state, { open: () => open(id) }))}
-                  />
-                );
-              })}
-            </div>
-          );
-        })}
+            );
+          })}
       </div>
-      {state && picked.size > 0 && <BulkBar compact root={root} state={state} ids={[...picked].filter((id) => byId.has(id))} onClear={() => setPicked(new Set())} />}
+      {state && picked.size > 0 && (
+        <BulkBar
+          compact
+          root={root}
+          state={state}
+          ids={[...picked].filter((id) => byId.has(id))}
+          onClear={() => setPicked(new Set())}
+        />
+      )}
       {menu.element}
     </div>
   );
@@ -400,8 +549,8 @@ function TaskRow(props: {
         {!active && task.status !== "done" && (
           <button
             className="sb-icon-btn tk-claude-btn"
-            title="Start Claude on this task"
-            aria-label="Start Claude on this task"
+            title="Start agent"
+            aria-label="Start agent"
             onClick={(e) => {
               e.stopPropagation();
               void startAgent(root, task.id);
@@ -441,7 +590,10 @@ export function TasksSection({ root }: { root: string }) {
     }
     // Agent activity first, then board order.
     const rank = (t: Task) => (t.agent === "blocked" ? 0 : t.agent === "running" ? 1 : t.agent === "queued" ? 2 : 3);
-    return out.map((t, i) => [t, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([t]) => t);
+    return out
+      .map((t, i) => [t, i] as const)
+      .sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])
+      .map(([t]) => t);
   }, [state]);
 
   const toggle = () => {
@@ -467,7 +619,12 @@ export function TasksSection({ root }: { root: string }) {
             <Icon name="plus" />
           </button>
           {project && (
-            <button className="sb-icon-btn" title="Open board" aria-label="Open board" onClick={() => openBoard(project.id)}>
+            <button
+              className="sb-icon-btn"
+              title="Open board"
+              aria-label="Open board"
+              onClick={() => openBoard(project.id)}
+            >
               <Icon name="board" />
             </button>
           )}
@@ -482,7 +639,9 @@ export function TasksSection({ root }: { root: string }) {
               className="tk-row tk-row-scm"
               title={`${t.id} · ${t.title}`}
               onClick={() => project && openBoard(project.id, t.id)}
-              onContextMenu={(e) => menu.open(e, taskMenuItems(root, t, state, { open: () => project && openBoard(project.id, t.id) }))}
+              onContextMenu={(e) =>
+                menu.open(e, taskMenuItems(root, t, state, { open: () => project && openBoard(project.id, t.id) }))
+              }
             >
               <StatusIcon status={t.status} size={12} />
               <span className="tk-row-id">{t.id}</span>

@@ -1,6 +1,15 @@
 // The device's identity: an Ed25519 key that never leaves the browser (WebCrypto, non-extractable,
 // kept in IndexedDB), plus what we know about the host we paired with.
-import { b64url, deviceId, pairProof, pairSigned, requestBytes, unb64url, type Envelope, type PairingLink } from "./protocol";
+import {
+  b64url,
+  deviceId,
+  pairProof,
+  pairSigned,
+  requestBytes,
+  SESSION_BODY,
+  unb64url,
+  type PairingLink,
+} from "./protocol";
 
 const DB = "tcon-pwa";
 const STORE = "kv";
@@ -111,19 +120,21 @@ export async function makePairRequest(link: PairingLink, name: string) {
   const kp = (await keyPair(true))!;
   const pub = await publicBytes(kp);
   const proof = await pairProof(link.secret, link.hostPublic, pub);
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, kp.privateKey, pairSigned(proof) as BufferSource));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign({ name: "Ed25519" }, kp.privateKey, pairSigned(proof) as BufferSource),
+  );
   return {
     request: { device_public: b64url(pub), name, proof: b64url(proof), signature: b64url(sig) },
     deviceId: await deviceId(pub),
   };
 }
 
-/** Sign one request body for the paired host. */
-export async function signRequest(host: PairedHost, body: string, nowSecs = Math.floor(Date.now() / 1000)): Promise<Envelope> {
+/** Open a session: the body of , signed once (the host answers with a token). */
+export async function signSession(host: PairedHost, nowSecs = Math.floor(Date.now() / 1000)) {
   const kp = await keyPair(false);
   if (!kp) throw new Error("device key missing: pair again");
   const counter = nextCounter();
-  const msg = await requestBytes(unb64url(host.hostPublic), host.deviceId, counter, nowSecs, body);
+  const msg = await requestBytes(unb64url(host.hostPublic), host.deviceId, counter, nowSecs, SESSION_BODY);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, kp.privateKey, msg as BufferSource));
-  return { device: host.deviceId, counter, ts: nowSecs, sig: b64url(sig), body };
+  return { deviceId: host.deviceId, counter, timestamp: nowSecs, signature: b64url(sig) };
 }

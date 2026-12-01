@@ -1,6 +1,6 @@
 [package]
 name = "tcon"
-version = "0.3.0-alpha.2"
+version = "0.4.0-alpha.3"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -20,6 +20,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Board, sessions and terminal-output parsing without Tauri (crates/tcon-core).
+tcon-core = { path = "../crates/tcon-core" }
+# Host mode (src/remote.rs): the desktop embeds the same server as the headless host.
+tcon-host = { path = "../crates/tcon-host" }
 # unstable: Window::add_child for the built-in browser; devtools: its Web Inspector in release builds.
 tauri = { version = "2", features = ["unstable", "devtools", "tray-icon"] }
 tauri-plugin-opener = "2"
@@ -44,12 +48,11 @@ sha2 = "0.11"
 # Auto-updates from GitHub releases (signed latest.json) + relaunch after installing.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
 getrandom = "0.3"
-# Host mode (src/remote/): WebSocket + static listener. Same crates Tauri already pulls in (tokio, hyper).
-tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros"] }
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
-futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+# Native drag out of the file tree into Finder and other apps (src/fs_ops.rs).
+drag = "2.1"
 
 # Runtime app icon (src/appicon.rs): window icons from PNG off macOS, the Dock icon via AppKit on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -60,15 +63,3 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSWindow", "NSView", "NSControl", "NSButton", "NSPasteboard", "NSPasteboardItem"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSString", "NSArray"] }
 
-
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true
-
-[dev-dependencies]
-# Real WebSocket client for the listener's end-to-end test (same version axum already pulls in).
-tokio-tungstenite = "0.29"
