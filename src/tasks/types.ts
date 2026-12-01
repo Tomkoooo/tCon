@@ -1,6 +1,7 @@
 // Task board types. Mirror src-tauri/src/tasks.rs (camelCase serde).
 
-export type AgentState = "idle" | "queued" | "planning" | "running" | "blocked" | "interrupted" | "limited" | "waiting" | "done" | "failed";
+export type AgentState =
+  "idle" | "queued" | "planning" | "running" | "blocked" | "interrupted" | "limited" | "waiting" | "done" | "failed";
 export type AgentMode = "work" | "plan";
 export type Priority = "none" | "low" | "medium" | "high" | "urgent";
 
@@ -31,7 +32,10 @@ export interface Task {
   sections: string;
 }
 
-export interface Column { id: string; title: string }
+export interface Column {
+  id: string;
+  title: string;
+}
 
 export type AutoPickup = "off" | "ask" | "auto";
 export type PickupPosition = "end" | "front" | "priority";
@@ -125,6 +129,10 @@ export interface TaskPatch {
   worktree?: string;
   session?: string;
   description?: string;
+  /** pull request tCon watches until it merges (`pr:` key; "" clears it) */
+  pr?: string;
+  /** `plan` / `phase` / `stream` frontmatter keys (a "" value removes the key) */
+  planKeys?: [string, string][];
   /** line appended to "## Progress log" */
   log?: string;
 }

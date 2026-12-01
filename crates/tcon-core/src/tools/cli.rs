@@ -1,0 +1,483 @@
+//! The `tcon` command line: parses arguments into a registry call, runs it with
+//! [`invoke`](super::invoke) and prints the result (human text, or JSON with `--json`).
+//! The desktop binary calls [`is_cli`] and [`run`] before it starts the window.
+use std::collections::HashMap;
+use std::io::Write;
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::{ToolError, registry};
+
+const COMMANDS: &[&str] = &[
+    "tasks",
+    "task",
+    "queue",
+    "plan",
+    "agent",
+    "settings",
+    "worktrees",
+    "skill",
+    "notify",
+    "tools",
+    "doctor",
+    "call",
+    "mcp",
+    "help",
+];
+
+pub const USAGE: &str = "\
+tcon: manage tCon boards, the run queue, plans and agents
+
+  tcon tasks list [--status S] [--agent A] [--label L] [--open]
+  tcon tasks get ID
+  tcon tasks create TITLE [--description D] [--status S] [--priority P] [--labels a,b]
+  tcon tasks update ID [--title T] [--status S] [--priority P] [--labels a,b] [--depends T-1,T-2] [--agent A] [--log TEXT]
+  tcon tasks move ID COLUMN [--index N]
+  tcon tasks comment ID TEXT...
+  tcon tasks delete ID --confirm ID
+  tcon queue [get]                         the run queue and what runs now
+  tcon queue add ID... [--position end|front|priority]
+  tcon queue remove ID...    tcon queue reorder ID...
+  tcon queue pause | resume | stop-after-current
+  tcon plan ID...                          start the planner on tasks
+  tcon plan get [PLAN]    tcon plan approve PLAN
+  tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
+  tcon settings get | set KEY=VALUE...
+  tcon worktrees list [--sizes] | clean --confirm clean
+  tcon skill status | update
+  tcon tools                               list every tool with its scope
+  tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
+  tcon call TOOL [JSON]                    call any tool with JSON arguments
+  tcon mcp                                 MCP server on stdio (for `claude mcp add`)
+
+Options: --root PATH (default: the project of the current directory), --json (machine output).
+Queue, plan and agent commands need the tCon app to be running; task and settings commands also work without it.
+";
+
+/// Is this argument list meant for the CLI (as opposed to a normal app launch)?
+pub fn is_cli(args: &[String]) -> bool {
+    args.first().is_some_and(|a| {
+        COMMANDS.contains(&a.as_str()) || ["--help", "-h", "--version", "-V"].contains(&a.as_str())
+    })
+}
+
+struct Parsed {
+    pos: Vec<String>,
+    opts: HashMap<String, String>,
+}
+
+const FLAGS: &[&str] = &["json", "open", "sizes", "help"];
+
+fn parse(args: &[String]) -> Result<Parsed, String> {
+    let (mut pos, mut opts) = (vec![], HashMap::new());
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if let Some(k) = a.strip_prefix("--") {
+            if let Some((k, v)) = k.split_once('=') {
+                opts.insert(k.to_string(), v.to_string());
+            } else if FLAGS.contains(&k) {
+                opts.insert(k.to_string(), "true".into());
+            } else {
+                let v = it.next().ok_or_else(|| format!("--{k} needs a value"))?;
+                opts.insert(k.to_string(), v.clone());
+            }
+        } else {
+            pos.push(a.clone());
+        }
+    }
+    Ok(Parsed { pos, opts })
+}
+
+fn list(v: &str) -> Value {
+    json!(
+        v.split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+    )
+}
+
+/// Turn the command words into `(tool, args)` (without `root`).
+fn to_call(p: &Parsed) -> Result<(String, Value), String> {
+    let w: Vec<&str> = p.pos.iter().map(String::as_str).collect();
+    let rest = |n: usize| -> Vec<String> { p.pos.iter().skip(n).cloned().collect() };
+    let need = |n: usize, what: &str| -> Result<String, String> {
+        p.pos
+            .get(n)
+            .cloned()
+            .ok_or_else(|| format!("missing {what}"))
+    };
+    let opt = |k: &str| p.opts.get(k).cloned();
+    let mut args = json!({});
+    let mut set = |k: &str, v: Value| args[k] = v;
+    let tool = match w.as_slice() {
+        ["tasks" | "task", "list"] | ["tasks" | "task"] => {
+            for k in ["status", "agent", "label"] {
+                if let Some(v) = opt(k) {
+                    set(k, json!(v));
+                }
+            }
+            if p.opts.contains_key("open") {
+                set("open", json!(true));
+            }
+            "tasks_list"
+        }
+        ["tasks" | "task", "get", ..] => {
+            set("id", json!(need(2, "task id")?));
+            "tasks_get"
+        }
+        ["tasks" | "task", "create", ..] => {
+            set("title", json!(need(2, "title")?));
+            for k in ["description", "status", "priority"] {
+                if let Some(v) = opt(k) {
+                    set(k, json!(v));
+                }
+            }
+            if let Some(v) = opt("labels") {
+                set("labels", list(&v));
+            }
+            "tasks_create"
+        }
+        ["tasks" | "task", "update", ..] => {
+            set("id", json!(need(2, "task id")?));
+            for k in [
+                "title",
+                "status",
+                "priority",
+                "agent",
+                "branch",
+                "description",
+                "log",
+            ] {
+                if let Some(v) = opt(k) {
+                    set(k, json!(v));
+                }
+            }
+            for k in ["labels", "depends"] {
+                if let Some(v) = opt(k) {
+                    set(k, list(&v));
+                }
+            }
+            "tasks_update"
+        }
+        ["tasks" | "task", "move", ..] => {
+            set("id", json!(need(2, "task id")?));
+            set("column", json!(need(3, "column")?));
+            if let Some(i) = opt("index") {
+                set(
+                    "index",
+                    json!(i.parse::<u64>().map_err(|_| "--index must be a number")?),
+                );
+            }
+            "tasks_move"
+        }
+        ["tasks" | "task", "comment", ..] => {
+            set("id", json!(need(2, "task id")?));
+            set("text", json!(rest(3).join(" ")));
+            "tasks_comment"
+        }
+        ["tasks" | "task", "delete", ..] => {
+            set("id", json!(need(2, "task id")?));
+            set("confirm", json!(opt("confirm").unwrap_or_default()));
+            "tasks_delete"
+        }
+        ["queue"] | ["queue", "get"] => "queue_get",
+        ["queue", "add", ..] => {
+            set("ids", json!(rest(2)));
+            if let Some(v) = opt("position") {
+                set("position", json!(v));
+            }
+            "queue_add"
+        }
+        ["queue", "remove", ..] => {
+            set("ids", json!(rest(2)));
+            "queue_remove"
+        }
+        ["queue", "reorder", ..] => {
+            set("ids", json!(rest(2)));
+            "queue_reorder"
+        }
+        ["queue", "pause"] => "queue_pause",
+        ["queue", "resume"] => "queue_resume",
+        ["queue", "stop-after-current"] => "queue_stop_after_current",
+        ["plan", "get", ..] => {
+            if let Some(id) = p.pos.get(2) {
+                set("id", json!(id));
+            }
+            "plan_get"
+        }
+        ["plan", "approve", ..] => {
+            set("id", json!(need(2, "plan id")?));
+            "plan_approve"
+        }
+        ["plan", _, ..] => {
+            set("ids", json!(rest(1)));
+            "plan_create"
+        }
+        ["agent", "start", ..] => {
+            set("id", json!(need(2, "task id")?));
+            "agent_start"
+        }
+        ["agent", "stop", ..] => {
+            set("id", json!(need(2, "task id")?));
+            "agent_stop"
+        }
+        ["agent", "resume", ..] => {
+            set("id", json!(need(2, "task id")?));
+            if let Some(v) = opt("prompt") {
+                set("prompt", json!(v));
+            }
+            "agent_resume"
+        }
+        ["agent"] | ["agent", "status"] => "agent_status",
+        ["settings"] | ["settings", "get"] => "board_settings_get",
+        ["settings", "set", ..] => {
+            let mut m = serde_json::Map::new();
+            for kv in rest(2) {
+                let (k, v) = kv
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected KEY=VALUE, got `{kv}`"))?;
+                // 3, true, false and null are typed; everything else is a string.
+                m.insert(
+                    k.into(),
+                    serde_json::from_str(v).unwrap_or_else(|_| json!(v)),
+                );
+            }
+            set("settings", Value::Object(m));
+            "board_settings_set"
+        }
+        ["worktrees"] | ["worktrees", "list"] => {
+            if p.opts.contains_key("sizes") {
+                set("sizes", json!(true));
+            }
+            "worktrees_list"
+        }
+        ["worktrees", "clean"] => {
+            set("confirm", json!(opt("confirm").unwrap_or_default()));
+            "worktrees_clean"
+        }
+        ["notify"] | ["notify", "settings"] | ["notify", "get"] => "notify_settings_get",
+        ["notify", "set", ..] => {
+            let mut kinds = serde_json::Map::new();
+            for kv in rest(2) {
+                let (k, v) = kv
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected KIND=true|false, got `{kv}`"))?;
+                kinds.insert(k.into(), json!(v == "true"));
+            }
+            set("kinds", Value::Object(kinds));
+            "notify_settings_set"
+        }
+        ["notify", "test"] => "notify_test",
+        ["skill"] | ["skill", "status"] => "skill_status",
+        ["skill", "update"] => "skill_update",
+        _ => return Err(format!("unknown command: tcon {}", w.join(" "))),
+    };
+    Ok((tool.to_string(), args))
+}
+
+fn line(t: &Value) -> String {
+    let g = |k: &str| t[k].as_str().unwrap_or("").to_string();
+    format!(
+        "{:<7} {:<12} {:<7} {:<11} {}",
+        g("id"),
+        g("status"),
+        g("priority"),
+        g("agent"),
+        g("title")
+    )
+}
+
+/// Human output for the results people read most; everything else is pretty JSON.
+fn human(tool: &str, v: &Value) -> String {
+    let rows = |a: &Value| -> String {
+        a.as_array()
+            .map(|a| a.iter().map(line).collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default()
+    };
+    match tool {
+        "tasks_list" => {
+            let r = rows(v);
+            if r.is_empty() { "No tasks.".into() } else { r }
+        }
+        "agent_status" => {
+            let r = rows(&v["agents"]);
+            let head = if v["paused"].as_bool() == Some(true) {
+                "Queue paused.\n"
+            } else {
+                ""
+            };
+            format!(
+                "{head}{}",
+                if r.is_empty() {
+                    "No active agents.".into()
+                } else {
+                    r
+                }
+            )
+        }
+        "queue_get" => {
+            let q: Vec<&str> = v["queue"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let run = rows(&v["running"]);
+            format!(
+                "Queue{}: {}\nRunning (max {}):\n{}",
+                if v["paused"].as_bool() == Some(true) {
+                    " (paused)"
+                } else {
+                    ""
+                },
+                if q.is_empty() {
+                    "empty".into()
+                } else {
+                    q.join(", ")
+                },
+                v["maxAgents"],
+                if run.is_empty() { "  none".into() } else { run }
+            )
+        }
+        _ => serde_json::to_string_pretty(v).unwrap_or_default(),
+    }
+}
+
+/// Run the CLI; returns the exit code. Output goes to `out`, errors to `err`.
+pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let p = match parse(args) {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = writeln!(err, "tcon: {e}");
+            return 2;
+        }
+    };
+    let first = p.pos.first().map(String::as_str).unwrap_or("");
+    if p.opts.contains_key("help")
+        || matches!(first, "help" | "-h" | "")
+        || args.iter().any(|a| a == "-h")
+    {
+        let _ = write!(out, "{USAGE}");
+        return 0;
+    }
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+    match first {
+        "mcp" => {
+            let stdin = std::io::stdin();
+            return match super::mcp::serve(stdin.lock(), std::io::stdout(), cwd) {
+                Ok(()) => 0,
+                Err(e) => {
+                    let _ = writeln!(err, "tcon mcp: {e}");
+                    1
+                }
+            };
+        }
+        "doctor" => {
+            let checks = super::doctor::run_checks(
+                &p.opts.get("root").map_or(cwd.to_path_buf(), Into::into),
+            );
+            let _ = if p.opts.contains_key("json") {
+                writeln!(
+                    out,
+                    "{}",
+                    serde_json::to_string_pretty(&super::doctor::to_json(&checks))
+                        .unwrap_or_default()
+                )
+            } else {
+                write!(out, "{}", super::doctor::to_text(&checks))
+            };
+            return super::doctor::exit_code(&checks);
+        }
+        "tools" => {
+            for t in registry() {
+                let _ = writeln!(
+                    out,
+                    "{:<26} {:<7} {:<5} {}",
+                    t.name,
+                    t.scope.as_str(),
+                    if t.mode == super::Mode::Live {
+                        "app"
+                    } else {
+                        "file"
+                    },
+                    t.description
+                );
+            }
+            return 0;
+        }
+        _ => {}
+    }
+    let json_out = p.opts.contains_key("json");
+    let call = if first == "call" {
+        let tool = p.pos.get(1).cloned().ok_or("missing tool name");
+        let a = p
+            .pos
+            .get(2)
+            .map(|j| serde_json::from_str::<Value>(j).map_err(|e| format!("bad JSON: {e}")));
+        match (tool, a) {
+            (Ok(t), None) => Ok((t, json!({}))),
+            (Ok(t), Some(Ok(a))) => Ok((t, a)),
+            (Err(e), _) => Err(e.to_string()),
+            (_, Some(Err(e))) => Err(e),
+        }
+    } else {
+        to_call(&p)
+    };
+    let (tool, mut a) = match call {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = writeln!(err, "tcon: {e}\nRun `tcon help` for the commands.");
+            return 2;
+        }
+    };
+    if a.get("root").is_none() {
+        let root = p
+            .opts
+            .get("root")
+            .cloned()
+            .or_else(|| super::project_root(cwd));
+        match root {
+            Some(r) => a["root"] = json!(r),
+            None => {
+                let _ = writeln!(
+                    err,
+                    "tcon: not in a project (no .tcon/ or .git above {}); pass --root PATH",
+                    cwd.display()
+                );
+                return 2;
+            }
+        }
+    }
+    match super::invoke(&tool, &a, "cli") {
+        Ok(v) => {
+            let text = if json_out {
+                serde_json::to_string_pretty(&v).unwrap_or_default()
+            } else {
+                human(&tool, &v)
+            };
+            let _ = writeln!(out, "{text}");
+            0
+        }
+        Err(e) => {
+            if json_out {
+                let _ = writeln!(
+                    err,
+                    "{}",
+                    json!({"error": {"kind": e.kind(), "message": e.message()}})
+                );
+            } else {
+                let _ = writeln!(err, "tcon: {e}");
+            }
+            if matches!(e, ToolError::NeedsApp(_)) {
+                3
+            } else {
+                1
+            }
+        }
+    }
+}

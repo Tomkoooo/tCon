@@ -1,15 +1,35 @@
 import { create } from "zustand";
 import { api } from "../api";
 import type {
-  EditorGroup, EditorTab, GitStatus, Pane, PaneStatus, PanelPosition, ProgramStatus, Profile, Project, SessionState, TerminalTab,
+  EditorGroup,
+  EditorTab,
+  GitStatus,
+  Pane,
+  PaneStatus,
+  PanelPosition,
+  ProgramStatus,
+  Profile,
+  Project,
+  SessionState,
+  TerminalTab,
 } from "../types";
 import { equal, insertPane, paneIds, removePane, sanitize, setSizes, uid } from "./layout";
 import { terminals } from "../terminal/registry";
 import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
-import { isSessionId, resumeCommand, withSessionTracking } from "../claudeSessions";
+import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
 
-export const PALETTE = ["#6aa7ff", "#5fc48a", "#e5b450", "#ef5f5f", "#b884f0", "#4fc6c6", "#f08a4b", "#e57ab8", "#9aa3ad"];
+export const PALETTE = [
+  "#6aa7ff",
+  "#5fc48a",
+  "#e5b450",
+  "#ef5f5f",
+  "#b884f0",
+  "#4fc6c6",
+  "#f08a4b",
+  "#e57ab8",
+  "#9aa3ad",
+];
 export const INACTIVE_AFTER_MS = 30 * 60 * 1000;
 const CLAUDE_CMD = "claude";
 const MAX_EDITOR_GROUPS = 4;
@@ -49,7 +69,21 @@ export interface AddTerminalOpts {
   group?: TerminalTab["group"];
 }
 
-type ProjectPatch = Partial<Pick<Project, "name" | "color" | "profileId" | "accountLabel" | "env" | "claudeModel" | "browserUrl" | "sidebarOpen" | "sidebarTab" | "sidebarWidth">>;
+type ProjectPatch = Partial<
+  Pick<
+    Project,
+    | "name"
+    | "color"
+    | "profileId"
+    | "accountLabel"
+    | "env"
+    | "claudeModel"
+    | "browserUrl"
+    | "sidebarOpen"
+    | "sidebarTab"
+    | "sidebarWidth"
+  >
+>;
 
 interface WorkspaceState {
   loaded: boolean;
@@ -95,7 +129,13 @@ interface WorkspaceState {
   /** Change a tab's path in place (a browser tab follows its page's URL). */
   setEditorTabPath(projectId: string, tabId: string, path: string): void;
   /** Move a tab into another group (or "new" = a new group right of its current one). */
-  moveEditorTab(projectId: string, tabId: string, toGroupId: string | "new", toIndex?: number, anchorGroupId?: string): void;
+  moveEditorTab(
+    projectId: string,
+    tabId: string,
+    toGroupId: string | "new",
+    toIndex?: number,
+    anchorGroupId?: string,
+  ): void;
   focusEditorGroup(projectId: string, groupId: string): void;
   resizeEditorGroups(projectId: string, sizes: number[]): void;
   setEditorDirty(tabId: string, dirty: boolean): void;
@@ -152,7 +192,11 @@ export function isPaneVisible(s: Pick<WorkspaceState, "projects" | "activeProjec
   const [p] = found;
   const panelShown = !p.panelHidden || !hasEditors(p);
   return (
-    document.hasFocus() && s.activeProjectId === p.id && p.focusedPaneId === paneId && panelShown && tabOfPane(p, paneId)?.id === p.activeTerminalTabId
+    document.hasFocus() &&
+    s.activeProjectId === p.id &&
+    p.focusedPaneId === paneId &&
+    panelShown &&
+    tabOfPane(p, paneId)?.id === p.activeTerminalTabId
   );
 }
 
@@ -172,7 +216,12 @@ export function aggregateStatus(ids: string[], statuses: Record<string, PaneStat
       if (!best) best = st;
       continue;
     }
-    if (!best || STATE_PRIORITY.indexOf(st.state) < STATE_PRIORITY.indexOf(best.state) || (best.state === "done" && best.seen)) best = st;
+    if (
+      !best ||
+      STATE_PRIORITY.indexOf(st.state) < STATE_PRIORITY.indexOf(best.state) ||
+      (best.state === "done" && best.seen)
+    )
+      best = st;
   }
   return best;
 }
@@ -191,7 +240,13 @@ function basename(p: string) {
   return parts[parts.length - 1] || p;
 }
 
-function makePane(cwd: string, claude: boolean, profileId?: string | null, command?: string, extra?: Partial<Pane>): Pane {
+function makePane(
+  cwd: string,
+  claude: boolean,
+  profileId?: string | null,
+  command?: string,
+  extra?: Partial<Pane>,
+): Pane {
   return {
     id: uid(),
     title: claude ? "Claude Code" : "shell",
@@ -206,7 +261,12 @@ function makePane(cwd: string, claude: boolean, profileId?: string | null, comma
 
 /** Env for a pane: global Claude account < legacy project/pane profile < project env < pane-specific overrides. */
 export function paneEnv(profiles: Profile[], project: Project, pane: Pane): Record<string, string> {
-  return { ...accountEnv(), ...profileEnv(profiles, pane.profileId ?? project.profileId), ...(project.env ?? {}), ...(pane.env ?? {}) };
+  return {
+    ...accountEnv(),
+    ...profileEnv(profiles, pane.profileId ?? project.profileId),
+    ...(project.env ?? {}),
+    ...(pane.env ?? {}),
+  };
 }
 
 /** CLAUDE_CONFIG_DIR each pane's process was started with ("" = the default ~/.claude), so a
@@ -235,8 +295,16 @@ function normalizeGroups(p: Project): Project {
   let sizes = keepIdx.map((i) => p.editorGroupSizes[i] ?? 0);
   const total = sizes.reduce((a, b) => a + b, 0);
   sizes = total > 0 && sizes.length === groups.length ? sizes.map((s) => (s / total) * 100) : equal(groups.length);
-  const active = groups.some((g) => g.id === p.activeEditorGroupId) ? p.activeEditorGroupId : groups[groups.length - 1]?.id ?? null;
-  return { ...p, editorGroups: groups, editorGroupSizes: sizes, activeEditorGroupId: active, focusArea: groups.length ? p.focusArea : "terminal" };
+  const active = groups.some((g) => g.id === p.activeEditorGroupId)
+    ? p.activeEditorGroupId
+    : (groups[groups.length - 1]?.id ?? null);
+  return {
+    ...p,
+    editorGroups: groups,
+    editorGroupSizes: sizes,
+    activeEditorGroupId: active,
+    focusArea: groups.length ? p.focusArea : "terminal",
+  };
 }
 
 const activityThrottle = new Map<string, number>();
@@ -263,7 +331,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     const project = get().projects[projectId];
     if (!project) return;
     const oldTabs = project.terminalTabs;
-    const activeIdx = Math.max(0, oldTabs.findIndex((t) => t.id === project.activeTerminalTabId));
+    const activeIdx = Math.max(
+      0,
+      oldTabs.findIndex((t) => t.id === project.activeTerminalTabId),
+    );
     const tabs: TerminalTab[] = [];
     for (const t of oldTabs) {
       let layout: TerminalTab["layout"] | null = t.layout;
@@ -276,9 +347,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     }
     const panes = { ...project.panes };
     ids.forEach((id) => delete panes[id]);
-    const activeTab = tabs.find((t) => t.id === project.activeTerminalTabId) ?? tabs[Math.min(activeIdx, tabs.length - 1)] ?? null;
+    const activeTab =
+      tabs.find((t) => t.id === project.activeTerminalTabId) ?? tabs[Math.min(activeIdx, tabs.length - 1)] ?? null;
     const inActive = activeTab ? paneIds(activeTab.layout) : [];
-    const focusedPaneId = project.focusedPaneId && inActive.includes(project.focusedPaneId) ? project.focusedPaneId : inActive[inActive.length - 1] ?? null;
+    const focusedPaneId =
+      project.focusedPaneId && inActive.includes(project.focusedPaneId)
+        ? project.focusedPaneId
+        : (inActive[inActive.length - 1] ?? null);
     patchProject(projectId, (p) => ({
       ...p,
       panes,
@@ -288,7 +363,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       focusArea: tabs.length ? p.focusArea : "editor",
     }));
     dropStatuses(ids);
-    if (focusedPaneId && get().projects[projectId]?.focusArea === "terminal") requestAnimationFrame(() => terminals.focus(focusedPaneId));
+    if (focusedPaneId && get().projects[projectId]?.focusArea === "terminal")
+      requestAnimationFrame(() => terminals.focus(focusedPaneId));
   };
 
   return {
@@ -361,7 +437,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         Object.keys(p.panes).forEach((pid) => delete statuses[pid]);
         const dirtyEditors = { ...s.dirtyEditors };
         p.editorGroups.forEach((g) => g.tabs.forEach((t) => delete dirtyEditors[t.id]));
-        const activeProjectId = s.activeProjectId === id ? order[Math.min(idx, order.length - 1)] ?? null : s.activeProjectId;
+        const activeProjectId =
+          s.activeProjectId === id ? (order[Math.min(idx, order.length - 1)] ?? null) : s.activeProjectId;
         return { projects, order, statuses, dirtyEditors, activeProjectId };
       });
     },
@@ -410,16 +487,26 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         let activeTerminalTabId: string;
         if (background && p.terminalTabs.length) {
           // Behind the scenes: append the tab, keep what the user is looking at.
-          const tab: TerminalTab = { id: uid(), layout: { type: "terminal", paneId: pane.id }, ...(group ? { group } : {}) };
+          const tab: TerminalTab = {
+            id: uid(),
+            layout: { type: "terminal", paneId: pane.id },
+            ...(group ? { group } : {}),
+          };
           return { ...p, panes: { ...p.panes, [pane.id]: pane }, terminalTabs: [...p.terminalTabs, tab] };
         }
         if (split && activeIdx >= 0) {
           const tab = p.terminalTabs[activeIdx];
           const target = p.focusedPaneId && paneIds(tab.layout).includes(p.focusedPaneId) ? p.focusedPaneId : null;
-          tabs = p.terminalTabs.map((t, i) => (i === activeIdx ? { ...t, layout: insertPane(t.layout, target, pane.id, split) } : t));
+          tabs = p.terminalTabs.map((t, i) =>
+            i === activeIdx ? { ...t, layout: insertPane(t.layout, target, pane.id, split) } : t,
+          );
           activeTerminalTabId = tab.id;
         } else {
-          const tab: TerminalTab = { id: uid(), layout: { type: "terminal", paneId: pane.id }, ...(group ? { group } : {}) };
+          const tab: TerminalTab = {
+            id: uid(),
+            layout: { type: "terminal", paneId: pane.id },
+            ...(group ? { group } : {}),
+          };
           tabs = [...p.terminalTabs];
           tabs.splice(activeIdx + 1, 0, tab);
           activeTerminalTabId = tab.id;
@@ -458,7 +545,14 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (!p || !tab) return;
       const ids = paneIds(tab.layout);
       const focusedPaneId = p.focusedPaneId && ids.includes(p.focusedPaneId) ? p.focusedPaneId : ids[0];
-      patchProject(projectId, (pr) => ({ ...pr, activeTerminalTabId: tabId, focusedPaneId, focusArea: "terminal", panelHidden: false, lastInteracted: Date.now() }));
+      patchProject(projectId, (pr) => ({
+        ...pr,
+        activeTerminalTabId: tabId,
+        focusedPaneId,
+        focusArea: "terminal",
+        panelHidden: false,
+        lastInteracted: Date.now(),
+      }));
       ids.forEach((id) => get().markSeen(id));
       requestAnimationFrame(() => terminals.focus(focusedPaneId));
     },
@@ -495,7 +589,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (!p) return;
       const tab = tabOfPane(p, paneId);
       if (!tab) return;
-      if (p.focusedPaneId !== paneId || p.activeTerminalTabId !== tab.id || p.focusArea !== "terminal" || p.panelHidden) {
+      if (
+        p.focusedPaneId !== paneId ||
+        p.activeTerminalTabId !== tab.id ||
+        p.focusArea !== "terminal" ||
+        p.panelHidden
+      ) {
         patchProject(projectId, (pr) => ({
           ...pr,
           focusedPaneId: paneId,
@@ -527,12 +626,18 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (p.focusArea === "editor") {
         const g = p.editorGroups.find((x) => x.id === p.activeEditorGroupId);
         if (!g || !g.tabs.length) return;
-        const i = Math.max(0, g.tabs.findIndex((t) => t.id === g.activeTabId));
+        const i = Math.max(
+          0,
+          g.tabs.findIndex((t) => t.id === g.activeTabId),
+        );
         get().setActiveEditorTab(p.id, g.id, g.tabs[(i + delta + g.tabs.length) % g.tabs.length].id);
       } else {
         const tabs = p.terminalTabs;
         if (!tabs.length) return;
-        const i = Math.max(0, tabs.findIndex((t) => t.id === p.activeTerminalTabId));
+        const i = Math.max(
+          0,
+          tabs.findIndex((t) => t.id === p.activeTerminalTabId),
+        );
         get().setActiveTerminalTab(p.id, tabs[(i + delta + tabs.length) % tabs.length].id);
       }
     },
@@ -541,7 +646,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const found = findPane(get(), paneId);
       if (!found) return;
       const [project, pane] = found;
-      patchProject(project.id, (p) => ({ ...p, panes: { ...p.panes, [paneId]: { ...pane, exited: false, exitCode: null } } }));
+      patchProject(project.id, (p) => ({
+        ...p,
+        panes: { ...p.panes, [paneId]: { ...pane, exited: false, exitCode: null } },
+      }));
       dropStatuses([paneId]);
       const run = command !== undefined ? { ...pane, startupCommand: command } : pane;
       const env = paneEnv(get().profiles, project, run);
@@ -550,7 +658,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     resizeSplit(projectId, splitId, sizes) {
-      patchProject(projectId, (p) => ({ ...p, terminalTabs: p.terminalTabs.map((t) => ({ ...t, layout: setSizes(t.layout, splitId, sizes) })) }));
+      patchProject(projectId, (p) => ({
+        ...p,
+        terminalTabs: p.terminalTabs.map((t) => ({ ...t, layout: setSizes(t.layout, splitId, sizes) })),
+      }));
     },
 
     // ---------------- editors ----------------
@@ -567,7 +678,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           patchProject(projectId, (pr) => ({
             ...pr,
             editorGroups: pr.editorGroups.map((gg) =>
-              gg.id !== g.id ? gg : { ...gg, activeTabId: t.id, tabs: preview ? gg.tabs : gg.tabs.map((x) => (x.id === t.id ? { ...x, preview: false } : x)) },
+              gg.id !== g.id
+                ? gg
+                : {
+                    ...gg,
+                    activeTabId: t.id,
+                    tabs: preview ? gg.tabs : gg.tabs.map((x) => (x.id === t.id ? { ...x, preview: false } : x)),
+                  },
             ),
             activeEditorGroupId: g.id,
             focusArea: "editor",
@@ -616,7 +733,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           if (g.id !== group.id) return g;
           const idx = g.tabs.findIndex((t) => t.id === tabId);
           const tabs = g.tabs.filter((t) => t.id !== tabId);
-          const activeTabId = g.activeTabId === tabId ? tabs[Math.min(idx, tabs.length - 1)]?.id ?? null : g.activeTabId;
+          const activeTabId =
+            g.activeTabId === tabId ? (tabs[Math.min(idx, tabs.length - 1)]?.id ?? null) : g.activeTabId;
           return { ...g, tabs, activeTabId };
         });
         return normalizeGroups({ ...pr, editorGroups: groups });
@@ -646,7 +764,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     pinEditorTab(projectId, tabId) {
       patchProject(projectId, (p) => ({
         ...p,
-        editorGroups: p.editorGroups.map((g) => (g.tabs.some((t) => t.id === tabId && t.preview) ? { ...g, tabs: g.tabs.map((t) => (t.id === tabId ? { ...t, preview: false } : t)) } : g)),
+        editorGroups: p.editorGroups.map((g) =>
+          g.tabs.some((t) => t.id === tabId && t.preview)
+            ? { ...g, tabs: g.tabs.map((t) => (t.id === tabId ? { ...t, preview: false } : t)) }
+            : g,
+        ),
       }));
     },
 
@@ -656,7 +778,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       if (!found || found[1].path === path) return;
       patchProject(projectId, (pr) => ({
         ...pr,
-        editorGroups: pr.editorGroups.map((g) => (g.tabs.some((t) => t.id === tabId) ? { ...g, tabs: g.tabs.map((t) => (t.id === tabId ? { ...t, path } : t)) } : g)),
+        editorGroups: pr.editorGroups.map((g) =>
+          g.tabs.some((t) => t.id === tabId)
+            ? { ...g, tabs: g.tabs.map((t) => (t.id === tabId ? { ...t, path } : t)) }
+            : g,
+        ),
       }));
     },
 
@@ -693,7 +819,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           }
           return { ...g, tabs, activeTabId };
         });
-        return normalizeGroups({ ...p, editorGroups: groups, editorGroupSizes: sizes, activeEditorGroupId: targetId, focusArea: "editor" });
+        return normalizeGroups({
+          ...p,
+          editorGroups: groups,
+          editorGroupSizes: sizes,
+          activeEditorGroupId: targetId,
+          focusArea: "editor",
+        });
       });
     },
 
@@ -741,7 +873,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const p = get().projects[projectId];
       if (!p) return;
       const hide = !p.panelHidden && hasEditors(p);
-      patchProject(projectId, (pr) => ({ ...pr, panelHidden: hide, panelMaximized: false, focusArea: hide ? "editor" : "terminal" }));
+      patchProject(projectId, (pr) => ({
+        ...pr,
+        panelHidden: hide,
+        panelMaximized: false,
+        focusArea: hide ? "editor" : "terminal",
+      }));
       if (!hide && p.focusedPaneId) {
         const id = p.focusedPaneId;
         requestAnimationFrame(() => terminals.focus(id));
@@ -791,11 +928,21 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const visible = isPaneVisible(get(), paneId);
       set((prev) => {
         const was = prev.statuses[paneId];
-        const blockedAt = state === "blocked" ? (was?.state === "blocked" && was.blockedAt ? was.blockedAt : Date.now()) : undefined;
+        const blockedAt =
+          state === "blocked" ? (was?.state === "blocked" && was.blockedAt ? was.blockedAt : Date.now()) : undefined;
         return {
           statuses: {
             ...prev.statuses,
-            [paneId]: { state, kind: st.kind, progress: st.progress, title: st.title, msg: st.msg, seen: visible, at: Date.now(), blockedAt },
+            [paneId]: {
+              state,
+              kind: st.kind,
+              progress: st.progress,
+              title: st.title,
+              msg: st.msg,
+              seen: visible,
+              at: Date.now(),
+              blockedAt,
+            },
           },
         };
       });
@@ -816,7 +963,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const found = findPane(get(), paneId);
       if (!found) return;
       const [project, pane] = found;
-      patchProject(project.id, (p) => ({ ...p, panes: { ...p.panes, [paneId]: { ...pane, exited: true, exitCode: code } } }));
+      patchProject(project.id, (p) => ({
+        ...p,
+        panes: { ...p.panes, [paneId]: { ...pane, exited: true, exitCode: code } },
+      }));
       set((s) => ({ statuses: { ...s.statuses, [paneId]: { state: "exited", seen: true, at: Date.now() } } }));
       useAccounts.getState().onPaneExit(project.id, paneId, code);
     },
@@ -855,7 +1005,12 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
             if (migrated) projects[migrated.id] = migrated;
           }
           const order = snap.order.filter((id) => projects[id]);
-          set({ projects, order, activeProjectId: snap.activeProjectId && projects[snap.activeProjectId] ? snap.activeProjectId : order[0] ?? null });
+          set({
+            projects,
+            order,
+            activeProjectId:
+              snap.activeProjectId && projects[snap.activeProjectId] ? snap.activeProjectId : (order[0] ?? null),
+          });
           for (const id of order) {
             const p = projects[id];
             api.fsWatch(p.rootPath).catch(() => {});
@@ -865,10 +1020,20 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
               // resume the directory's latest conversation, once per project (two panes
               // continuing the same conversation would conflict).
               let restored = pane;
-              const claudeCmd = pane.isClaude && (pane.startupCommand === CLAUDE_CMD || /^claude --(resume|continue)\b/.test(pane.startupCommand ?? ""));
-              if (claudeCmd && isSessionId(pane.sessionId)) {
+              const claudeCmd =
+                pane.isClaude &&
+                (pane.startupCommand === CLAUDE_CMD || /^claude --(resume|continue)\b/.test(pane.startupCommand ?? ""));
+              // A recorded id whose transcript is missing or empty can't be resumed ("No
+              // conversation found"): continue the directory's latest conversation instead.
+              const resumable =
+                claudeCmd &&
+                isSessionId(pane.sessionId) &&
+                (await sessionsApi
+                  .exists(accountEnv().CLAUDE_CONFIG_DIR ?? null, pane.cwd, pane.sessionId)
+                  .catch(() => true));
+              if (resumable && isSessionId(pane.sessionId)) {
                 restored = { ...pane, startupCommand: resumeCommand(pane.sessionId) };
-              } else if (pane.isClaude && pane.startupCommand === CLAUDE_CMD && !continued) {
+              } else if (pane.isClaude && claudeCmd && !continued) {
                 restored = { ...pane, startupCommand: `${CLAUDE_CMD} --continue` };
                 continued = true;
               }
@@ -913,10 +1078,13 @@ function migrateProject(raw: Project & { layout?: unknown }, defaultPos: PanelPo
     panes,
     terminalTabs: tabs,
     activeTerminalTabId: active?.id ?? null,
-    focusedPaneId: raw.focusedPaneId && activeIds.includes(raw.focusedPaneId) ? raw.focusedPaneId : activeIds[0] ?? null,
+    focusedPaneId:
+      raw.focusedPaneId && activeIds.includes(raw.focusedPaneId) ? raw.focusedPaneId : (activeIds[0] ?? null),
     editorGroups: groups,
     editorGroupSizes: sizes,
-    activeEditorGroupId: groups.some((g) => g.id === raw.activeEditorGroupId) ? raw.activeEditorGroupId : groups[0]?.id ?? null,
+    activeEditorGroupId: groups.some((g) => g.id === raw.activeEditorGroupId)
+      ? raw.activeEditorGroupId
+      : (groups[0]?.id ?? null),
     focusArea: raw.focusArea === "editor" && groups.length ? "editor" : tabs.length ? "terminal" : "editor",
     panelPosition: raw.panelPosition ?? defaultPos,
     panelSize: raw.panelSize ?? 40,

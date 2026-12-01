@@ -2,13 +2,9 @@
 // hook (via --settings) that records the session id per pane (src-tauri/src/sessions.rs).
 // On restore each pane runs `claude --resume <its id>`; on an account switch the transcript is
 // copied into the new account's config dir first.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./transport";
 import type { Pane } from "./types";
-
-const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-
-const HOOK = `[ -n "$TCON_PANE_ID" ] && mkdir -p "$HOME/.tcon/sessions" && cat > "$HOME/.tcon/sessions/$TCON_PANE_ID.json"`;
-export const SESSION_SETTINGS = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: HOOK }] }] } });
+import { SESSION_SETTINGS_REF } from "./shellSyntax";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSessionId = (s: string | undefined | null): s is string => !!s && UUID.test(s);
@@ -23,7 +19,7 @@ export function isInteractiveClaude(cmd: string | undefined): boolean {
 export function withSessionTracking(pane: Pane): Pane {
   const cmd = pane.startupCommand?.trim();
   if (!pane.isClaude || !isInteractiveClaude(cmd) || /\s--settings(\s|=)/.test(cmd!)) return pane;
-  return { ...pane, startupCommand: `${cmd} --settings ${shq(SESSION_SETTINGS)}` };
+  return { ...pane, startupCommand: `${cmd} --settings ${SESSION_SETTINGS_REF}` };
 }
 
 /** Command to bring a Claude pane back after a restart. */
@@ -36,4 +32,10 @@ export const sessionsApi = {
   forget: (paneIds: string[]) => invoke<void>("claude_forget_panes", { paneIds }),
   copy: (fromConfig: string | null, toConfig: string | null, cwd: string, sessionId: string) =>
     invoke<boolean>("claude_copy_session", { fromConfig, toConfig, cwd, sessionId }),
+  /** Does that config dir hold a non-empty transcript for the session? (null = default dir) */
+  exists: (config: string | null, cwd: string, sessionId: string) =>
+    invoke<boolean>("claude_session_exists", { config, cwd, sessionId }),
+  /** How the session's last turn ended: stopped by a usage limit, still going, or no transcript. */
+  limitState: (configDir: string | null, sessionId: string) =>
+    invoke<"limited" | "working" | "unknown">("claude_session_limit_state", { configDir, sessionId }),
 };

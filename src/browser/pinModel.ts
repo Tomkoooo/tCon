@@ -4,7 +4,20 @@ import type { IconName } from "../components/icons";
 export const PINS_SETTING = "browser.pinnedApps";
 
 /** Icons offered for a pin; "favicon" uses the page's own icon. */
-export const PIN_ICONS = ["database", "server", "chart", "globe", "cloud", "board", "book", "mail", "terminal", "notes", "star", "target"] as const satisfies readonly IconName[];
+export const PIN_ICONS = [
+  "database",
+  "server",
+  "chart",
+  "globe",
+  "cloud",
+  "board",
+  "book",
+  "mail",
+  "terminal",
+  "notes",
+  "star",
+  "target",
+] as const satisfies readonly IconName[];
 export type PinIcon = (typeof PIN_ICONS)[number] | "favicon";
 
 export interface PinnedApp {
@@ -29,7 +42,8 @@ export function readPins(raw: unknown): PinnedApp[] {
   for (const v of raw) {
     if (!v || typeof v !== "object") continue;
     const o = v as Record<string, unknown>;
-    const url = typeof o.url === "string" && /^https?:\/\//i.test(o.url.trim()) && parse(o.url.trim()) ? o.url.trim() : null;
+    const url =
+      typeof o.url === "string" && /^https?:\/\//i.test(o.url.trim()) && parse(o.url.trim()) ? o.url.trim() : null;
     if (!url) continue;
     out.push({
       id: typeof o.id === "string" && o.id ? o.id : url,
@@ -63,4 +77,3 @@ export function pinMatches(pin: PinnedApp, url: string): boolean {
   const base = a.pathname.replace(/[^/]*$/, "");
   return b.pathname.startsWith(base);
 }
-

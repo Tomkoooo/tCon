@@ -1,0 +1,69 @@
+# Phone app
+
+**What you'll get:** your task boards and Claude agents in your pocket: add a card, read a plan, answer a blocked agent, open the host's terminal.
+
+The phone app is a web app (a PWA) served by `tcon-host`. You need a host first: see [Self-hosting](self-hosting/README.md).
+
+## Install
+
+1. Install the Tailscale app on the phone and sign in to your tailnet. Leave it on.
+2. Open `https://<host>.<tailnet>.ts.net` in the phone's browser. Use the name from your own tailnet.
+3. Add it to the home screen: iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
+
+## Sign in
+
+1. In the host's terminal run `tcon-host token`. It prints a long token.
+2. Paste the token into the app once. It is stored only on that device.
+
+Anyone with the token has full access to your boards and agents. Do not send it over chat. If it leaks, run `rm ~/.tcon/host-token` on the host and restart `tcon-host`. It creates a new one. Device pairing is planned: see [Security model](architecture/security.md).
+
+## Daily use
+
+- **Projects** lists the folders on the host that have a `.tcon` board. Tap one for its board.
+- **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
+- **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
+- **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
+- **Open terminal** on a running agent opens the agent's tmux session in the web terminal. Use it to approve a prompt or type an answer.
+
+The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.
+
+- **The dot in the header** says how the live connection is: green **Live**, yellow **Reconnecting…**, red **Offline since 14:02**. Tap it while it's not green to reconnect right away.
+- **Short drops don't lose anything.** After a dead spot, airplane mode or a locked phone, the app reconnects by itself and catches up on what happened meanwhile. Coming back to the app reconnects at once.
+- **Your changes show up at once.** Moving, editing or adding a card, and starting or stopping an agent, update the screen before the host answers. If the host refuses or can't be reached, the change is undone and a message says why.
+- **The last boards are kept on the phone**, so the app opens instantly on what you saw last and then updates.
+- **A running agent's card** shows its terminal output live, how long the agent has been running and its plan phase.
+
+## Notifications
+
+Get told when an agent needs you, finishes, fails, hits a usage limit, or the queue stops or empties: the same list the desktop app notifies about, with the same wording. Tapping a notification opens that card.
+
+1. Open the menu → **Notifications** → turn on **Notify me on this device**. The browser asks for permission then (never before).
+2. Pick the kinds you want and, if you like, **Quiet hours**. Each phone or browser has its own switches. Use **Send a test notification** to check.
+
+- **App open:** a banner appears (and a system notification while the app is in a background tab).
+- **App closed, phone locked:** a Web Push arrives from the host, usually within a few seconds.
+- **iPhone / iPad:** pushes only work for the app added to the Home Screen (Share → Add to Home Screen), over HTTPS (`tailscale serve`), on iOS 16.4 or later. In Safari's tab you only get in-page banners.
+- **Needs HTTPS:** browsers allow push only on secure origins. Plain `http://` over a LAN address gets in-page notifications only.
+- **Nothing arrives?** Check the site isn't blocked in the browser's notification settings, turn the switch off and on to subscribe again, and make sure the host can reach the internet (it sends pushes to Apple's, Google's or Mozilla's push service).
+
+## Troubleshooting
+
+### "Host unreachable"
+
+1. Is Tailscale on and connected on the phone? Open the Tailscale app.
+2. Is the host up? From another device on the tailnet open the same URL.
+3. Is the machine name right? Check it in the Tailscale admin console.
+4. Reload the page. The app keeps its shell offline but needs the host for data.
+5. On the host: `docker logs <container>` shows whether `tailscale serve` and `tcon-host` started. See [Deploy](self-hosting/deploy.md#check-it-works).
+
+### The app asks for the token again
+
+The token was rejected. Run `tcon-host token` on the host and paste it again. After 10 wrong tries in a minute the host blocks that address for the rest of the minute.
+
+### The board is empty
+
+Only folders directly under the work folder (`/work` by default) that contain a `.tcon` folder are listed. Create the folder with `mkdir -p .tcon/tasks` in the project, or open the project once in the desktop app and use the board there.
+
+### An agent says "interrupted"
+
+The host or container restarted and the agent's tmux session is gone. Open the card and tap **Resume**.

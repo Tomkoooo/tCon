@@ -1,7 +1,26 @@
 // Settings → Notifications: when tCon sends desktop notifications (src/notify.ts).
-import { NOTIFY_BACKGROUND, NOTIFY_CLAUDE, NOTIFY_INAPP, NOTIFY_TASKS, desktopNotify, type ClaudeNotifyMode } from "../notify";
+import {
+  NOTIFY_BACKGROUND,
+  NOTIFY_CLAUDE,
+  NOTIFY_INAPP,
+  NOTIFY_KIND_PREFIX,
+  NOTIFY_TASKS,
+  desktopNotify,
+  type ClaudeNotifyMode,
+} from "../notify";
+import { notifyKinds } from "../notifyKinds";
 import { SettingRow, SettingsSection, useSetting } from "./settingsKit";
 import { Segmented, Toggle } from "./ui";
+
+function KindRow({ kind, label }: { kind: string; label: string }) {
+  const key = `${NOTIFY_KIND_PREFIX}${kind}`;
+  const [on, setOn] = useSetting<boolean>(key, true);
+  return (
+    <SettingRow label={label} settingKey={key} keywords="notification task agent kind">
+      <Toggle checked={on} onChange={setOn} />
+    </SettingRow>
+  );
+}
 
 export function NotificationsSection() {
   const [mode, setMode] = useSetting<string>(NOTIFY_CLAUDE, "all");
@@ -14,7 +33,11 @@ export function NotificationsSection() {
       title="Notifications"
       description="Desktop notifications when a Claude session changes state. Sessions that need you also pulse on their tab and terminal. Allow tCon in System Settings → Notifications."
     >
-      <SettingRow label="Claude sessions" settingKey={NOTIFY_CLAUDE} keywords="notification push alert needs you done error blocked">
+      <SettingRow
+        label="Claude sessions"
+        settingKey={NOTIFY_CLAUDE}
+        keywords="notification push alert needs you done error blocked"
+      >
         <Segmented<ClaudeNotifyMode>
           ariaLabel="Claude session notifications"
           value={(["all", "attention", "off"].includes(mode) ? mode : "all") as ClaudeNotifyMode}
@@ -42,6 +65,7 @@ export function NotificationsSection() {
       >
         <Toggle checked={tasks} onChange={setTasks} />
       </SettingRow>
+      {tasks && notifyKinds.map((k) => <KindRow key={k.kind} kind={k.kind} label={k.label} />)}
       <SettingRow
         label="In-app banner when an agent needs you"
         settingKey={NOTIFY_INAPP}
@@ -51,7 +75,9 @@ export function NotificationsSection() {
         <Toggle checked={inApp} onChange={setInApp} />
       </SettingRow>
       <SettingRow label="Test" keywords="notification test permission" modified={false}>
-        <button className="btn small" onClick={() => void desktopNotify("tCon", "Notifications are working.")}>Send a test notification</button>
+        <button className="btn small" onClick={() => void desktopNotify("tCon", "Notifications are working.")}>
+          Send a test notification
+        </button>
       </SettingRow>
     </SettingsSection>
   );

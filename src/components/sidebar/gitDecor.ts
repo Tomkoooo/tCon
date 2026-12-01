@@ -34,11 +34,16 @@ export function decorFor(f: GitFileStatus): Decor {
   }
   const c = w !== " " ? w : i;
   switch (c) {
-    case "A": return { kind: "added", letter: "A" };
-    case "D": return { kind: "deleted", letter: "D" };
-    case "R": return { kind: "renamed", letter: "R" };
-    case "C": return { kind: "added", letter: "C" };
-    default: return { kind: "modified", letter: "M" };
+    case "A":
+      return { kind: "added", letter: "A" };
+    case "D":
+      return { kind: "deleted", letter: "D" };
+    case "R":
+      return { kind: "renamed", letter: "R" };
+    case "C":
+      return { kind: "added", letter: "C" };
+    default:
+      return { kind: "modified", letter: "M" };
   }
 }
 

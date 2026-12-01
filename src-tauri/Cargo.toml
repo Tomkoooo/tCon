@@ -1,6 +1,6 @@
 [package]
 name = "tcon"
-version = "0.3.0-alpha.2"
+version = "0.4.0-alpha.3"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -20,6 +20,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Board, sessions and terminal-output parsing without Tauri (crates/tcon-core).
+tcon-core = { path = "../crates/tcon-core" }
 # unstable: Window::add_child for the built-in browser; devtools: its Web Inspector in release builds.
 tauri = { version = "2", features = ["unstable", "devtools", "tray-icon"] }
 tauri-plugin-opener = "2"
@@ -44,6 +46,12 @@ sha2 = "0.11"
 # Auto-updates from GitHub releases (signed latest.json) + relaunch after installing.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+getrandom = "0.3"
+chacha20poly1305 = "0.10"
+argon2 = "0.5"
+# Native drag out of the file tree into Finder and other apps (src/fs_ops.rs).
+drag = "2.1"
 
 # Runtime app icon (src/appicon.rs): window icons from PNG off macOS, the Dock icon via AppKit on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -54,11 +62,3 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder", "NSWindow", "NSView", "NSControl", "NSButton", "NSPasteboard", "NSPasteboardItem"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSString", "NSArray"] }
 
-
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true

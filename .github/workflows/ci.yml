@@ -1,9 +1,14 @@
 name: CI
 
+# Once per change: pushes to main, and pull requests (not every pushed branch as well, which
+# ran CI twice for a branch with a PR). Docs-only and task-board changes don't run CI.
 on:
   push:
-    branches: ["**"]
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**", ".tcon/**"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**/*.md", "docs/**", ".tcon/**"]
   # Weekly, so newly published advisories show up even without new commits.
   schedule:
     - cron: "17 6 * * 1"
@@ -17,7 +22,9 @@ permissions: {}
 
 jobs:
   frontend:
-    name: Frontend (typecheck + build)
+    name: Frontend (typecheck, lint, test, build)
+    # Draft pull requests run CI once they're marked ready for review.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -31,12 +38,18 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
       - run: npm run build
       # package.json, Cargo.toml/Cargo.lock and tauri.conf.json must carry the same version
       - run: npm run version:check
+      # relative links in README/docs resolve, no local paths/IPs/tailnet names, Help links to existing guides
+      - run: npm run check:docs
 
   rust:
-    name: Rust (clippy + test)
+    name: Rust (fmt, clippy, test)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     permissions:
       contents: read
     runs-on: ubuntu-22.04
@@ -60,25 +73,51 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
         with:
           toolchain: stable
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace
+
+  # The core crate and the headless host alone, on a runner without WebKit/GTK: proves they
+  # stay Tauri-free (a tauri dependency would fail to build here) and gives fast feedback.
+  core:
+    name: Core crate and host (no Tauri)
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: src-tauri
-      # NOTE: `cargo fmt --check` is intentionally not run yet: the code base is not
-      # rustfmt-clean. Run `cargo fmt` in src-tauri once, then add the check here.
-      # NOTE: clippy runs without `-D warnings` until existing warnings are fixed.
+          key: core
+      - name: No tauri in the dependency tree
+        run: |
+          for p in tcon-core tcon-host; do
+            if cargo tree -p $p -e normal,build --prefix none | grep -E '^(tauri|wry|webkit2gtk|gtk) '; then
+              echo "$p must not depend on Tauri/WebKit"; exit 1
+            fi
+          done
       - name: Clippy
-        working-directory: src-tauri
-        run: cargo clippy --all-targets
+        run: cargo clippy -p tcon-core -p tcon-host --all-targets
+      # The host's tmux tests run here: ubuntu-latest ships tmux.
       - name: Test
-        working-directory: src-tauri
-        run: cargo test
+        run: cargo test -p tcon-core -p tcon-host
 
   macos-build:
     name: macOS build smoke test
     permissions:
       contents: read
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,16 +131,41 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
       - run: npm ci --ignore-scripts
       - run: npm run tauri build -- --no-bundle
+
+  # Windows: the same build plus the Rust tests, on pull requests into main only (like the
+  # macOS smoke test), so a push to a branch doesn't start it. continue-on-error until the
+  # first runs on a real runner show the test suite is green there; then remove it.
+  windows:
+    name: Windows (build, test)
+    permissions:
+      contents: read
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && !github.event.pull_request.draft
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: cargo test --workspace
 
   # Dependency advisories. Blocking: a known vulnerability (npm: high or critical; Rust:
   # any RustSec vulnerability) fails this job. "Unmaintained"/"unsound" notices are only
   # warnings. Kept as its own job so a fresh advisory doesn't hide build/test results.
   audit:
     name: Dependency audit
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -118,5 +182,4 @@ jobs:
         with:
           tool: cargo-audit
       - name: cargo audit
-        working-directory: src-tauri
         run: cargo audit

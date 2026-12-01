@@ -2,7 +2,7 @@
 // runner asks before it counts an exit as a failure, and continues the agents when it's back.
 // `navigator.onLine` only says whether there is a network interface, so every "offline" is
 // confirmed with a TCP probe from Rust (`net_check`).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../transport";
 import { create } from "zustand";
 import { hasBackend } from "./api";
 

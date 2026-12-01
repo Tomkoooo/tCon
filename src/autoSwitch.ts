@@ -3,8 +3,9 @@
 // tCon records it on that session's account and switches the active account to the next one
 // that isn't limited. If every account is limited (we came back around), it stops and
 // switches to the account whose limit resets first, at that time.
-import { listen } from "@tauri-apps/api/event";
-import { earliestReset, formatReset, isLimited, nextAccount } from "./accountRotation";
+import { listen } from "./transport";
+import { earliestReset, formatReset, isLimited, nextAccount, type UsageWindow } from "./accountRotation";
+import { isSessionId, sessionsApi } from "./claudeSessions";
 import { notifyTask } from "./notify";
 import { accountEnv, accountForConfigDir, accountLabel, restartOnActiveAccount, useAccounts } from "./store/accounts";
 import { findPane, paneConfigDir, useWorkspace } from "./store/workspace";
@@ -40,9 +41,30 @@ const nameOf = (id: string) => {
 };
 
 /** Config dir a pane runs with (what it was started with; the active account as a fallback). */
-function paneDir(paneId: string): string | null {
+export function paneDir(paneId: string): string | null {
   const d = paneConfigDir(paneId);
-  return d === undefined ? accountEnv().CLAUDE_CONFIG_DIR ?? null : d;
+  return d === undefined ? (accountEnv().CLAUDE_CONFIG_DIR ?? null) : d;
+}
+
+/** Time for Claude Code to write the limit error to its transcript and stop. */
+const CONFIRM_DELAY = 4000;
+
+/**
+ * The pane printed something that reads like Claude's usage-limit notice. Check that the
+ * conversation really stopped there before pausing or switching anything: the agent may just
+ * be showing such text (source code, logs, a task about limits). Reads the session's
+ * transcript; without one, the pane must have stopped working.
+ */
+export async function confirmLimit(paneId: string, sessionId?: string): Promise<boolean> {
+  await new Promise((r) => window.setTimeout(r, CONFIRM_DELAY));
+  const found = findPane(useWorkspace.getState(), paneId);
+  if (!found) return false;
+  const sid = isSessionId(found[1].sessionId) ? found[1].sessionId : sessionId;
+  if (isSessionId(sid)) {
+    const state = await sessionsApi.limitState(paneDir(paneId), sid).catch(() => "unknown" as const);
+    if (state !== "unknown") return state === "limited";
+  }
+  return useWorkspace.getState().statuses[paneId]?.state !== "working";
 }
 
 let wakeTimer: number | undefined;
@@ -63,7 +85,11 @@ async function wake() {
   const to = nextAccount(order, acc.activeId, usable, acc.limits, now);
   if (to) {
     await acc.setActive(to, { promptRestart: false });
-    void notifyTask("Claude account switched", `${nameOf(to)}'s usage limit has reset. Limited agents continue there.`);
+    void notifyTask(
+      "accountSwitched",
+      "Claude account switched",
+      `${nameOf(to)}'s usage limit has reset. Limited agents continue there.`,
+    );
     return;
   }
   const next = earliestReset(order, usable, acc.limits, now);
@@ -76,12 +102,17 @@ async function wake() {
  * Task agents are moved by the agent runtime (it watches account switches); for other
  * sessions pass `restartPane` and the session is resumed on the new account here.
  */
-export async function handleLimit(paneId: string, message: string, resetAtSec: number | null, opts: { boardOptIn?: boolean; restartPane?: boolean } = {}): Promise<LimitOutcome> {
+export async function handleLimit(
+  paneId: string,
+  message: string,
+  resetAtSec: number | null,
+  opts: { boardOptIn?: boolean; restartPane?: boolean; window?: UsageWindow } = {},
+): Promise<LimitOutcome> {
   const acc = useAccounts.getState();
   const prevConfig = paneDir(paneId);
   const account = accountForConfigDir(prevConfig);
   if (!account) return { kind: "foreign" };
-  acc.markLimited(account.id, resetAtSec ? resetAtSec * 1000 : null, message);
+  acc.markLimited(account.id, resetAtSec ? resetAtSec * 1000 : null, message, opts.window);
   if (autoSwitchMode() !== "everywhere" && !opts.boardOptIn) return { kind: "off" };
 
   const now = Date.now();
@@ -95,14 +126,21 @@ export async function handleLimit(paneId: string, message: string, resetAtSec: n
     const to = nextAccount(order, active, usable, limits, now);
     if (to) {
       await useAccounts.getState().setActive(to, { promptRestart: false });
-      void notifyTask("Claude account switched", `${nameOf(account.id)} hit its usage limit. New sessions and limited agents now use ${nameOf(to)}.`);
+      void notifyTask(
+        "accountSwitched",
+        "Claude account switched",
+        `${nameOf(account.id)} hit its usage limit. New sessions and limited agents now use ${nameOf(to)}.`,
+      );
       outcome = { kind: "switched", to, prevConfig };
     } else {
       const next = earliestReset(order, usable, limits, now);
       if (next) scheduleWake(next.at);
       void notifyTask(
+        "accountsExhausted",
         "Every Claude account is limited",
-        next ? `tCon switches to ${nameOf(next.id)} when its limit resets (${formatReset(next.at)}).` : "No reset time is known yet. Switch accounts by hand when one is free again.",
+        next
+          ? `tCon switches to ${nameOf(next.id)} when its limit resets (${formatReset(next.at)}).`
+          : "No reset time is known yet. Switch accounts by hand when one is free again.",
       );
       return { kind: "exhausted", nextAt: next?.at ?? null };
     }
@@ -118,17 +156,27 @@ let installed = false;
 export function installAutoSwitch(): () => void {
   if (installed) return () => {};
   installed = true;
-  const off = listen<{ paneId: string; usage: { message: string; percent: number | null; resetAt: number | null } }>("pane-usage", ({ payload }) => {
+  const off = listen<{
+    paneId: string;
+    usage: { message: string; percent: number | null; resetAt: number | null; window?: UsageWindow };
+  }>("pane-usage", ({ payload }) => {
     const account = accountForConfigDir(paneDir(payload.paneId));
     if (!account) return;
-    const { message, percent, resetAt } = payload.usage;
-    useAccounts.getState().noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() });
+    const { message, percent, resetAt, window: win } = payload.usage;
+    useAccounts
+      .getState()
+      .noteUsage(account.id, { message, percent, resetAt: resetAt ? resetAt * 1000 : null, at: Date.now() }, win);
   });
   // Every account limited when tCon was last closed: pick the wake-up up again.
   const resume = window.setTimeout(() => {
     const acc = useAccounts.getState();
     if (autoSwitchMode() !== "everywhere" || !isLimited(acc.limits[acc.activeId], Date.now())) return;
-    const next = earliestReset(acc.accounts.map((a) => a.id), usable, acc.limits, Date.now());
+    const next = earliestReset(
+      acc.accounts.map((a) => a.id),
+      usable,
+      acc.limits,
+      Date.now(),
+    );
     if (next) scheduleWake(next.at);
   }, 5000);
   // Expired limits drop off the chip and the account list.

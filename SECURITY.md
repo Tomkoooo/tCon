@@ -112,6 +112,29 @@ decrypted).
 - **Malware with root or with your login password**, and anyone with physical access to
   your unlocked machine.
 
+## Remote access: what it exposes and how to turn it off
+
+Remote access (phone or another computer reaching your boards, agents and terminals) is
+being built in stages and is **not available yet**: tCon opens no network listener today.
+The design it will follow is in [`docs/remote-security.md`](docs/remote-security.md):
+
+- **Off by default**, and loopback-only until you switch it on in Settings.
+- **Pairing, not passwords.** A device is added by scanning a one-time QR code (single use,
+  valid 2 minutes) and approving it once on this machine. Each device has its own key; no shared
+  token is stored in the phone.
+- **Scopes per device:** `view` (boards, agent status), `tasks` (create, plan, start, stop, answer
+  prompts) or `terminal` (a shell as you, which also gives access to your Claude logins). `terminal`
+  asks you to type a code shown on screen.
+- **End-to-end encrypted**, so a relay or tunnel can't read or change anything.
+- **You stay in control:** a list of connected devices, revoke one or **Disconnect all**, optional
+  expiry per device, a notification when a device connects, and an audit log of remote actions in
+  `~/.tcon/remote-audit.log`.
+- **To turn it off:** switch it off in Settings → Remote (this closes the listener), or press
+  **Disconnect all** to drop every device and keep it on.
+
+Treat a `terminal` device like a key to your Mac: anyone holding an unlocked paired phone with that
+scope can run commands as you. Prefer `view` or `tasks` unless you need a shell.
+
 ## Practical advice
 
 1. **Keep untrusted code away from your main account.** Run unfamiliar repositories,

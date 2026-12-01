@@ -2,7 +2,19 @@
 // plan, progress log and verification, and run the agent actions.
 import { useEffect, useRef, useState } from "react";
 import { useTasks } from "../../tasks/store";
-import { canQueue, enqueue, hasAgentChat, livePane, openAgentChat, queueActive, planTasks, projectForRoot, startAgent, stopAgent } from "../../tasks/agent";
+import { startActionLabel } from "../../tasks/agentStatus";
+import {
+  canQueue,
+  enqueue,
+  hasAgentChat,
+  livePane,
+  openAgentChat,
+  queueActive,
+  planTasks,
+  projectForRoot,
+  startAgent,
+  stopAgent,
+} from "../../tasks/agent";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
 import { useWorkspace } from "../../store/workspace";
@@ -10,7 +22,10 @@ import { confirmDelete } from "./TasksView";
 import { AgentChip, ClaudeMark, PriorityIcon, StatusIcon, labelColor, relTime, useAgentView } from "./parts";
 import { Icon } from "../icons";
 
-interface Section { heading: string; body: string }
+interface Section {
+  heading: string;
+  body: string;
+}
 
 function splitSections(md: string): Section[] {
   const out: Section[] = [];
@@ -38,7 +53,11 @@ function MiniMarkdown({ text, log }: { text: string; log?: boolean }) {
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) code.push(lines[i++]);
       i++;
-      blocks.push(<pre key={key++} className="tkd-code">{code.join("\n")}</pre>);
+      blocks.push(
+        <pre key={key++} className="tkd-code">
+          {code.join("\n")}
+        </pre>,
+      );
       continue;
     }
     const bullet = /^\s*(?:[-*]|\d+[.)])\s+/;
@@ -69,13 +88,24 @@ function MiniMarkdown({ text, log }: { text: string; log?: boolean }) {
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].startsWith("```")) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !bullet.test(lines[i]) && !lines[i].startsWith("```"))
+      para.push(lines[i++]);
     blocks.push(<p key={key++}>{para.join(" ")}</p>);
   }
   return <>{blocks}</>;
 }
 
-export function TaskDrawer({ root, task, state, onClose }: { root: string; task: Task; state: BoardState; onClose(): void }) {
+export function TaskDrawer({
+  root,
+  task,
+  state,
+  onClose,
+}: {
+  root: string;
+  task: Task;
+  state: BoardState;
+  onClose(): void;
+}) {
   const st = useTasks.getState();
   const [title, setTitle] = useState(task.title);
   const [desc, setDesc] = useState(task.description);
@@ -126,7 +156,10 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
   }, []);
 
   const addLabel = () => {
-    const parts = labelDraft.split(",").map((s) => s.trim()).filter(Boolean);
+    const parts = labelDraft
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     setLabelDraft("");
     if (!parts.length) return;
     const labels = [...task.labels];
@@ -157,14 +190,18 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
         <div className="tkd-head">
           <StatusIcon status={task.status} />
           <span className="tkd-id">{task.id}</span>
-          <span className="tkd-updated" title={task.updated}>Updated {relTime(task.updated || task.created)}</span>
+          <span className="tkd-updated" title={task.updated}>
+            Updated {relTime(task.updated || task.created)}
+          </span>
           <span className="sb-spacer" />
           {project && (
             <button
               className="sb-icon-btn"
               title={`Open .tcon/tasks/${task.id}.md`}
               aria-label={`Open .tcon/tasks/${task.id}.md`}
-              onClick={() => useWorkspace.getState().openEditor(project.id, `${project.rootPath}/.tcon/tasks/${task.id}.md`)}
+              onClick={() =>
+                useWorkspace.getState().openEditor(project.id, `${project.rootPath}/.tcon/tasks/${task.id}.md`)
+              }
             >
               <Icon name="file" />
             </button>
@@ -197,17 +234,33 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
             <span className="tkd-prop-label">Status</span>
             <span className="tkd-prop">
               <StatusIcon status={task.status} size={12} />
-              <select value={task.status} onChange={(e) => void st.move(root, task.id, e.target.value, Number.MAX_SAFE_INTEGER)}>
-                {state.board.columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+              <select
+                value={task.status}
+                onChange={(e) => void st.move(root, task.id, e.target.value, Number.MAX_SAFE_INTEGER)}
+              >
+                {state.board.columns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
               </select>
             </span>
 
             <span className="tkd-prop-label">Priority</span>
             <span className="tkd-prop">
               <PriorityIcon priority={task.priority} size={12} />
-              <select value={task.priority} onChange={(e) => void st.update(root, task.id, { priority: e.target.value })}>
-                {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-                {!PRIORITIES.some((p) => p.id === task.priority) && <option value={task.priority}>{task.priority}</option>}
+              <select
+                value={task.priority}
+                onChange={(e) => void st.update(root, task.id, { priority: e.target.value })}
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+                {!PRIORITIES.some((p) => p.id === task.priority) && (
+                  <option value={task.priority}>{task.priority}</option>
+                )}
               </select>
             </span>
 
@@ -217,7 +270,13 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
                 <span key={l} className="tk-label tk-label-edit" style={{ ["--tk-label" as string]: labelColor(l) }}>
                   <i />
                   {l}
-                  <button title={`Remove ${l}`} aria-label={`Remove ${l}`} onClick={() => void st.update(root, task.id, { labels: task.labels.filter((x) => x !== l) })}><Icon name="close" size={12} /></button>
+                  <button
+                    title={`Remove ${l}`}
+                    aria-label={`Remove ${l}`}
+                    onClick={() => void st.update(root, task.id, { labels: task.labels.filter((x) => x !== l) })}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
                 </span>
               ))}
               <input
@@ -239,7 +298,11 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
 
             <span className="tkd-prop-label">Agent</span>
             <span className="tkd-prop">
-              {view.kind === "none" ? <span className="tkd-dim">{task.agent === "idle" || !task.agent ? "Not started" : task.agent}</span> : <AgentChip task={task} />}
+              {view.kind === "none" ? (
+                <span className="tkd-dim">{task.agent === "idle" || !task.agent ? "Not started" : task.agent}</span>
+              ) : (
+                <AgentChip task={task} />
+              )}
             </span>
 
             {(task.branch || task.commits.length > 0) && (
@@ -247,7 +310,9 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
                 <span className="tkd-prop-label">Git</span>
                 <span className="tkd-prop tkd-git">
                   {task.branch && <span className="tkd-branch">{task.branch}</span>}
-                  {task.commits.map((c) => <code key={c}>{c.slice(0, 8)}</code>)}
+                  {task.commits.map((c) => (
+                    <code key={c}>{c.slice(0, 8)}</code>
+                  ))}
                 </span>
               </>
             )}
@@ -260,19 +325,34 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
                 {queued ? "Remove from queue" : "Stop agent"}
               </button>
             ) : (
-              <button className="btn small" disabled={!project} title={project ? undefined : "Open this folder as a project first"} onClick={() => void startAgent(root, task.id)}>
+              <button
+                className="btn small"
+                disabled={!project}
+                title={project ? undefined : "Open this folder as a project first"}
+                onClick={() => void startAgent(root, task.id)}
+              >
                 <ClaudeMark size={12} />
-                {task.agent === "interrupted" || task.agent === "limited" ? "Resume agent" : task.agent === "done" || task.agent === "failed" ? "Run Claude again" : "Start Claude"}
+                {startActionLabel(task.agent)}
               </button>
             )}
             {!running && canQueue(task) && queueActive(state) && (
-              <button className="btn small" disabled={!project} title="Start it when the run queue gets to it" onClick={() => void enqueue(root, [task.id])}>
+              <button
+                className="btn small"
+                disabled={!project}
+                title="Start it when the run queue gets to it"
+                onClick={() => void enqueue(root, [task.id])}
+              >
                 <Icon name="queue" size={14} />
                 Add to queue
               </button>
             )}
             {!running && !queued && task.status !== "done" && (
-              <button className="btn small" disabled={!project} title="Write a plan and move the task to Todo, without changing code" onClick={() => void planTasks(root, [task.id])}>
+              <button
+                className="btn small"
+                disabled={!project}
+                title="Write a plan and move the task to Todo, without changing code"
+                onClick={() => void planTasks(root, [task.id])}
+              >
                 <Icon name="notes" size={14} />
                 Plan with Claude
               </button>
@@ -280,16 +360,26 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
             <button
               className="btn small"
               disabled={!chat}
-              title={alive ? "Show the agent's terminal" : chat ? "Open the Claude session that worked on this task (claude --resume)" : "No agent chat for this task yet"}
+              title={
+                alive
+                  ? "Show the agent's terminal"
+                  : chat
+                    ? "Open the Claude session that worked on this task (claude --resume)"
+                    : "No agent chat for this task yet"
+              }
               onClick={() => openAgentChat(root, task.id)}
             >
               <Icon name="terminal" size={14} />
               {alive ? "Agent terminal" : "Open chat"}
             </button>
             <span className="sb-spacer" />
-            <button className="btn small ghost danger" onClick={() => void confirmDelete(root, task)}>Delete</button>
+            <button className="btn small ghost danger" onClick={() => void confirmDelete(root, task)}>
+              Delete
+            </button>
           </div>
-          {task.worktree && task.branch.startsWith("tcon/") && <WorktreeActions root={root} task={task} busy={running} />}
+          {task.worktree && task.branch.startsWith("tcon/") && (
+            <WorktreeActions root={root} task={task} busy={running} />
+          )}
 
           <div className="tkd-section">
             <div className="tkd-section-title">Description</div>
@@ -314,7 +404,11 @@ export function TaskDrawer({ root, task, state, onClose }: { root: string; task:
                 </div>
               ) : (
                 <div className="tkd-dim tkd-placeholder">
-                  {/plan/i.test(s.heading) ? "Claude adds its plan here." : /verification/i.test(s.heading) ? "Test and build results appear here." : "Empty"}
+                  {/plan/i.test(s.heading)
+                    ? "Claude adds its plan here."
+                    : /verification/i.test(s.heading)
+                      ? "Test and build results appear here."
+                      : "Empty"}
                 </div>
               )}
             </div>
@@ -330,17 +424,47 @@ function WorktreeActions({ root, task, busy }: { root: string; task: Task; busy:
   const [force, setForce] = useState(false);
   return (
     <div className="tkd-actions tkd-wt" title={task.worktree}>
-      <span className="tkd-wt-label"><Icon name="branch" size={12} />{task.branch}</span>
-      <button className="btn small" disabled={busy} title="Merge this branch into the main checkout's current branch" onClick={() => void mergeTaskBranch(root, task)}>Merge</button>
-      <button className="btn small" disabled={busy} title="Push the branch and open a pull request (GitHub CLI)" onClick={() => void openTaskPr(root, task)}>Open PR</button>
+      <span className="tkd-wt-label">
+        <Icon name="branch" size={12} />
+        {task.branch}
+      </span>
+      <button
+        className="btn small"
+        disabled={busy}
+        title="Merge this branch into the main checkout's current branch"
+        onClick={() => void mergeTaskBranch(root, task)}
+      >
+        Merge
+      </button>
+      <button
+        className="btn small"
+        disabled={busy}
+        title="Push the branch and open a pull request (GitHub CLI)"
+        onClick={() => void openTaskPr(root, task)}
+      >
+        Open PR
+      </button>
       <span className="sb-spacer" />
       {force ? (
         <>
-          <button className="btn small danger" onClick={() => void removeTaskWorktree(root, task, true).then(() => setForce(false))}>Remove anyway</button>
-          <button className="btn small ghost" onClick={() => setForce(false)}>Cancel</button>
+          <button
+            className="btn small danger"
+            onClick={() => void removeTaskWorktree(root, task, true).then(() => setForce(false))}
+          >
+            Remove anyway
+          </button>
+          <button className="btn small ghost" onClick={() => setForce(false)}>
+            Cancel
+          </button>
         </>
       ) : (
-        <button className="btn small ghost" disabled={busy} onClick={() => void removeTaskWorktree(root, task).then((ok) => !ok && setForce(true))}>Remove worktree</button>
+        <button
+          className="btn small ghost"
+          disabled={busy}
+          onClick={() => void removeTaskWorktree(root, task).then((ok) => !ok && setForce(true))}
+        >
+          Remove worktree
+        </button>
       )}
     </div>
   );

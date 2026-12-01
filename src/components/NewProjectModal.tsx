@@ -35,7 +35,11 @@ export function NewProjectModal() {
   const [error, setError] = useState("");
   const [cursor, setCursor] = useState(0);
 
-  const reload = () => api.recentList(30).then(setRecent).catch(() => setRecent([]));
+  const reload = () =>
+    api
+      .recentList(30)
+      .then(setRecent)
+      .catch(() => setRecent([]));
   useEffect(() => {
     void reload();
   }, []);
@@ -106,8 +110,12 @@ export function NewProjectModal() {
                   setCursor(0);
                 }}
               />
-              <button className="btn" onClick={browse}>Browse…</button>
-              <button className="btn" onClick={() => setNewFolder({ parent: path || "", name: "", git: true })}>New folder…</button>
+              <button className="btn" onClick={browse}>
+                Browse…
+              </button>
+              <button className="btn" onClick={() => setNewFolder({ parent: path || "", name: "", git: true })}>
+                New folder…
+              </button>
             </div>
             <div className="recent-list">
               {shown.length === 0 && <div className="recent-empty">{filter ? "No matches" : "No recent projects"}</div>}
@@ -138,7 +146,9 @@ export function NewProjectModal() {
                     <Icon name={r.pinned ? "starFilled" : "star"} size={14} />
                   </button>
                   <span className="recent-name">{base(r.path)}</span>
-                  <span className="recent-path" title={r.path}>{"\u200e" + r.path}</span>
+                  <span className="recent-path" title={r.path}>
+                    {"\u200e" + r.path}
+                  </span>
                   <span className="recent-time">{relTime(r.lastUsed)}</span>
                   <button
                     className="icon-btn remove"
@@ -161,22 +171,42 @@ export function NewProjectModal() {
             <div className="field">
               <label>Parent folder</label>
               <div className="row">
-                <input value={newFolder.parent} onChange={(e) => setNewFolder({ ...newFolder, parent: e.target.value })} />
-                <button className="btn" onClick={browse}>Browse…</button>
+                <input
+                  value={newFolder.parent}
+                  onChange={(e) => setNewFolder({ ...newFolder, parent: e.target.value })}
+                />
+                <button className="btn" onClick={browse}>
+                  Browse…
+                </button>
               </div>
             </div>
             <div className="field">
               <label>Folder name</label>
-              <input autoFocus value={newFolder.name} onChange={(e) => setNewFolder({ ...newFolder, name: e.target.value })} />
+              <input
+                autoFocus
+                value={newFolder.name}
+                onChange={(e) => setNewFolder({ ...newFolder, name: e.target.value })}
+              />
             </div>
-            <Toggle checked={newFolder.git} onChange={(v) => setNewFolder({ ...newFolder, git: v })} label="Initialize git repository" />
-            <button className="btn small ghost" style={{ alignSelf: "flex-start" }} onClick={() => setNewFolder(null)}><Icon name="arrowLeft" size={14} />Recent projects</button>
+            <Toggle
+              checked={newFolder.git}
+              onChange={(v) => setNewFolder({ ...newFolder, git: v })}
+              label="Initialize git repository"
+            />
+            <button className="btn small ghost" style={{ alignSelf: "flex-start" }} onClick={() => setNewFolder(null)}>
+              <Icon name="arrowLeft" size={14} />
+              Recent projects
+            </button>
           </>
         )}
 
         <div className="row top">
           <Field label="Tab name" grow>
-            <input placeholder={path ? base(path) : "Folder name"} value={name} onChange={(e) => setName(e.target.value)} />
+            <input
+              placeholder={path ? base(path) : "Folder name"}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
           </Field>
           <Field label="Color" grow>
             <ColorPicker value={color} onChange={setColor} palette={PALETTE} />
@@ -191,7 +221,9 @@ export function NewProjectModal() {
       <div className="modal-foot">
         <span className="hint">↑↓ select · ↵ open</span>
         <span className="spacer" />
-        <button className="btn ghost" onClick={close}>Cancel</button>
+        <button className="btn ghost" onClick={close}>
+          Cancel
+        </button>
         <button className="btn primary" onClick={submit} disabled={!path && !newFolder}>
           Open
         </button>
