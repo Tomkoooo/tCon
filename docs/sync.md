@@ -16,6 +16,19 @@ Import replaces the two config files (the old ones are kept as `*.before-sync`) 
 Anything under `~/.claude`, any `CLAUDE_CONFIG_DIR`, Keychain items, Claude session ids, terminal/pty state, profile `env` values, `.env` files, keys and tokens.
 This is enforced in code: the bundle type has fixed sections and rejects unknown ones, `env` is never exported or overwritten, and `sync::is_syncable_path` is an allowlist (task files, board config, the two config files) with tests for credential and session paths.
 
+## Projects by git remote
+
+A project is its repository, not a folder on one machine. The sync file (Settings → Sync) carries each project's
+`origin` URL (never with credentials) next to its path; importing it on a device that doesn't have the folder lists the
+project under "Projects to clone", and Clone… runs `git clone` into the folder you choose with your own git login.
+
+On a `tcon-host` server you don't clone anything yourself: `tcon projects add https://github.com/org/repo` (or the
+`project_register` command) serves the repository. The host clones it when an agent starts, the agent works in a worktree
+and pushes, and the clone is deleted `--checkout-ttl` (default 30 min) after the last agent ended, so the server doesn't
+collect old checkouts, `node_modules` or `target/`. Work that isn't pushed is never deleted: the clone stays and
+`tcon checkouts` says why. The task board stays on the server next to the (absent) clone. See
+[host API](host-api.md#projects-by-git-remote-docssyncmd).
+
 ## Board sync with a host
 
 A local tCon and a `tcon-host` keep the same task boards without manual copying, in both directions.

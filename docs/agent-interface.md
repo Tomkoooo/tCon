@@ -79,6 +79,8 @@ with the same task and agent operations.
 | `sync_now` | write | file | sync the board with the host now (pull, merge, renumber, push) |
 | `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
 | `projects_match` | read | file | find this project on the host by git remote |
+| `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
+| `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
 
 ## Feature inventory (UI → registry)
 

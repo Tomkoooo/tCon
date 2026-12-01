@@ -55,11 +55,15 @@ The folders directly under the work folder that contain a `.tcon` folder.
 [{ "name": "tCon", "root": "/work/tCon" }]
 ```
 
+Projects registered by git remote (`project_register`) are listed too, with their normalized `remote` and
+`checkout`: `none` (no clone now), `present` or `busy` (an agent uses it). Their `root` is a folder under the
+checkouts folder (`~/.tcon/checkouts/<id>`) that always holds the board, so board calls work with no clone.
+
 ## `POST /api/rpc/<command>`
 
 Body: a JSON object with the command's arguments (camelCase, like the desktop's `invoke`
 calls). Response: the command's result as JSON. Every command takes `root`, the absolute
-path of a project; it must be inside the work folder.
+path of a project; it must be inside the work folder or be the folder of a registered project.
 
 Only the commands below exist; anything else gives `404`.
 
@@ -131,6 +135,25 @@ interface AgentInfo {
 - **watch**: for the next 20 s the host tails the agent once a second and sends `agent.output`
   events whenever the text changed. Call it again every ~10 s while the output is on screen;
   nothing is tailed once nobody renews. Use it for an open card instead of polling `agent_tail`.
+
+### Projects by git remote (docs/sync.md)
+
+A project can be served by its repository instead of a folder in the work folder. The host clones it when an agent
+starts (`agent_start`, the queue, streams, resume), leases the clone while the agent's tmux session lives and deletes it
+`--checkout-ttl` after the last one ended (`30m` default, `0` right away, `keep` never). It never deletes a clone with
+uncommitted changes, stashes, or branches that aren't on the remote (or whose pull request wasn't merged); the clone
+then stays and `checkout_status` says why. The board (`.tcon/`) is kept in the project folder, outside git, and is never
+deleted with the clone. Cloning and pushing use the server's own git credential helper (`gh auth setup-git`); URLs with
+credentials, `file://` and local paths are refused.
+
+| Command | Arguments | Result |
+| --- | --- | --- |
+| `project_register` | `remote`, `name?` | `{ id, name, remote, root }`; no clone is made yet |
+| `project_unregister` | `id`, `deleteBoard?` | refuses (409) while the clone is in use or holds unpushed work |
+| `checkout_status` | `id?` | `[{ id, path, state, leases, blockers, idleSecs }]` |
+| `checkout_dispose` | `id` | `{ disposed }`, or 409 with the reasons; never deletes unpushed work |
+
+Options: `--checkouts <dir>` (default `~/.tcon/checkouts`), `--checkout-ttl 30m|0|keep`.
 
 ### Terminals
 

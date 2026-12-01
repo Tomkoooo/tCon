@@ -70,7 +70,77 @@ const ACTIVE: [&str; 7] = [
     "failed",
 ];
 
+/// The host-level tools: the registry of projects served by remote and their clones.
+fn host_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
+    use crate::checkout::{self, Layout, Registry};
+    let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+    let (layout, reg) = (Layout::default_for(&home), Registry::default_for(&home));
+    let one = |id: &str| -> Result<crate::repo::RepoRef, ToolError> {
+        reg.find(id)
+            .ok_or_else(|| fail(format!("no registered project {id}")))
+    };
+    let status = |id: &str| {
+        let dir = layout.dir_of(id);
+        checkout::status(&layout, id, &|b| checkout::pr_merged(&dir, b))
+    };
+    let dispose = |id: &str| {
+        let dir = layout.dir_of(id);
+        checkout::dispose(&layout, id, &|b| checkout::pr_merged(&dir, b))
+            .map_err(|why| fail(format!("not deleted: {}", why.join("; "))))
+    };
+    match name {
+        "projects_list" => {
+            let list: Vec<Value> = reg
+                .load()
+                .into_iter()
+                .map(|r| {
+                    let state = checkout::state(&layout, &r.id);
+                    json!({"id": r.id, "name": r.name, "remote": r.remote,
+                        "defaultBranch": r.default_branch, "checkout": state})
+                })
+                .collect();
+            Ok(json!(list))
+        }
+        "project_register" => {
+            let repo = crate::repo::from_remote(s(args, "remote"), args["name"].as_str(), false)
+                .map_err(ToolError::Invalid)?;
+            let repo = reg.add(repo).map_err(fail)?;
+            std::fs::create_dir_all(layout.dir_of(&repo.id)).map_err(|e| fail(e.to_string()))?;
+            Ok(
+                json!({"id": repo.id, "name": repo.name, "remote": repo.remote,
+                "root": layout.dir_of(&repo.id)}),
+            )
+        }
+        "project_unregister" => {
+            let id = one(s(args, "id"))?.id;
+            dispose(&id)?;
+            reg.remove(&id).map_err(fail)?;
+            if args["deleteBoard"].as_bool() == Some(true) {
+                let _ = std::fs::remove_dir_all(layout.dir_of(&id));
+            }
+            Ok(json!({"unregistered": id}))
+        }
+        "checkouts_list" => {
+            let only = args["id"].as_str();
+            let list: Vec<checkout::Status> = reg
+                .load()
+                .iter()
+                .filter(|r| only.is_none_or(|i| i == r.id))
+                .map(|r| status(&r.id))
+                .collect();
+            serde_json::to_value(list).map_err(|e| fail(e.to_string()))
+        }
+        _ => {
+            let id = one(s(args, "id"))?.id;
+            Ok(json!({"id": id, "disposed": dispose(&id)?}))
+        }
+    }
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
+    if super::is_host_tool(name) {
+        return host_tool(name, args);
+    }
     let root = root_of(args)?;
     match name {
         "tasks_list" => {

@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "agent",
     "settings",
     "worktrees",
+    "projects",
+    "checkouts",
     "skill",
     "sync",
     "tools",
@@ -45,6 +47,8 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
   tcon settings get | set KEY=VALUE...
   tcon worktrees list [--sizes] | clean --confirm clean
+  tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
+  tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
   tcon skill status | update
   tcon sync connect HTTP_URL               set the host (token: TCON_SYNC_TOKEN or the first line of stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
@@ -258,6 +262,31 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         ["worktrees", "clean"] => {
             set("confirm", json!(opt("confirm").unwrap_or_default()));
             "worktrees_clean"
+        }
+        ["projects"] | ["projects", "list"] => "projects_list",
+        ["projects", "add", ..] => {
+            set("remote", json!(need(2, "git remote URL")?));
+            if let Some(v) = opt("name") {
+                set("name", json!(v));
+            }
+            "project_register"
+        }
+        ["projects", "remove", ..] => {
+            set("id", json!(need(2, "project id")?));
+            if p.opts.contains_key("delete-board") {
+                set("deleteBoard", json!(true));
+            }
+            "project_unregister"
+        }
+        ["checkouts"] | ["checkouts", "list"] => {
+            if let Some(v) = opt("id") {
+                set("id", json!(v));
+            }
+            "checkouts_list"
+        }
+        ["checkouts", "dispose", ..] => {
+            set("id", json!(need(2, "project id")?));
+            "checkouts_dispose"
         }
         ["sync"] | ["sync", "status"] => "sync_status",
         ["sync", "now"] => {
@@ -503,7 +532,7 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
             return 2;
         }
     };
-    if a.get("root").is_none() {
+    if a.get("root").is_none() && !super::is_host_tool(&tool) {
         let root = p
             .opts
             .get("root")
