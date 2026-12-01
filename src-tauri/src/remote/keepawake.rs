@@ -17,10 +17,10 @@ impl KeepAwake {
     pub fn set(&self, active: bool) -> bool {
         let mut slot = self.child.lock();
         // Reap a helper that exited on its own (e.g. the tool is missing), so `active` stays honest.
-        if let Some(c) = slot.as_mut() {
-            if matches!(c.try_wait(), Ok(Some(_))) {
-                *slot = None;
-            }
+        if let Some(c) = slot.as_mut()
+            && matches!(c.try_wait(), Ok(Some(_)))
+        {
+            *slot = None;
         }
         match (active, slot.is_some()) {
             (true, false) => *slot = spawn(),
@@ -60,7 +60,14 @@ fn spawn() -> Option<Child> {
 #[cfg(target_os = "linux")]
 fn spawn() -> Option<Child> {
     Command::new("systemd-inhibit")
-        .args(["--what=idle:sleep", "--who=tCon", "--why=Agents are running", "--mode=block", "sleep", "infinity"])
+        .args([
+            "--what=idle:sleep",
+            "--who=tCon",
+            "--why=Agents are running",
+            "--mode=block",
+            "sleep",
+            "infinity",
+        ])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

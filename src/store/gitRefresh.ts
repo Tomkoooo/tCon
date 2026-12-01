@@ -23,5 +23,6 @@ export function scheduleGitRefresh(projectId: string, delay = 400) {
 /** Refresh every project opened on this root (after a git operation). */
 export function refreshGitForRoot(root: string, delay = 0) {
   const norm = (s: string) => s.replace(/\/+$/, "");
-  for (const p of Object.values(useWorkspace.getState().projects)) if (norm(p.rootPath) === norm(root)) scheduleGitRefresh(p.id, delay);
+  for (const p of Object.values(useWorkspace.getState().projects))
+    if (norm(p.rootPath) === norm(root)) scheduleGitRefresh(p.id, delay);
 }

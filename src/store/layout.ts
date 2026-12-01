@@ -14,7 +14,12 @@ export function paneIds(node: LayoutNode | null): string[] {
 const isPane = (n: LayoutNode, id: string) => n.type === "terminal" && n.paneId === id;
 
 /** Insert `paneId` next to `targetId` (or at the root when the target isn't in the tree). */
-export function insertPane(root: LayoutNode | null, targetId: string | null, paneId: string, direction: "row" | "column"): LayoutNode {
+export function insertPane(
+  root: LayoutNode | null,
+  targetId: string | null,
+  paneId: string,
+  direction: "row" | "column",
+): LayoutNode {
   const leaf: Leaf = { type: "terminal", paneId };
   if (!root) return leaf;
   if (!targetId || !paneIds(root).includes(targetId)) {
@@ -65,7 +70,14 @@ export function setSizes(root: LayoutNode, splitId: string, sizes: number[]): La
 
 /** Drop leaves that don't satisfy `keep` (used to migrate legacy layouts with editor leaves). */
 export function sanitize(node: unknown, keep: (paneId: string) => boolean): LayoutNode | null {
-  const n = node as { type?: string; paneId?: string; id?: string; direction?: "row" | "column"; children?: unknown[]; sizes?: number[] } | null;
+  const n = node as {
+    type?: string;
+    paneId?: string;
+    id?: string;
+    direction?: "row" | "column";
+    children?: unknown[];
+    sizes?: number[];
+  } | null;
   if (!n) return null;
   if (n.type === "terminal") return n.paneId && keep(n.paneId) ? { type: "terminal", paneId: n.paneId } : null;
   if (n.type !== "split" || !Array.isArray(n.children)) return null;
@@ -81,7 +93,13 @@ export function sanitize(node: unknown, keep: (paneId: string) => boolean): Layo
   if (!kept.length) return null;
   if (kept.length === 1) return kept[0];
   const total = sizes.reduce((a, b) => a + b, 0) || 1;
-  return { type: "split", id: n.id ?? uid(), direction: n.direction ?? "row", children: kept, sizes: sizes.map((s) => (s / total) * 100) };
+  return {
+    type: "split",
+    id: n.id ?? uid(),
+    direction: n.direction ?? "row",
+    children: kept,
+    sizes: sizes.map((s) => (s / total) * 100),
+  };
 }
 
 export function equal(n: number) {

@@ -1,8 +1,10 @@
-// Wire protocol of the host (src-tauri/src/remote/auth.rs + session.rs), device side.
+// Pairing and session signing of the host (crates/tcon-host/src/devices.rs + remote.rs), device side.
 // Pure functions on bytes and strings so they run in the browser and in node tests.
 
 const enc = new TextEncoder();
 const PAIR_TAG = enc.encode("tcon-pair-v1");
+/** What a device signs to open a session (`SESSION_BODY` in remote.rs). */
+export const SESSION_BODY = "tcon-session-v1";
 const REQ_TAG = enc.encode("tcon-req-v1");
 
 export function b64url(bytes: Uint8Array): string {
@@ -77,23 +79,22 @@ function i64be(n: number): Uint8Array {
   return b;
 }
 
-/** The bytes a request signature covers (`request_bytes` in auth.rs). */
-export async function requestBytes(host: Uint8Array, id: string, counter: number, ts: number, body: string): Promise<Uint8Array> {
+/** The bytes a request signature covers (`request_bytes` in devices.rs). */
+export async function requestBytes(
+  host: Uint8Array,
+  id: string,
+  counter: number,
+  ts: number,
+  body: string,
+): Promise<Uint8Array> {
   const idBytes = enc.encode(id);
-  return concat(REQ_TAG, host, u32be(idBytes.length), idBytes, u64be(counter), i64be(ts), await sha256(enc.encode(body)));
-}
-
-export interface Envelope {
-  device: string;
-  counter: number;
-  ts: number;
-  sig: string;
-  body: string;
-}
-
-/** Terminal frame from the host: `[pane id length: u8][pane id][bytes]`. */
-export function parseFrame(buf: ArrayBuffer): { pane: string; data: Uint8Array } | null {
-  const b = new Uint8Array(buf);
-  if (b.length < 1 || b.length < 1 + b[0]) return null;
-  return { pane: new TextDecoder().decode(b.slice(1, 1 + b[0])), data: b.slice(1 + b[0]) };
+  return concat(
+    REQ_TAG,
+    host,
+    u32be(idBytes.length),
+    idBytes,
+    u64be(counter),
+    i64be(ts),
+    await sha256(enc.encode(body)),
+  );
 }

@@ -5,7 +5,7 @@
 //! same browser (same "<Browser> Safe Storage" key). Firefox and Safari are listed as unsupported:
 //! their stores need format conversion / Full Disk Access and cross-engine import is fragile.
 
-use super::chrome::{current_os, managed_dir, profile_in_use, user_data_dirs, Family};
+use super::chrome::{Family, current_os, managed_dir, profile_in_use, user_data_dirs};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -42,14 +42,30 @@ fn profile_order(dir: &str) -> (u8, u32, String) {
 
 /// Profiles listed in a "Local State" file (profile.info_cache), Default first.
 pub fn parse_local_state_profiles(json: &str) -> Vec<ProfileInfo> {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return vec![] };
-    let Some(cache) = v.pointer("/profile/info_cache").and_then(|c| c.as_object()) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return vec![];
+    };
+    let Some(cache) = v.pointer("/profile/info_cache").and_then(|c| c.as_object()) else {
+        return vec![];
+    };
     let mut out: Vec<ProfileInfo> = cache
         .iter()
         .filter(|(dir, _)| valid_profile_dir(dir))
         .map(|(dir, info)| {
-            let s = |k: &str| info.get(k).and_then(|x| x.as_str()).map(str::trim).filter(|x| !x.is_empty()).map(String::from);
-            ProfileInfo { dir: dir.clone(), name: s("name").or_else(|| s("gaia_name")).unwrap_or_else(|| dir.clone()), user: s("user_name") }
+            let s = |k: &str| {
+                info.get(k)
+                    .and_then(|x| x.as_str())
+                    .map(str::trim)
+                    .filter(|x| !x.is_empty())
+                    .map(String::from)
+            };
+            ProfileInfo {
+                dir: dir.clone(),
+                name: s("name")
+                    .or_else(|| s("gaia_name"))
+                    .unwrap_or_else(|| dir.clone()),
+                user: s("user_name"),
+            }
         })
         .collect();
     out.sort_by_key(|p| profile_order(&p.dir));
@@ -57,18 +73,33 @@ pub fn parse_local_state_profiles(json: &str) -> Vec<ProfileInfo> {
 }
 
 pub fn valid_profile_dir(dir: &str) -> bool {
-    !dir.is_empty() && dir.len() < 128 && dir != "." && dir != ".." && !dir.contains(['/', '\\', '\0'])
+    !dir.is_empty()
+        && dir.len() < 128
+        && dir != "."
+        && dir != ".."
+        && !dir.contains(['/', '\\', '\0'])
 }
 
 fn profiles_of(user_data_dir: &Path) -> Vec<ProfileInfo> {
-    let from_state = std::fs::read_to_string(user_data_dir.join("Local State")).map(|s| parse_local_state_profiles(&s)).unwrap_or_default();
-    let mut out: Vec<ProfileInfo> = from_state.into_iter().filter(|p| user_data_dir.join(&p.dir).is_dir()).collect();
+    let from_state = std::fs::read_to_string(user_data_dir.join("Local State"))
+        .map(|s| parse_local_state_profiles(&s))
+        .unwrap_or_default();
+    let mut out: Vec<ProfileInfo> = from_state
+        .into_iter()
+        .filter(|p| user_data_dir.join(&p.dir).is_dir())
+        .collect();
     if out.is_empty() {
         if let Ok(rd) = std::fs::read_dir(user_data_dir) {
             for e in rd.flatten() {
                 let dir = e.file_name().to_string_lossy().into_owned();
-                if (dir == "Default" || dir.starts_with("Profile ")) && e.path().join("Preferences").is_file() {
-                    out.push(ProfileInfo { name: dir.clone(), dir, user: None });
+                if (dir == "Default" || dir.starts_with("Profile "))
+                    && e.path().join("Preferences").is_file()
+                {
+                    out.push(ProfileInfo {
+                        name: dir.clone(),
+                        dir,
+                        user: None,
+                    });
                 }
             }
         }
@@ -100,7 +131,9 @@ pub fn list_sources() -> Vec<ImportSource> {
     }
     let firefox = match current_os() {
         "macos" => home.join("Library/Application Support/Firefox"),
-        "windows" => std::env::var("APPDATA").map(|a| PathBuf::from(a).join("Mozilla/Firefox")).unwrap_or_default(),
+        "windows" => std::env::var("APPDATA")
+            .map(|a| PathBuf::from(a).join("Mozilla/Firefox"))
+            .unwrap_or_default(),
         _ => home.join(".mozilla/firefox"),
     };
     if firefox.is_dir() {
@@ -126,14 +159,26 @@ fn unsupported(browser: &str, dir: &Path, reason: &str) -> ImportSource {
 
 /// Keep only the imported profile in Local State, renamed to "Default".
 pub fn patch_local_state(json: &str, src_profile: &str) -> Result<String, String> {
-    let mut v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("bad Local State: {e}"))?;
-    let entry = v.pointer(&format!("/profile/info_cache/{}", src_profile.replace('~', "~0").replace('/', "~1"))).cloned().unwrap_or_else(|| serde_json::json!({}));
+    let mut v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("bad Local State: {e}"))?;
+    let entry = v
+        .pointer(&format!(
+            "/profile/info_cache/{}",
+            src_profile.replace('~', "~0").replace('/', "~1")
+        ))
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
     let root = v.as_object_mut().ok_or("bad Local State")?;
-    let profile = root.entry("profile").or_insert_with(|| serde_json::json!({}));
+    let profile = root
+        .entry("profile")
+        .or_insert_with(|| serde_json::json!({}));
     let p = profile.as_object_mut().ok_or("bad Local State")?;
     p.insert("info_cache".into(), serde_json::json!({ "Default": entry }));
     p.insert("last_used".into(), "Default".into());
-    p.insert("last_active_profiles".into(), serde_json::json!(["Default"]));
+    p.insert(
+        "last_active_profiles".into(),
+        serde_json::json!(["Default"]),
+    );
     p.insert("profiles_order".into(), serde_json::json!(["Default"]));
     p.remove("profiles_created");
     serde_json::to_string(&v).map_err(|e| e.to_string())
@@ -141,8 +186,21 @@ pub fn patch_local_state(json: &str, src_profile: &str) -> Result<String, String
 
 /// Caches and runtime files that aren't worth copying (or must not be).
 const SKIP: &[&str] = &[
-    "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "ShaderCache",
-    "GraphiteDawnCache", "Crashpad", "SingletonLock", "SingletonSocket", "SingletonCookie", "RunningChromeVersion", "LOCK.tmp",
+    "Cache",
+    "Code Cache",
+    "GPUCache",
+    "DawnCache",
+    "DawnGraphiteCache",
+    "DawnWebGPUCache",
+    "GrShaderCache",
+    "ShaderCache",
+    "GraphiteDawnCache",
+    "Crashpad",
+    "SingletonLock",
+    "SingletonSocket",
+    "SingletonCookie",
+    "RunningChromeVersion",
+    "LOCK.tmp",
 ];
 
 fn copy_tree(src: &Path, dst: &Path, stats: &mut (u64, u64)) -> std::io::Result<()> {
@@ -178,26 +236,41 @@ pub fn import(user_data_dir: &str, profile: &str) -> Result<ImportResult, String
         return Err("invalid profile".into());
     }
     // Only from a known browser location (never an arbitrary path).
-    let source = list_sources().into_iter().find(|s| s.supported && s.user_data_dir == user_data_dir).ok_or("unknown source browser")?;
+    let source = list_sources()
+        .into_iter()
+        .find(|s| s.supported && s.user_data_dir == user_data_dir)
+        .ok_or("unknown source browser")?;
     if !source.profiles.iter().any(|p| p.dir == profile) {
         return Err("profile not found".into());
     }
     let src_root = PathBuf::from(&source.user_data_dir);
     let dest = managed_dir();
     if profile_in_use(&dest) {
-        return Err("Quit the tCon Chrome profile first; its files can't be replaced while it runs.".into());
+        return Err(
+            "Quit the tCon Chrome profile first; its files can't be replaced while it runs.".into(),
+        );
     }
     let mut backup = None;
-    if dest.exists() && std::fs::read_dir(&dest).map(|mut d| d.next().is_some()).unwrap_or(false) {
-        let b = dest.with_file_name(format!("chrome-profile.backup-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-        std::fs::rename(&dest, &b).map_err(|e| format!("couldn't back up the current profile: {e}"))?;
+    if dest.exists()
+        && std::fs::read_dir(&dest)
+            .map(|mut d| d.next().is_some())
+            .unwrap_or(false)
+    {
+        let b = dest.with_file_name(format!(
+            "chrome-profile.backup-{}",
+            chrono::Local::now().format("%Y%m%d-%H%M%S")
+        ));
+        std::fs::rename(&dest, &b)
+            .map_err(|e| format!("couldn't back up the current profile: {e}"))?;
         backup = Some(b.to_string_lossy().into_owned());
     }
     let mut stats = (0u64, 0u64);
     let res = (|| -> Result<(), String> {
-        copy_tree(&src_root.join(profile), &dest.join("Default"), &mut stats).map_err(|e| format!("copy failed: {e}"))?;
+        copy_tree(&src_root.join(profile), &dest.join("Default"), &mut stats)
+            .map_err(|e| format!("copy failed: {e}"))?;
         if let Ok(ls) = std::fs::read_to_string(src_root.join("Local State")) {
-            std::fs::write(dest.join("Local State"), patch_local_state(&ls, profile)?).map_err(|e| e.to_string())?;
+            std::fs::write(dest.join("Local State"), patch_local_state(&ls, profile)?)
+                .map_err(|e| e.to_string())?;
         }
         Ok(())
     })();
@@ -210,17 +283,28 @@ pub fn import(user_data_dir: &str, profile: &str) -> Result<ImportResult, String
         return Err(err);
     }
     let _ = super::chrome::mirror_native_hosts(&dest);
-    Ok(ImportResult { backup, bytes: stats.0, files: stats.1 })
+    Ok(ImportResult {
+        backup,
+        bytes: stats.0,
+        files: stats.1,
+    })
 }
 
 #[tauri::command]
 pub async fn browser_import_sources() -> Result<Vec<ImportSource>, String> {
-    tauri::async_runtime::spawn_blocking(list_sources).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(list_sources)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn browser_import(user_data_dir: String, profile: String) -> Result<ImportResult, String> {
-    tauri::async_runtime::spawn_blocking(move || import(&user_data_dir, &profile)).await.map_err(|e| e.to_string())?
+pub async fn browser_import(
+    user_data_dir: String,
+    profile: String,
+) -> Result<ImportResult, String> {
+    tauri::async_runtime::spawn_blocking(move || import(&user_data_dir, &profile))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -246,9 +330,21 @@ mod tests {
         assert_eq!(
             p,
             vec![
-                ProfileInfo { dir: "Default".into(), name: "Personal".into(), user: None },
-                ProfileInfo { dir: "Profile 2".into(), name: "Work".into(), user: Some("me@work.com".into()) },
-                ProfileInfo { dir: "Profile 10".into(), name: "Ten".into(), user: None },
+                ProfileInfo {
+                    dir: "Default".into(),
+                    name: "Personal".into(),
+                    user: None
+                },
+                ProfileInfo {
+                    dir: "Profile 2".into(),
+                    name: "Work".into(),
+                    user: Some("me@work.com".into())
+                },
+                ProfileInfo {
+                    dir: "Profile 10".into(),
+                    name: "Ten".into(),
+                    user: None
+                },
             ]
         );
         assert!(parse_local_state_profiles("not json").is_empty());
@@ -257,7 +353,8 @@ mod tests {
 
     #[test]
     fn patches_local_state() {
-        let out: serde_json::Value = serde_json::from_str(&patch_local_state(LOCAL_STATE, "Profile 2").unwrap()).unwrap();
+        let out: serde_json::Value =
+            serde_json::from_str(&patch_local_state(LOCAL_STATE, "Profile 2").unwrap()).unwrap();
         assert_eq!(out["profile"]["last_used"], "Default");
         assert_eq!(out["profile"]["info_cache"]["Default"]["name"], "Work");
         assert_eq!(out["profile"]["info_cache"].as_object().unwrap().len(), 1);

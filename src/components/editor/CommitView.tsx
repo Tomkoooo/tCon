@@ -10,7 +10,8 @@ import "./editor.css";
 
 const MAX_LINES = 20000;
 export const COMMIT_PATH_PREFIX = "git-commit:";
-export const commitIdOf = (path: string) => (path.startsWith(COMMIT_PATH_PREFIX) ? path.slice(COMMIT_PATH_PREFIX.length) : path);
+export const commitIdOf = (path: string) =>
+  path.startsWith(COMMIT_PATH_PREFIX) ? path.slice(COMMIT_PATH_PREFIX.length) : path;
 
 export function CommitView({ root, path }: { root: string; path: string }) {
   const id = commitIdOf(path);
@@ -45,10 +46,19 @@ export function CommitView({ root, path }: { root: string; path: string }) {
     <div className="ed-root">
       <div className="ed-header">
         <Icon name="commit" size={14} />
-        <span className="ed-crumb-last" style={{ fontFamily: "var(--font-mono)" }}>{id.slice(0, 7)}</span>
-        <span className="ed-dim" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{details?.summary}</span>
+        <span className="ed-crumb-last" style={{ fontFamily: "var(--font-mono)" }}>
+          {id.slice(0, 7)}
+        </span>
+        <span
+          className="ed-dim"
+          style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}
+        >
+          {details?.summary}
+        </span>
         <span className="ed-spacer" />
-        <button className="ed-btn" onClick={() => void writeText(id)} title={id}>Copy hash</button>
+        <button className="ed-btn" onClick={() => void writeText(id)} title={id}>
+          Copy hash
+        </button>
       </div>
       <div className="ed-body">
         {error && <div className="ed-message ed-message-error">{error}</div>}
@@ -56,15 +66,25 @@ export function CommitView({ root, path }: { root: string; path: string }) {
         {details && (
           <div className="commit-view">
             <div className="commit-view-meta">
-              <span className="sb-avatar" style={{ background: avatarColor(details.authorEmail || details.author) }} aria-hidden>{initials(details.author)}</span>
+              <span
+                className="sb-avatar"
+                style={{ background: avatarColor(details.authorEmail || details.author) }}
+                aria-hidden
+              >
+                {initials(details.author)}
+              </span>
               <b>{details.author}</b>
               {details.authorEmail && <span className="ed-dim">{details.authorEmail}</span>}
-              <span className="ed-dim">· {relativeTime(details.time)} ({absoluteTime(details.time)})</span>
+              <span className="ed-dim">
+                · {relativeTime(details.time)} ({absoluteTime(details.time)})
+              </span>
             </div>
             <div className="commit-view-subject">{details.summary}</div>
             {details.body && <div className="commit-view-body">{details.body}</div>}
             <div className="ed-dim commit-view-stats">
-              {details.filesChanged} file{details.filesChanged === 1 ? "" : "s"} changed, {details.insertions} insertion{details.insertions === 1 ? "" : "s"}(+), {details.deletions} deletion{details.deletions === 1 ? "" : "s"}(−)
+              {details.filesChanged} file{details.filesChanged === 1 ? "" : "s"} changed, {details.insertions} insertion
+              {details.insertions === 1 ? "" : "s"}(+), {details.deletions} deletion{details.deletions === 1 ? "" : "s"}
+              (−)
               {details.parents.length > 1 && " · merge commit, diff against the first parent"}
             </div>
             {lines.length === 0 ? (
@@ -72,9 +92,13 @@ export function CommitView({ root, path }: { root: string; path: string }) {
             ) : (
               <div className="ed-diff">
                 {shown.map((l, i) => (
-                  <div key={i} className={`ed-diff-line ${lineClass(l)}`}>{l || " "}</div>
+                  <div key={i} className={`ed-diff-line ${lineClass(l)}`}>
+                    {l || " "}
+                  </div>
                 ))}
-                {lines.length > MAX_LINES && <div className="ed-diff-line ed-diff-meta">… {lines.length - MAX_LINES} more lines not shown</div>}
+                {lines.length > MAX_LINES && (
+                  <div className="ed-diff-line ed-diff-meta">… {lines.length - MAX_LINES} more lines not shown</div>
+                )}
               </div>
             )}
           </div>

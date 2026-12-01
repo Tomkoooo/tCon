@@ -52,8 +52,17 @@ export async function notifyPaneStatus(paneId: string, status: ProgramStatus): P
     // Visible on screen: only worth a notification when tCon itself is in the background.
     if (!setting(NOTIFY_BACKGROUND, true) || (await appFocused())) return;
   }
-  const asks: Record<string, string> = { permission: "is asking for permission", question: "has a question", auth: "needs you to sign in" };
-  const what = status.state === "blocked" ? (asks[status.kind ?? ""] ?? "needs you") : status.state === "done" ? "is done" : "hit an error";
+  const asks: Record<string, string> = {
+    permission: "is asking for permission",
+    question: "has a question",
+    auth: "needs you to sign in",
+  };
+  const what =
+    status.state === "blocked"
+      ? (asks[status.kind ?? ""] ?? "needs you")
+      : status.state === "done"
+        ? "is done"
+        : "hit an error";
   await desktopNotify(`${project.name} · ${status.title || pane.title} ${what}`, status.msg || project.rootPath);
 }
 

@@ -9,6 +9,7 @@ import type { RecentPath } from "../types";
 import { requestReveal } from "../components/editor/reveal";
 import { FileIcon } from "../components/FileIcon";
 import { Icon } from "../components/icons";
+import { openDashboard } from "../tasks/actions";
 import { fuzzyFilter, type FuzzyMatch } from "./fuzzy";
 import "./search.css";
 
@@ -19,11 +20,19 @@ export const useSearchUI = create<{ open: Kind | null; show(k: Kind): void; clos
   close: () => set({ open: null }),
 }));
 
-interface SearchHit { path: string; line: number; column: number; text: string }
+interface SearchHit {
+  path: string;
+  line: number;
+  column: number;
+  text: string;
+}
 const searchApi = {
   files: (root: string) => invoke<string[]>("project_files", { root }),
-  search: (root: string, query: string, opts: { regex: boolean; caseSensitive: boolean; wholeWord: boolean; maxResults: number }) =>
-    invoke<{ hits: SearchHit[]; truncated: boolean }>("project_search", { root, query, opts }),
+  search: (
+    root: string,
+    query: string,
+    opts: { regex: boolean; caseSensitive: boolean; wholeWord: boolean; maxResults: number },
+  ) => invoke<{ hits: SearchHit[]; truncated: boolean }>("project_search", { root, query, opts }),
 };
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -167,7 +176,10 @@ function QuickOpen() {
       .finally(() => setLoading(false));
   }, [root]);
   const results = useMemo<{ item: string; match: FuzzyMatch }[]>(
-    () => (query.trim() ? fuzzyFilter(files, query, (f) => f, 100) : files.slice(0, 100).map((f) => ({ item: f, match: { score: 0, positions: [] } }))),
+    () =>
+      query.trim()
+        ? fuzzyFilter(files, query, (f) => f, 100)
+        : files.slice(0, 100).map((f) => ({ item: f, match: { score: 0, positions: [] } })),
     [files, query],
   );
   if (!project) return null;
@@ -177,8 +189,12 @@ function QuickOpen() {
       query={query}
       setQuery={setQuery}
       items={results}
-      empty={loading ? "Listing files…" : error ?? "No matching files"}
-      status={<>{files.length.toLocaleString()} files · <kbd>↵</kbd> open</>}
+      empty={loading ? "Listing files…" : (error ?? "No matching files")}
+      status={
+        <>
+          {files.length.toLocaleString()} files · <kbd>↵</kbd> open
+        </>
+      }
       onPick={(r) => {
         close();
         openFile(r.item);
@@ -190,8 +206,12 @@ function QuickOpen() {
         return (
           <>
             <FileIcon name={name} />
-            <span className="pk-name"><Marked text={name} positions={r.match.positions} offset={slash + 1} /></span>
-            <span className="pk-dim"><Marked text={dir} positions={r.match.positions.filter((p) => p < slash)} /></span>
+            <span className="pk-name">
+              <Marked text={name} positions={r.match.positions} offset={slash + 1} />
+            </span>
+            <span className="pk-dim">
+              <Marked text={dir} positions={r.match.positions.filter((p) => p < slash)} />
+            </span>
           </>
         );
       }}
@@ -204,7 +224,12 @@ function QuickOpen() {
 const SEARCH_KEY = "tcon.search.opts";
 function loadOpts() {
   try {
-    return { regex: false, caseSensitive: false, wholeWord: false, ...JSON.parse(localStorage.getItem(SEARCH_KEY) ?? "{}") };
+    return {
+      regex: false,
+      caseSensitive: false,
+      wholeWord: false,
+      ...JSON.parse(localStorage.getItem(SEARCH_KEY) ?? "{}"),
+    };
   } catch {
     return { regex: false, caseSensitive: false, wholeWord: false };
   }
@@ -252,7 +277,13 @@ function SearchInFiles() {
   const hits = res?.hits ?? [];
   const files = new Set(hits.map((h) => h.path)).size;
   const toggle = (k: "regex" | "caseSensitive" | "wholeWord", label: string, title: string) => (
-    <button className={`pk-opt${opts[k] ? " on" : ""}`} title={title} aria-pressed={opts[k]} onMouseDown={(e) => e.preventDefault()} onClick={() => setOpts((o: typeof opts) => ({ ...o, [k]: !o[k] }))}>
+    <button
+      className={`pk-opt${opts[k] ? " on" : ""}`}
+      title={title}
+      aria-pressed={opts[k]}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setOpts((o: typeof opts) => ({ ...o, [k]: !o[k] }))}
+    >
       {label}
     </button>
   );
@@ -267,9 +298,22 @@ function SearchInFiles() {
       query={query}
       setQuery={setQuery}
       items={hits}
-      empty={query.length < 2 ? "Type at least 2 characters" : busy ? "Searching…" : error ?? "No results"}
-      toolbar={<span className="pk-opts">{toggle("caseSensitive", "Aa", "Match case")}{toggle("wholeWord", "ab", "Whole word")}{toggle("regex", ".*", "Regular expression")}</span>}
-      status={res ? <>{hits.length.toLocaleString()}{res.truncated ? "+" : ""} results in {files} files{busy ? " · searching…" : ""} · <kbd>↵</kbd> open at line</> : undefined}
+      empty={query.length < 2 ? "Type at least 2 characters" : busy ? "Searching…" : (error ?? "No results")}
+      toolbar={
+        <span className="pk-opts">
+          {toggle("caseSensitive", "Aa", "Match case")}
+          {toggle("wholeWord", "ab", "Whole word")}
+          {toggle("regex", ".*", "Regular expression")}
+        </span>
+      }
+      status={
+        res ? (
+          <>
+            {hits.length.toLocaleString()}
+            {res.truncated ? "+" : ""} results in {files} files{busy ? " · searching…" : ""} · <kbd>↵</kbd> open at line
+          </>
+        ) : undefined
+      }
       onPick={(h) => {
         close();
         openFile(h.path, h.line, h.column);
@@ -281,9 +325,19 @@ function SearchInFiles() {
           <>
             <FileIcon name={base(h.path)} />
             <span className="pk-hit">
-              {m ? <>{text.slice(0, m[0])}<mark>{text.slice(m[0], m[1])}</mark>{text.slice(m[1])}</> : text}
+              {m ? (
+                <>
+                  {text.slice(0, m[0])}
+                  <mark>{text.slice(m[0], m[1])}</mark>
+                  {text.slice(m[1])}
+                </>
+              ) : (
+                text
+              )}
             </span>
-            <span className="pk-dim pk-loc" title={`${h.path}:${h.line}:${h.column}`}>{h.path}:{h.line}</span>
+            <span className="pk-dim pk-loc" title={`${h.path}:${h.line}:${h.column}`}>
+              {h.path}:{h.line}
+            </span>
           </>
         );
       }}
@@ -293,7 +347,13 @@ function SearchInFiles() {
 
 // ---------------- ⌘O project switcher ----------------
 
-interface ProjectItem { path: string; name: string; color: string | null; projectId: string | null; pinned: boolean }
+interface ProjectItem {
+  path: string;
+  name: string;
+  color: string | null;
+  projectId: string | null;
+  pinned: boolean;
+}
 
 function ProjectSwitcher() {
   const close = useSearchUI((s) => s.close);
@@ -301,7 +361,14 @@ function ProjectSwitcher() {
   const activeId = useWorkspace((s) => s.activeProjectId);
   const [recent, setRecent] = useState<RecentPath[]>([]);
   const [query, setQuery] = useState("");
-  useEffect(() => void api.recentList(100).then(setRecent).catch(() => setRecent([])), []);
+  useEffect(
+    () =>
+      void api
+        .recentList(100)
+        .then(setRecent)
+        .catch(() => setRecent([])),
+    [],
+  );
   const items = useMemo(() => {
     const open: ProjectItem[] = projects
       .filter((p) => p.id !== activeId)
@@ -322,7 +389,32 @@ function ProjectSwitcher() {
       setQuery={setQuery}
       items={items}
       empty="No matching projects"
-      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button></>}
+      status={
+        <>
+          <kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude ·{" "}
+          <button
+            className="pk-link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              close();
+              useWorkspace.getState().setModal({ kind: "newProject" });
+            }}
+          >
+            Browse…
+          </button>{" "}
+          ·{" "}
+          <button
+            className="pk-link"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              close();
+              openDashboard();
+            }}
+          >
+            Dashboard
+          </button>
+        </>
+      }
       onPick={({ item }, e) => {
         close();
         const ws = useWorkspace.getState();
@@ -332,10 +424,15 @@ function ProjectSwitcher() {
       }}
       render={({ item, match }) => (
         <>
-          <span className="pk-dot" style={{ background: item.color ?? "transparent", borderColor: item.color ?? "var(--fg-dim)" }} />
+          <span
+            className="pk-dot"
+            style={{ background: item.color ?? "transparent", borderColor: item.color ?? "var(--fg-dim)" }}
+          />
           <span className="pk-name">{match ? <Marked text={item.name} positions={match.positions} /> : item.name}</span>
           <span className="pk-dim">{tilde(item.path)}</span>
-          <span className="pk-badge">{item.projectId ? (item.projectId === activeId ? "current" : "open") : item.pinned ? "pinned" : "recent"}</span>
+          <span className="pk-badge">
+            {item.projectId ? (item.projectId === activeId ? "current" : "open") : item.pinned ? "pinned" : "recent"}
+          </span>
         </>
       )}
     />

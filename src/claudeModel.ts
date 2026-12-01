@@ -40,7 +40,8 @@ const shq = (s: string) => (/^[\w.:/@[\]-]+$/.test(s) ? s : `'${s.replace(/'/g, 
 /** Add `--model <x>` to a pane's `claude …` startup command (if it doesn't pick one itself). */
 export function withClaudeModel(project: Project, pane: Pane): Pane {
   const cmd = pane.startupCommand?.trim();
-  if (!pane.isClaude || pane.ephemeral || !cmd || !/^claude(\s|$)/.test(cmd) || /\s--model(\s|=)/.test(cmd)) return pane;
+  if (!pane.isClaude || pane.ephemeral || !cmd || !/^claude(\s|$)/.test(cmd) || /\s--model(\s|=)/.test(cmd))
+    return pane;
   // only interactive sessions (`claude`, `claude --continue`, `claude --resume …`), not `claude auth …` etc.
   if (/^claude\s+[a-z]/.test(cmd)) return pane;
   const model = projectModel(project);

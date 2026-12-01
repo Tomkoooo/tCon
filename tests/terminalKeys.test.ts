@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import { isShiftEnter } from "../src/terminal/keys.ts";
 
 const ev = (key: string, mods: Partial<Record<"shiftKey" | "metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
-  key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...mods,
+  key,
+  shiftKey: false,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  ...mods,
 });
 
 test("only plain Shift+Enter counts", () => {

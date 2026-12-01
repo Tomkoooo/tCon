@@ -41,7 +41,12 @@ function install() {
   const endDrag = () => ((dragging = false), schedule());
   window.addEventListener("dragend", endDrag, true);
   window.addEventListener("drop", endDrag, true);
-  mutationObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+  mutationObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "style", "hidden"],
+  });
 }
 
 export function schedule() {
@@ -153,6 +158,7 @@ function sync() {
 useWorkspace.subscribe((s, prev) => {
   if (s.projects === prev.projects || !slots.size) return;
   const alive = new Set<string>();
-  for (const p of Object.values(s.projects)) for (const g of p.editorGroups) for (const t of g.tabs) if (t.kind === "browser") alive.add(t.id);
+  for (const p of Object.values(s.projects))
+    for (const g of p.editorGroups) for (const t of g.tabs) if (t.kind === "browser") alive.add(t.id);
   for (const id of [...slots.keys()]) if (!alive.has(id)) destroy(id);
 });
