@@ -981,3 +981,35 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
         .args(["-L", &socket, "kill-server"])
         .output();
 }
+
+#[tokio::test]
+async fn appearance_returns_the_host_theme_settings() {
+    let e = env("", None);
+    let get = || {
+        Request::get("/api/appearance")
+            .header("authorization", format!("Bearer {TOKEN}"))
+            .body(Body::empty())
+            .unwrap()
+    };
+    let (s, v) = call(&e.st, get()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["colorTheme"], Value::Null);
+    assert_eq!(v["autoDetectColorScheme"], true);
+    let home = e.dir.join("home");
+    fs::create_dir_all(home.join(".tcon")).unwrap();
+    fs::write(
+        home.join(".tcon/settings.json"),
+        json!({ "workbench.colorTheme": "tCon Light", "window.autoDetectColorScheme": false })
+            .to_string(),
+    )
+    .unwrap();
+    let (_, v) = call(&e.st, get()).await;
+    assert_eq!(v["colorTheme"], "tCon Light");
+    assert_eq!(v["autoDetectColorScheme"], false);
+    let (s, _) = call(
+        &e.st,
+        Request::get("/api/appearance").body(Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}

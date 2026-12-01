@@ -55,6 +55,21 @@ The folders directly under the work folder that contain a `.tcon` folder.
 [{ "name": "tCon", "root": "/work/tCon" }]
 ```
 
+## `GET /api/appearance`
+
+The host's color-theme settings from `~/.tcon/settings.json` (read-only). The phone web app
+uses them as its default theme until the device picks its own. Missing keys are `null`;
+`autoDetectColorScheme` is `true` unless the setting is `false`, like on the desktop.
+
+```json
+{
+  "colorTheme": "tCon Brand",
+  "preferredDarkColorTheme": null,
+  "preferredLightColorTheme": null,
+  "autoDetectColorScheme": false
+}
+```
+
 ## `POST /api/rpc/<command>`
 
 Body: a JSON object with the command's arguments (camelCase, like the desktop's `invoke`

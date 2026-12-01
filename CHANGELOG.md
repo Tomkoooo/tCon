@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Themes on the phone**: the web app has a Settings screen (menu → Settings) with the desktop's built-in themes and **System**, which follows the phone's light/dark mode. The choice is saved per device; until you pick one, the phone uses the host's desktop theme. The browser and status bar color follow the theme. New read-only `GET /api/appearance` on `tcon-host`.
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed

@@ -3,14 +3,12 @@
 import ReactDOM from "react-dom/client";
 import "../styles.css";
 import "./pwa.css";
-import { TCON_BRAND } from "../theming/builtin";
-import { computeTokens } from "../theming/tokens";
 import App from "./App";
 import { initHost } from "./host";
+import { initTheme } from "./theme";
 
-// Same look as the desktop's tCon Brand theme: tokens computed from its colors, no hard-coded values.
-const vars = computeTokens(TCON_BRAND.colors ?? {}, "dark");
-for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
+// Same themes as the desktop (tokens computed from the theme's colors), chosen per device: src/pwa/theme.ts.
+initTheme();
 
 initHost();
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(<App />);

@@ -1,5 +1,5 @@
 /* Phone web app. Colors, spacing and type come from the shared tokens (src/design/tokens.css) and
-   the tCon Brand theme (main.tsx); this file only adds touch sizes and safe-area insets. */
+   the device's theme (theme.ts); this file only adds touch sizes and safe-area insets. */
 :root { --touch: 44px; --safe-top: env(safe-area-inset-top); --safe-bottom: env(safe-area-inset-bottom); }
 html, body, #root { height: 100%; overflow: auto; overscroll-behavior-y: none; }
 body { user-select: text; -webkit-user-select: text; font-size: var(--fs-l); -webkit-tap-highlight-color: transparent; }
@@ -92,3 +92,13 @@ section h3, .sect { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-l); c
 .sheet { width: 100%; max-width: 640px; margin: 0 auto; max-height: 90vh; overflow: auto; padding: var(--sp-3) var(--sp-4) calc(var(--sp-4) + var(--safe-bottom)); background: var(--bg-2); border-radius: var(--radius-l) var(--radius-l) 0 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-size: var(--fs-xl); }
+
+/* Settings: theme picker. Each swatch gets its theme's tokens as inline custom properties. */
+.theme-opt { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.theme-opt.on { border-color: var(--accent); }
+.theme-swatch { flex: none; width: 56px; height: 40px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--bg); overflow: hidden; }
+.theme-swatch > span { display: block; height: 6px; border-radius: 3px; }
+.sw-bar { background: var(--bg-3); }
+.sw-line { width: 70%; background: var(--fg-dim); }
+.sw-accent { width: 40%; background: var(--accent); }
+.theme-note { margin-top: var(--sp-3); font-size: var(--fs-s); }
