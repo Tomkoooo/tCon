@@ -34,17 +34,11 @@ pub fn emit_to_main(sink: &dyn EventSink, event: &str, payload: &impl Serialize)
     }
 }
 
-/// Copy of every broadcast event for host mode (src/remote): the host subscribes, filters by an
-/// allowlist and forwards to paired devices. Nobody listening means no cost beyond a counter check.
-pub fn tee() -> &'static tokio::sync::broadcast::Sender<(String, Value)> {
-    static TEE: std::sync::OnceLock<tokio::sync::broadcast::Sender<(String, Value)>> = std::sync::OnceLock::new();
-    TEE.get_or_init(|| tokio::sync::broadcast::channel(256).0)
-}
-
 /// Desktop sink: Tauri events.
 pub struct TauriSink(AppHandle);
 
 impl TauriSink {
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(app: AppHandle) -> Sink {
         Arc::new(TauriSink(app))
     }
@@ -52,13 +46,12 @@ impl TauriSink {
 
 impl EventSink for TauriSink {
     fn emit(&self, event: &str, payload: Value) {
-        if tee().receiver_count() > 0 {
-            let _ = tee().send((event.to_string(), payload.clone()));
-        }
         let _ = self.0.emit(event, payload);
     }
     fn emit_to_main(&self, event: &str, payload: Value) {
-        let _ = self.0.emit_to(crate::background::MAIN_LABEL, event, payload);
+        let _ = self
+            .0
+            .emit_to(crate::background::MAIN_LABEL, event, payload);
     }
 }
 
@@ -92,7 +85,10 @@ mod tests {
         emit(&s, "a", &serde_json::json!({"x": 1}));
         emit_to_main(&s, "b", &"hi");
         let got = s.0.lock();
-        assert_eq!(got[0], ("a".to_string(), serde_json::json!({"x": 1}), false));
+        assert_eq!(
+            got[0],
+            ("a".to_string(), serde_json::json!({"x": 1}), false)
+        );
         assert_eq!(got[1], ("b".to_string(), serde_json::json!("hi"), true));
     }
 }

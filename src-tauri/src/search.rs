@@ -7,14 +7,26 @@ use serde::{Deserialize, Serialize};
 use crate::cli::git;
 
 const MAX_FILES: usize = 50_000;
-const SKIP_DIRS: &[&str] = &[".git", "node_modules", "target", "dist", "build", ".next", ".tcon", ".venv", "__pycache__"];
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    ".next",
+    ".tcon",
+    ".venv",
+    "__pycache__",
+];
 
 fn is_repo(root: &str) -> bool {
     git(root, &["rev-parse", "--is-inside-work-tree"]).is_ok_and(|s| s.trim() == "true")
 }
 
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for ent in rd.flatten() {
         if out.len() >= MAX_FILES {
             return;
@@ -39,7 +51,12 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
 pub fn list_files(root: &str) -> Result<Vec<String>, String> {
     if is_repo(root) {
         let out = git(root, &["ls-files", "-co", "--exclude-standard", "-z"])?;
-        let mut v: Vec<String> = out.split('\0').filter(|s| !s.is_empty()).take(MAX_FILES).map(str::to_string).collect();
+        let mut v: Vec<String> = out
+            .split('\0')
+            .filter(|s| !s.is_empty())
+            .take(MAX_FILES)
+            .map(str::to_string)
+            .collect();
         v.sort();
         v.dedup();
         return Ok(v);
@@ -80,22 +97,48 @@ fn parse_grep(out: &str, max: usize) -> (Vec<SearchHit>, bool) {
     let mut hits = Vec::new();
     for rec in out.lines() {
         let mut it = rec.splitn(4, '\0');
-        let (Some(path), Some(line), Some(col), Some(text)) = (it.next(), it.next(), it.next(), it.next()) else { continue };
+        let (Some(path), Some(line), Some(col), Some(text)) =
+            (it.next(), it.next(), it.next(), it.next())
+        else {
+            continue;
+        };
         if hits.len() >= max {
             return (hits, true);
         }
         let text: String = text.trim_end().chars().take(400).collect();
-        hits.push(SearchHit { path: path.to_string(), line: line.parse().unwrap_or(1), column: col.parse().unwrap_or(1), text });
+        hits.push(SearchHit {
+            path: path.to_string(),
+            line: line.parse().unwrap_or(1),
+            column: col.parse().unwrap_or(1),
+            text,
+        });
     }
     (hits, false)
 }
 
 pub fn search(root: &str, query: &str, opts: &SearchOpts) -> Result<SearchResult, String> {
     if query.is_empty() {
-        return Ok(SearchResult { hits: vec![], truncated: false });
+        return Ok(SearchResult {
+            hits: vec![],
+            truncated: false,
+        });
     }
-    let max = if opts.max_results == 0 { 2000 } else { opts.max_results.min(10_000) };
-    let mut args: Vec<&str> = vec!["-c", "core.quotepath=off", "grep", "-z", "-n", "--column", "-I", "--full-name", "--max-count=50"];
+    let max = if opts.max_results == 0 {
+        2000
+    } else {
+        opts.max_results.min(10_000)
+    };
+    let mut args: Vec<&str> = vec![
+        "-c",
+        "core.quotepath=off",
+        "grep",
+        "-z",
+        "-n",
+        "--column",
+        "-I",
+        "--full-name",
+        "--max-count=50",
+    ];
     let repo = is_repo(root);
     if repo {
         args.push("--untracked");
@@ -113,7 +156,10 @@ pub fn search(root: &str, query: &str, opts: &SearchOpts) -> Result<SearchResult
     args.push("-e");
     args.push(query);
     args.push("--");
-    let excludes: Vec<String> = SKIP_DIRS.iter().map(|d| format!(":(exclude,glob)**/{d}/**")).collect();
+    let excludes: Vec<String> = SKIP_DIRS
+        .iter()
+        .map(|d| format!(":(exclude,glob)**/{d}/**"))
+        .collect();
     if !repo {
         args.push(".");
         args.extend(excludes.iter().map(|s| s.as_str()));
@@ -124,13 +170,20 @@ pub fn search(root: &str, query: &str, opts: &SearchOpts) -> Result<SearchResult
             Ok(SearchResult { hits, truncated })
         }
         // git grep exits 1 when nothing matched.
-        Err(e) if e.trim().is_empty() => Ok(SearchResult { hits: vec![], truncated: false }),
+        Err(e) if e.trim().is_empty() => Ok(SearchResult {
+            hits: vec![],
+            truncated: false,
+        }),
         Err(e) => Err(e),
     }
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -139,7 +192,11 @@ pub async fn project_files(root: String) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub async fn project_search(root: String, query: String, opts: SearchOpts) -> Result<SearchResult, String> {
+pub async fn project_search(
+    root: String,
+    query: String,
+    opts: SearchOpts,
+) -> Result<SearchResult, String> {
     blocking(move || search(&root, &query, &opts)).await
 }
 
@@ -163,14 +220,38 @@ mod tests {
         let r = d.to_string_lossy().to_string();
         assert_eq!(list_files(&r).unwrap(), vec!["README.md", "src/a.ts"]);
         let res = search(&r, "foo", &SearchOpts::default()).unwrap();
-        let mut got: Vec<(String, u32)> = res.hits.iter().map(|h| (h.path.clone(), h.line)).collect();
+        let mut got: Vec<(String, u32)> =
+            res.hits.iter().map(|h| (h.path.clone(), h.line)).collect();
         got.sort();
-        assert_eq!(got, vec![("README.md".into(), 1), ("src/a.ts".into(), 1), ("src/a.ts".into(), 2)]);
-        let res = search(&r, "Foo", &SearchOpts { case_sensitive: true, ..Default::default() }).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                ("README.md".into(), 1),
+                ("src/a.ts".into(), 1),
+                ("src/a.ts".into(), 2)
+            ]
+        );
+        let res = search(
+            &r,
+            "Foo",
+            &SearchOpts {
+                case_sensitive: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(res.hits.len(), 2);
         let h = res.hits.iter().find(|h| h.path == "src/a.ts").unwrap();
-        assert_eq!((h.line, h.column, h.text.as_str()), (1, 7, "const Foo = 1;"));
-        assert!(search(&r, "nothing-here", &SearchOpts::default()).unwrap().hits.is_empty());
+        assert_eq!(
+            (h.line, h.column, h.text.as_str()),
+            (1, 7, "const Foo = 1;")
+        );
+        assert!(
+            search(&r, "nothing-here", &SearchOpts::default())
+                .unwrap()
+                .hits
+                .is_empty()
+        );
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -178,9 +259,16 @@ mod tests {
     fn respects_gitignore_in_repos() {
         let d = tmp();
         let r = d.to_string_lossy().to_string();
-        std::process::Command::new("git").args(["init", "-q"]).current_dir(&d).status().unwrap();
+        std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&d)
+            .status()
+            .unwrap();
         std::fs::write(d.join(".gitignore"), "node_modules/\n").unwrap();
-        assert_eq!(list_files(&r).unwrap(), vec![".gitignore", "README.md", "src/a.ts"]);
+        assert_eq!(
+            list_files(&r).unwrap(),
+            vec![".gitignore", "README.md", "src/a.ts"]
+        );
         let res = search(&r, "foo", &SearchOpts::default()).unwrap();
         assert!(res.hits.iter().all(|h| !h.path.contains("node_modules")));
         assert_eq!(res.hits.len(), 3);

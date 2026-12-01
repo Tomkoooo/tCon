@@ -28,7 +28,9 @@ export function refPills(refs: string[], ctx: RefContext): RefPill[] {
   const set = new Set(refs);
   const used = new Set<string>();
   const out: RefPill[] = [];
-  const locals = refs.filter((r) => ctx.localNames.has(r)).sort((a, b) => (a === ctx.headBranch ? -1 : b === ctx.headBranch ? 1 : 0));
+  const locals = refs
+    .filter((r) => ctx.localNames.has(r))
+    .sort((a, b) => (a === ctx.headBranch ? -1 : b === ctx.headBranch ? 1 : 0));
   if (set.has("HEAD") && !ctx.headBranch) out.push({ kind: "head", label: "HEAD", title: "Detached HEAD" });
   for (const b of locals) {
     const current = b === ctx.headBranch;
@@ -48,10 +50,25 @@ export function refPills(refs: string[], ctx: RefContext): RefPill[] {
 }
 
 const PILL_ICON: Record<RefPill["kind"], IconName> = {
-  current: "target", branch: "branch", remote: "cloud", cloud: "cloud", tag: "tag", head: "target",
+  current: "target",
+  branch: "branch",
+  remote: "cloud",
+  cloud: "cloud",
+  tag: "tag",
+  head: "target",
 };
 
-export function RefPills({ pills, color, max = 3, full }: { pills: RefPill[]; color: number; max?: number; full?: boolean }) {
+export function RefPills({
+  pills,
+  color,
+  max = 3,
+  full,
+}: {
+  pills: RefPill[];
+  color: number;
+  max?: number;
+  full?: boolean;
+}) {
   const shown = pills.slice(0, max);
   const rest = pills.length - shown.length;
   return (
@@ -62,7 +79,17 @@ export function RefPills({ pills, color, max = 3, full }: { pills: RefPill[]; co
           {p.label && <span className="sb-ref-label">{full ? p.label : shortRef(p.label)}</span>}
         </span>
       ))}
-      {rest > 0 && <span className="sb-ref sb-ref-more" title={pills.slice(max).map((p) => p.title).join("\n")}>+{rest}</span>}
+      {rest > 0 && (
+        <span
+          className="sb-ref sb-ref-more"
+          title={pills
+            .slice(max)
+            .map((p) => p.title)
+            .join("\n")}
+        >
+          +{rest}
+        </span>
+      )}
     </span>
   );
 }
@@ -87,7 +114,13 @@ export function relativeTime(t: number, now = Date.now()): string {
 }
 
 export const absoluteTime = (t: number) =>
-  new Date(ms(t)).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  new Date(ms(t)).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 /** Stable colour per author for the initial avatar. */
 export function avatarColor(key: string): string {
@@ -115,7 +148,17 @@ export interface CommitActions {
 }
 
 export function CommitCard({
-  commit, color, anchor, details, error, pills, remoteUrl, actions, onEnter, onLeave, onClose,
+  commit,
+  color,
+  anchor,
+  details,
+  error,
+  pills,
+  remoteUrl,
+  actions,
+  onEnter,
+  onLeave,
+  onClose,
 }: {
   commit: GitCommit;
   color: number;
@@ -142,7 +185,8 @@ export function CommitCard({
     if (!el) return;
     const r = el.getBoundingClientRect();
     const M = 8;
-    const W = window.innerWidth, H = window.innerHeight;
+    const W = window.innerWidth,
+      H = window.innerHeight;
     let left: number, top: number;
     if (anchor.right + 6 + r.width <= W - M) {
       left = anchor.right + 6;
@@ -192,14 +236,17 @@ export function CommitCard({
       onMouseLeave={onLeave}
     >
       <div className="sb-card-who">
-        <span className="sb-avatar" style={{ background: avatarColor(email || author) }} aria-hidden>{initials(author)}</span>
+        <span className="sb-avatar" style={{ background: avatarColor(email || author) }} aria-hidden>
+          {initials(author)}
+        </span>
         <span className="sb-card-author">
           <b>{author}</b>
           {email && <span className="sb-card-dim"> {email}</span>}
         </span>
       </div>
       <div className="sb-card-dim sb-card-when">
-        {relativeTime(time)} <span title={new Date(time > 1e12 ? time : time * 1000).toISOString()}>({absoluteTime(time)})</span>
+        {relativeTime(time)}{" "}
+        <span title={new Date(time > 1e12 ? time : time * 1000).toISOString()}>({absoluteTime(time)})</span>
       </div>
 
       <div className="sb-card-msg">
@@ -214,35 +261,65 @@ export function CommitCard({
           {details && (
             <span>
               {details.filesChanged} file{details.filesChanged === 1 ? "" : "s"} changed
-              {details.insertions > 0 && <span className="sb-card-add">, {details.insertions} insertion{details.insertions === 1 ? "" : "s"}(+)</span>}
-              {details.deletions > 0 && <span className="sb-card-del">, {details.deletions} deletion{details.deletions === 1 ? "" : "s"}(−)</span>}
+              {details.insertions > 0 && (
+                <span className="sb-card-add">
+                  , {details.insertions} insertion{details.insertions === 1 ? "" : "s"}(+)
+                </span>
+              )}
+              {details.deletions > 0 && (
+                <span className="sb-card-del">
+                  , {details.deletions} deletion{details.deletions === 1 ? "" : "s"}(−)
+                </span>
+              )}
             </span>
           )}
-          {details && details.parents.length > 1 && <span className="sb-card-dim"> · merge of {details.parents.length} parents</span>}
+          {details && details.parents.length > 1 && (
+            <span className="sb-card-dim"> · merge of {details.parents.length} parents</span>
+          )}
           {commit.sync && <span className={`sb-card-sync sb-sync-${commit.sync}`}> · {SYNC_NOTE[commit.sync]}</span>}
         </div>
       )}
 
       {pills.length > 0 && (
-        <div className="sb-card-refs"><RefPills pills={pills} color={color} max={8} full /></div>
+        <div className="sb-card-refs">
+          <RefPills pills={pills} color={color} max={8} full />
+        </div>
       )}
 
       <div className="sb-card-hash">
         <Icon name="commit" size={14} />
         <code title={commit.id}>{commit.shortId}</code>
         <button className="sb-card-link" onClick={copyHash} title="Copy the full commit hash">
-          {copied ? <><Icon name="check" size={12} /> Copied</> : <><Icon name="copy" size={12} /> Copy</>}
+          {copied ? (
+            <>
+              <Icon name="check" size={12} /> Copied
+            </>
+          ) : (
+            <>
+              <Icon name="copy" size={12} /> Copy
+            </>
+          )}
         </button>
       </div>
 
       <div className="sb-card-actions">
         {webUrl && web && (
-          <button className="sb-card-link" onClick={() => actions.openWeb(webUrl)} title={webUrl}><Icon name="external" size={12} /> Open on {web.host}</button>
+          <button className="sb-card-link" onClick={() => actions.openWeb(webUrl)} title={webUrl}>
+            <Icon name="external" size={12} /> Open on {web.host}
+          </button>
         )}
-        <button className="sb-card-link" onClick={() => actions.openChanges(commit)}><Icon name="diff" size={12} /> Open changes</button>
-        <button className="sb-card-link" onClick={() => actions.copy(message)}><Icon name="notes" size={12} /> Copy message</button>
-        <button className="sb-card-link" onClick={() => actions.checkout(commit)}><Icon name="target" size={12} /> Checkout (detached)</button>
-        <button className="sb-card-link" onClick={() => actions.createBranch(commit)}><Icon name="branch" size={12} /> Create branch here…</button>
+        <button className="sb-card-link" onClick={() => actions.openChanges(commit)}>
+          <Icon name="diff" size={12} /> Open changes
+        </button>
+        <button className="sb-card-link" onClick={() => actions.copy(message)}>
+          <Icon name="notes" size={12} /> Copy message
+        </button>
+        <button className="sb-card-link" onClick={() => actions.checkout(commit)}>
+          <Icon name="target" size={12} /> Checkout (detached)
+        </button>
+        <button className="sb-card-link" onClick={() => actions.createBranch(commit)}>
+          <Icon name="branch" size={12} /> Create branch here…
+        </button>
       </div>
     </div>
   );

@@ -1,0 +1,45 @@
+# Tasks and agents
+
+**What you'll get:** a kanban board per project, and Claude agents that plan, implement, check and commit a task for you.
+
+![Task board with Inbox, Todo, In Progress, Review and Done columns](../screenshots/tasks-board.png)
+
+## The board
+
+Tasks are Markdown files in `.tcon/tasks/`, kept out of git by default. Columns: Inbox, Todo, In Progress, Review, Done.
+
+- **⇧⌘A** quick-adds a task. **⌥⇧Space** opens the quick panel from any app, even when tCon is in the menu bar.
+- **⇧⌘B** opens the board. Drag cards between columns.
+- In a title, `#label` sets a label and `!high` (or `!urgent`, `!medium`, `!low`) sets the priority.
+- Select several cards with ⌘-click, ⇧-click for a range or ⌘A for a column. The bar at the bottom acts on all of them.
+
+## Let Claude work on a task
+
+1. Open the card.
+2. Choose **Let Claude work on this**. The agent opens in its own terminal.
+3. It reads the task, writes a plan, implements, runs your checks, commits, and moves the card to Review.
+4. Read the plan, progress log, verification and commits on the card. Move it to Done when you are happy.
+
+The card shows the agent state: working, needs you, blocked or failed.
+When the agent is blocked it asks a question. Answer in its terminal.
+
+To get a plan first, use **Plan with Claude**. A planning agent writes a plan with the files it will touch and its dependencies,
+moves the card to Todo and changes no code.
+
+## Isolation
+
+With **worktree** isolation each agent gets its own git worktree and branch `tcon/T-n`, so agents do not trip over each other. Merge the
+branch yourself when you accept the work. Then remove the worktree.
+
+## Share the board
+
+Board menu → **Share Board via Git** commits the task files.
+
+## Use tasks from any Claude session
+
+Board menu → **Install tCon Task Skill** adds the `tcon-tasks` skill to Claude Code. Sessions outside tCon then follow the same protocol.
+The protocol is in `.tcon/PROTOCOL.md` in every project with a board.
+
+## Next
+
+[Run queue and usage reserve](run-queue.md) · [Agent states](../architecture/agents.md)

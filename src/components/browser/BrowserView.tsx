@@ -24,17 +24,42 @@ function loadCollapsed(): Record<string, boolean> {
   }
 }
 
-function Section({ id, title, count, actions, collapsed, onToggle, children }: {
-  id: string; title: string; count?: number; actions?: React.ReactNode; collapsed: boolean; onToggle(id: string): void; children: React.ReactNode;
+function Section({
+  id,
+  title,
+  count,
+  actions,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  count?: number;
+  actions?: React.ReactNode;
+  collapsed: boolean;
+  onToggle(id: string): void;
+  children: React.ReactNode;
 }) {
   return (
     <div className="sb-section">
-      <div className="sb-section-header" role="button" tabIndex={0} aria-expanded={!collapsed} onClick={() => onToggle(id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onToggle(id))}>
+      <div
+        className="sb-section-header"
+        role="button"
+        tabIndex={0}
+        aria-expanded={!collapsed}
+        onClick={() => onToggle(id)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onToggle(id))}
+      >
         <Icon name="chevronRight" size={14} className={`sb-chevron${collapsed ? "" : " sb-open"}`} />
         <span className="sb-section-title">{title}</span>
         {count !== undefined && count > 0 && <span className="sb-count">{count}</span>}
         <span className="sb-spacer" />
-        {actions && <span className="sb-section-actions" onClick={(e) => e.stopPropagation()}>{actions}</span>}
+        {actions && (
+          <span className="sb-section-actions" onClick={(e) => e.stopPropagation()}>
+            {actions}
+          </span>
+        )}
       </div>
       {!collapsed && <div className="sb-section-body">{children}</div>}
     </div>
@@ -44,7 +69,12 @@ function Section({ id, title, count, actions, collapsed, onToggle, children }: {
 export function BrowserTitleActions() {
   return (
     <span className="br-title-actions">
-      <button className="sb-icon-btn" title="Refresh" aria-label="Refresh" onClick={() => void useBrowser.getState().refreshChrome()}>
+      <button
+        className="sb-icon-btn"
+        title="Refresh"
+        aria-label="Refresh"
+        onClick={() => void useBrowser.getState().refreshChrome()}
+      >
         <Icon name="refresh" />
       </button>
       <button
@@ -127,7 +157,13 @@ function AddressBox() {
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && value && (e.stopPropagation(), setValue(""))}
       />
-      <Select value={engine} onChange={(v) => setEngine(v as BrowserEngine)} ariaLabel="Engine" title="Where to open it" className="br-engine">
+      <Select
+        value={engine}
+        onChange={(v) => setEngine(v as BrowserEngine)}
+        ariaLabel="Engine"
+        title="Where to open it"
+        className="br-engine"
+      >
         <option value="builtin">Built-in</option>
         <option value="chrome">Chrome</option>
       </Select>
@@ -148,14 +184,23 @@ function Notice() {
   );
 }
 
-function DevServers({ project, collapsed, onToggle }: { project: Project; collapsed: boolean; onToggle(id: string): void }) {
+function DevServers({
+  project,
+  collapsed,
+  onToggle,
+}: {
+  project: Project;
+  collapsed: boolean;
+  onToggle(id: string): void;
+}) {
   const detected = useBrowser((s) => s.devServers[project.id]);
   const panes = project.panes;
   const menu = useContextMenu();
   const rows = useMemo(() => {
     const list: { url: string; source: string }[] = [];
     if (project.browserUrl) list.push({ url: project.browserUrl, source: "project" });
-    for (const d of detected ?? []) if (!list.some((x) => x.url === d.url)) list.push({ url: d.url, source: panes[d.paneId]?.title ?? "terminal" });
+    for (const d of detected ?? [])
+      if (!list.some((x) => x.url === d.url)) list.push({ url: d.url, source: panes[d.paneId]?.title ?? "terminal" });
     return list;
   }, [project.browserUrl, detected, panes]);
 
@@ -163,7 +208,8 @@ function DevServers({ project, collapsed, onToggle }: { project: Project; collap
     <Section id="dev" title="Dev Servers" count={rows.length} collapsed={collapsed} onToggle={onToggle}>
       {rows.length === 0 && (
         <div className="sb-empty">
-          Start a dev server in a terminal (<code>npm run dev</code>…); its local URL shows up here. You can also set one in Project Settings.
+          Start a dev server in a terminal (<code>npm run dev</code>…); its local URL shows up here. You can also set
+          one in Project Settings.
         </div>
       )}
       {rows.map((r) => (
@@ -182,13 +228,26 @@ function DevServers({ project, collapsed, onToggle }: { project: Project; collap
           }
         >
           <Icon name="globe" size={14} className="br-row-icon" />
-          <span className="sb-name">{hostOf(r.url)}{r.url.replace(/^https?:\/\/[^/]+/, "")}</span>
+          <span className="sb-name">
+            {hostOf(r.url)}
+            {r.url.replace(/^https?:\/\/[^/]+/, "")}
+          </span>
           <span className="sb-desc">{r.source === "project" ? "project" : r.source}</span>
           <span className="br-row-actions" onClick={(e) => e.stopPropagation()}>
-            <button className="sb-icon-btn" title="Open in built-in browser" aria-label="Open in built-in browser" onClick={() => openBrowser(r.url, "builtin")}>
+            <button
+              className="sb-icon-btn"
+              title="Open in built-in browser"
+              aria-label="Open in built-in browser"
+              onClick={() => openBrowser(r.url, "builtin")}
+            >
               <Icon name="splitRight" size={14} />
             </button>
-            <button className="sb-icon-btn" title="Open in tCon Chrome" aria-label="Open in tCon Chrome" onClick={() => openBrowser(r.url, "chrome")}>
+            <button
+              className="sb-icon-btn"
+              title="Open in tCon Chrome"
+              aria-label="Open in tCon Chrome"
+              onClick={() => openBrowser(r.url, "chrome")}
+            >
               <Icon name="external" size={14} />
             </button>
           </span>
@@ -199,10 +258,20 @@ function DevServers({ project, collapsed, onToggle }: { project: Project; collap
   );
 }
 
-function BuiltinPages({ project, collapsed, onToggle }: { project: Project; collapsed: boolean; onToggle(id: string): void }) {
+function BuiltinPages({
+  project,
+  collapsed,
+  onToggle,
+}: {
+  project: Project;
+  collapsed: boolean;
+  onToggle(id: string): void;
+}) {
   const tabs = useMemo(() => {
     const out: { tab: EditorTab; groupId: string; active: boolean }[] = [];
-    for (const g of project.editorGroups) for (const t of g.tabs) if (t.kind === "browser") out.push({ tab: t, groupId: g.id, active: g.activeTabId === t.id });
+    for (const g of project.editorGroups)
+      for (const t of g.tabs)
+        if (t.kind === "browser") out.push({ tab: t, groupId: g.id, active: g.activeTabId === t.id });
     return out;
   }, [project.editorGroups]);
   const pages = useBrowser((s) => s.pages);
@@ -216,12 +285,19 @@ function BuiltinPages({ project, collapsed, onToggle }: { project: Project; coll
       collapsed={collapsed}
       onToggle={onToggle}
       actions={
-        <button className="sb-icon-btn" title="New page" aria-label="New built-in page" onClick={() => useBrowser.getState().requestUrlInput()}>
+        <button
+          className="sb-icon-btn"
+          title="New page"
+          aria-label="New built-in page"
+          onClick={() => useBrowser.getState().requestUrlInput()}
+        >
           <Icon name="plus" size={14} />
         </button>
       }
     >
-      {tabs.length === 0 && <div className="sb-empty">Pages open as editor tabs. Sessions (cookies, logins) persist across restarts.</div>}
+      {tabs.length === 0 && (
+        <div className="sb-empty">Pages open as editor tabs. Sessions (cookies, logins) persist across restarts.</div>
+      )}
       {tabs.map(({ tab, groupId, active }) => {
         const page = pages[tab.id];
         return (
@@ -231,11 +307,22 @@ function BuiltinPages({ project, collapsed, onToggle }: { project: Project; coll
             title={page?.url || tab.path}
             onClick={() => st.setActiveEditorTab(project.id, groupId, tab.id)}
           >
-            {page?.loading ? <span className="br-spinner br-row-icon" aria-label="Loading" /> : <PageIcon src={page?.favicon} className="br-row-icon" />}
-            <span className="sb-name"><BrowserTabName tab={tab} /></span>
+            {page?.loading ? (
+              <span className="br-spinner br-row-icon" aria-label="Loading" />
+            ) : (
+              <PageIcon src={page?.favicon} className="br-row-icon" />
+            )}
+            <span className="sb-name">
+              <BrowserTabName tab={tab} />
+            </span>
             <span className="sb-desc">{hostOf(page?.url || tab.path)}</span>
             <span className="br-row-actions" onClick={(e) => e.stopPropagation()}>
-              <button className="sb-icon-btn" title="Close" aria-label="Close page" onClick={() => void closeEditors(project.id, [tab.id])}>
+              <button
+                className="sb-icon-btn"
+                title="Close"
+                aria-label="Close page"
+                onClick={() => void closeEditors(project.id, [tab.id])}
+              >
                 <Icon name="close" size={14} />
               </button>
             </span>
@@ -251,7 +338,10 @@ function ChromePages({ collapsed, onToggle }: { collapsed: boolean; onToggle(id:
   const tabs = useBrowser((s) => s.chromeTabs);
   const busy = useBrowser((s) => s.chromeBusy);
   const [claude, setClaude] = useState(false);
-  const act = (p: Promise<unknown>) => p.catch((err) => useBrowser.getState().setNotice(String(err), true)).finally(() => void useBrowser.getState().refreshChrome(true));
+  const act = (p: Promise<unknown>) =>
+    p
+      .catch((err) => useBrowser.getState().setNotice(String(err), true))
+      .finally(() => void useBrowser.getState().refreshChrome(true));
 
   const title = chrome?.binary ? `Chrome · ${chrome.binary.name}` : "Chrome";
   return (
@@ -263,7 +353,12 @@ function ChromePages({ collapsed, onToggle }: { collapsed: boolean; onToggle(id:
       onToggle={onToggle}
       actions={
         chrome?.running && (
-          <button className="sb-icon-btn" title="New tab" aria-label="New Chrome tab" onClick={() => void openInChrome("about:blank")}>
+          <button
+            className="sb-icon-btn"
+            title="New tab"
+            aria-label="New Chrome tab"
+            onClick={() => void openInChrome("about:blank")}
+          >
             <Icon name="plus" size={14} />
           </button>
         )
@@ -276,14 +371,18 @@ function ChromePages({ collapsed, onToggle }: { collapsed: boolean; onToggle(id:
       ) : !chrome.running ? (
         <div className="br-chrome-off">
           <div className="sb-empty">
-            Your {chrome.binary.name} in a separate tCon profile: real DevTools, extensions (Claude in Chrome) and logins that persist.
+            Your {chrome.binary.name} in a separate tCon profile: real DevTools, extensions (Claude in Chrome) and
+            logins that persist.
           </div>
           <div className="row br-chrome-actions">
             <button className="btn small" disabled={busy} onClick={() => void openInChrome(null)}>
               {busy ? "Starting…" : `Launch ${chrome.binary.name}`}
             </button>
             {!chrome.profileExists && (
-              <button className="btn small ghost" onClick={() => useWorkspace.getState().setModal({ kind: "profiles", section: "browser" })}>
+              <button
+                className="btn small ghost"
+                onClick={() => useWorkspace.getState().setModal({ kind: "profiles", section: "browser" })}
+              >
                 Import a profile…
               </button>
             )}
@@ -293,18 +392,33 @@ function ChromePages({ collapsed, onToggle }: { collapsed: boolean; onToggle(id:
         <>
           {tabs.length === 0 && <div className="sb-empty">No open tabs.</div>}
           {tabs.map((t: ChromeTab) => (
-            <div key={t.id} className="sb-row br-row" title={`${t.url}\nClick to show this tab in ${chrome.binary?.name ?? "Chrome"}`} onClick={() => void act(browserApi.chromeActivate(t.id))}>
+            <div
+              key={t.id}
+              className="sb-row br-row"
+              title={`${t.url}\nClick to show this tab in ${chrome.binary?.name ?? "Chrome"}`}
+              onClick={() => void act(browserApi.chromeActivate(t.id))}
+            >
               <PageIcon src={t.faviconUrl} className="br-row-icon" />
               <span className="sb-name">{t.title || hostOf(t.url)}</span>
               <span className="sb-desc">{hostOf(t.url)}</span>
               <span className="br-row-actions" onClick={(e) => e.stopPropagation()}>
-                <button className="sb-icon-btn" title="Close tab" aria-label="Close tab" onClick={() => void act(browserApi.chromeClose(t.id))}>
+                <button
+                  className="sb-icon-btn"
+                  title="Close tab"
+                  aria-label="Close tab"
+                  onClick={() => void act(browserApi.chromeClose(t.id))}
+                >
                   <Icon name="close" size={14} />
                 </button>
               </span>
             </div>
           ))}
-          <div className="sb-row br-row br-claude-toggle" role="button" aria-expanded={claude} onClick={() => setClaude((v) => !v)}>
+          <div
+            className="sb-row br-row br-claude-toggle"
+            role="button"
+            aria-expanded={claude}
+            onClick={() => setClaude((v) => !v)}
+          >
             <Icon name="chevronRight" size={14} className={`sb-chevron${claude ? " sb-open" : ""}`} />
             <span className="sb-name">Use with Claude</span>
             <span className="sb-desc">127.0.0.1:{chrome.port}</span>
@@ -346,7 +460,15 @@ export function ClaudeHelper() {
   const port = chrome?.port ?? chromePort();
   const endpoint = `http://127.0.0.1:${port}`;
   const add = `claude mcp add chrome-devtools -- npx -y chrome-devtools-mcp@latest --browser-url=${endpoint}`;
-  const json = JSON.stringify({ mcpServers: { "chrome-devtools": { command: "npx", args: ["-y", "chrome-devtools-mcp@latest", `--browser-url=${endpoint}`] } } }, null, 2);
+  const json = JSON.stringify(
+    {
+      mcpServers: {
+        "chrome-devtools": { command: "npx", args: ["-y", "chrome-devtools-mcp@latest", `--browser-url=${endpoint}`] },
+      },
+    },
+    null,
+    2,
+  );
   const hosts = chrome?.nativeHosts ?? [];
   const linked = chrome?.nativeHostsLinked ?? [];
   const missing = hosts.filter((h) => !linked.includes(h));
@@ -377,8 +499,8 @@ export function ClaudeHelper() {
         </button>
       </div>
       <div className="br-claude-note warn">
-        Any program on this computer can control a browser whose debugging port is open, which is why this is a separate profile. Don't sign in to accounts here that
-        you wouldn't trust local tools with.
+        Any program on this computer can control a browser whose debugging port is open, which is why this is a separate
+        profile. Don't sign in to accounts here that you wouldn't trust local tools with.
       </div>
     </div>
   );

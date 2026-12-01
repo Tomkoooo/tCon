@@ -1,45 +1,170 @@
-// The one seam between the UI and the backend.
+// The seam between the UI and the backend. The desktop app talks to Rust through Tauri
+// (`invoke` / `listen`); the phone web app (`vite build --mode pwa`) talks to `tcon-host` over
+// HTTP + Server-Sent Events (docs/host-api.md). Both expose the same two calls, so feature code
+// (src/tasks/api.ts) doesn't care which one it runs on.
 //
-// Every command call and every live event goes through `invoke` / `listen` here, never through
-// `@tauri-apps/api` directly. Today the transport is Tauri IPC. A remote client (phone PWA,
-// browser against a headless host, see docs/remote-architecture.md) swaps in a WebSocket
-// transport with `setTransport`, and the rest of the UI doesn't change.
-import { Channel as TauriChannel, invoke as tauriInvoke } from "@tauri-apps/api/core";
-import { listen as tauriListen, type Event, type UnlistenFn } from "@tauri-apps/api/event";
-import { hasRemotePath } from "./remote/paths";
+// Tauri lives in src/transportTauri.ts and is only reachable from the desktop branch of
+// `transport()`, so the pwa bundle never contains it (scripts/check-pwa.mjs verifies that).
 
-export type { Event, UnlistenFn };
+import { tauriTransport } from "./transportTauri.ts";
 
-/** Streaming binary/JSON channel (terminal output). A remote transport provides its own. */
-export const Channel = TauriChannel;
-export type Channel<T = unknown> = TauriChannel<T>;
+export interface TransportEvent<T> {
+  payload: T;
+}
+export type Unlisten = () => void;
 
 export interface Transport {
   invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-  listen<T>(event: string, cb: (e: Event<T>) => void): Promise<UnlistenFn>;
+  listen<T>(event: string, cb: (e: TransportEvent<T>) => void): Promise<Unlisten>;
 }
 
-/**
- * Desktop transport: Tauri IPC. A call that names a folder on another tCon (`tcon-remote://…`,
- * src/remote/paths.ts) goes to the Rust remote client, which runs it on that host (T-44).
- * The webview never opens a network connection itself.
- */
-export const tauriTransport: Transport = {
-  invoke: (cmd, args) => (args && hasRemotePath(args) ? tauriInvoke("remote_call", { cmd, args }) : tauriInvoke(cmd, args)),
-  listen: (event, cb) => tauriListen(event, cb),
-};
+export type ConnState = "connecting" | "open" | "lost";
 
-let current: Transport = tauriTransport;
+export const TOKEN_KEY = "tcon.host.token";
 
-/** Replace the active transport (remote clients call this once at startup). */
+/** An error response from the host (`{"error": "…"}`) with its HTTP status. */
+export class HostError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "HostError";
+    this.status = status;
+  }
+}
+
+export interface HttpDeps {
+  fetch: typeof fetch;
+  EventSource: typeof EventSource;
+  token: () => string | null;
+  /** called on 401 so the UI can ask for the token again */
+  onUnauthorized?: () => void;
+  /** connection state of the event stream */
+  onConn?: (s: ConnState) => void;
+  base?: string;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (h: unknown) => void;
+}
+
+/** Reconnect delay after the n-th failed attempt: 1 s, 2 s, 4 s … capped at 30 s. */
+export const backoff = (attempt: number) => Math.min(30_000, 1000 * 2 ** Math.max(0, attempt));
+
+export function httpTransport(d: HttpDeps): Transport {
+  const base = d.base ?? "";
+  const later = d.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
+  const cancel = d.clearTimeout ?? ((h) => clearTimeout(h as number));
+  const handlers = new Map<string, Set<(e: TransportEvent<never>) => void>>();
+  let es: EventSource | null = null;
+  let attempt = 0;
+  let timer: unknown = null;
+
+  const total = () => [...handlers.values()].reduce((n, s) => n + s.size, 0);
+
+  function open() {
+    const token = d.token();
+    if (!token || es || total() === 0) return;
+    d.onConn?.("connecting");
+    const src = new d.EventSource(`${base}/api/events?token=${encodeURIComponent(token)}`);
+    es = src;
+    src.onopen = () => {
+      attempt = 0;
+      d.onConn?.("open");
+    };
+    src.onerror = () => {
+      // EventSource retries on its own at a fixed pace and gives up on HTTP errors; use our own backoff.
+      src.close();
+      es = null;
+      d.onConn?.("lost");
+      if (total() > 0 && !timer) {
+        timer = later(() => {
+          timer = null;
+          open();
+        }, backoff(attempt++));
+      }
+    };
+    for (const name of handlers.keys()) bind(src, name);
+  }
+
+  const bound = new WeakMap<EventSource, Set<string>>();
+  function bind(src: EventSource, name: string) {
+    const seen = bound.get(src) ?? new Set<string>();
+    bound.set(src, seen);
+    if (seen.has(name)) return;
+    seen.add(name);
+    src.addEventListener(name, (ev) => {
+      let payload: unknown = null;
+      try {
+        payload = JSON.parse((ev as MessageEvent).data);
+      } catch {
+        /* keep-alives and malformed data carry no payload */
+      }
+      for (const cb of handlers.get(name) ?? []) cb({ payload } as never);
+    });
+  }
+
+  return {
+    async invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+      const token = d.token();
+      let res: Response;
+      try {
+        res = await d.fetch(`${base}/api/rpc/${cmd}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(args),
+        });
+      } catch {
+        throw new HostError(0, "Host unreachable");
+      }
+      if (res.status === 401) d.onUnauthorized?.();
+      if (!res.ok) {
+        let msg = `${res.status} ${res.statusText}`;
+        try {
+          const j = (await res.json()) as { error?: string };
+          if (j.error) msg = j.error;
+        } catch {
+          /* not JSON */
+        }
+        throw new HostError(res.status, msg);
+      }
+      return (await res.json()) as T;
+    },
+    async listen<T>(event: string, cb: (e: TransportEvent<T>) => void): Promise<Unlisten> {
+      let set = handlers.get(event);
+      if (!set) handlers.set(event, (set = new Set()));
+      set.add(cb as never);
+      if (es) bind(es, event);
+      else open();
+      return () => {
+        set!.delete(cb as never);
+        if (total() === 0) {
+          es?.close();
+          es = null;
+          if (timer) cancel(timer);
+          timer = null;
+        }
+      };
+    },
+  };
+}
+
+/** `pwa` builds use the HTTP host, everything else Tauri. */
+export function selectTransport(mode: string | undefined, http: () => Transport, tauri: () => Transport): Transport {
+  return mode === "pwa" ? http() : tauri();
+}
+
+let current: Transport | null = null;
+
+/** The transport of this build. The pwa entry calls `setTransport` with its configured HTTP one. */
+export function transport(): Transport {
+  if (!current) {
+    // `import.meta.env.MODE` is replaced at build time, so the pwa bundle drops the Tauri branch.
+    if (import.meta.env.MODE === "pwa") throw new Error("pwa transport not configured");
+    current = tauriTransport();
+  }
+  return current;
+}
 export function setTransport(t: Transport) {
   current = t;
 }
 
-export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return current.invoke<T>(cmd, args);
-}
-
-export function listen<T = unknown>(event: string, cb: (e: Event<T>) => void): Promise<UnlistenFn> {
-  return current.listen<T>(event, cb);
-}
+export const invoke = <T>(cmd: string, args?: Record<string, unknown>) => transport().invoke<T>(cmd, args);
+export const listen = <T>(event: string, cb: (e: TransportEvent<T>) => void) => transport().listen<T>(event, cb);

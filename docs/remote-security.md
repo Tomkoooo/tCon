@@ -1,10 +1,11 @@
 # Remote access: security model
 
-Status: the listener ships with T-42 (`src-tauri/src/remote/`: `server.rs` sockets, `session.rs`
-protocol and rules, `auth.rs` keys/pairing/scopes). It is off by default and binds to loopback or
-the Tailscale address only: **LAN binding is refused until the Noise channel below exists**, and on a
-tailnet WireGuard provides the encryption while every message is still signed. Everything below is
-what the listener, the relay (T-43) and the PWA must follow. User-facing summary: the "Remote access" section of `SECURITY.md`.
+Status: in use by host mode in the desktop app (T-42). The key, pairing and scope core is
+`crates/tcon-host/src/devices.rs`; `crates/tcon-host/src/remote.rs` puts it on the HTTP API
+(pairing, sessions, scope per command). Host mode is off by default and binds to loopback or the
+Tailscale address only: **LAN binding is refused until the Noise channel below exists**; on a
+tailnet WireGuard encrypts the hop. Everything below is what the listener, the relay (T-43) and
+the PWA must follow. User-facing summary: the "Remote access" section of `SECURITY.md`.
 
 ## What is at stake
 
@@ -98,39 +99,56 @@ switch (default off).
 `<time> <device id> <name> <action> <outcome>`. Control characters are removed so a device cannot forge
 lines. Rotation is T-42's job (keep it simple: rotate at ~5 MB, keep 3 files).
 
-## Hardening checklist for the listener (T-42)
+## Over HTTP: sessions
 
-- [x] Disabled by default (`remote.enabled`); loopback unless the user picks the tailnet; LAN refused.
-- [x] `Host` allowlist (loopback names, the bound IP, `*.ts.net`) and `Origin` must equal `Host` on every
-  request, WebSocket upgrade and asset; no CORS headers at all.
-- [x] No request is processed before `Authenticator::verify`; the only unsigned message is a pairing
-  request, which needs the one-time secret and is rate limited. Unauthenticated sockets are dropped
-  after 30 s (pairing: after the approval window), five failed messages close a socket, 16 sockets at most,
-  512 KiB per message (large enough to save a source file from a remote workspace).
-- [x] The device store is persisted after every accepted request (done in `verify`).
-- [x] Per-request audit entries including denials (`pane.write`/`pane.resize` excluded: keystrokes).
-  Log rotation is not done yet.
-- [x] "Disconnect all" and revoke close open sockets as well as revoking.
-- [ ] Headless `tcon-host token` fallback (T-61/T-62).
-- [x] App CSP unchanged: all of this runs in Rust; the main webview got no new `connect-src`.
-- [x] File access only inside project roots (the open/recent projects and `~/.tcon/worktrees`),
-  symlinks resolved, `..` refused. A `tasks` device can only change title, status, priority, labels,
-  description and queue/unqueue a task: never branch, worktree, pane or session.
-- [ ] Notification when a device connects (the status-bar chip and the audit log exist).
+The host API is plain HTTP requests, often several at once, so signing every request with a strictly
+increasing counter would reject requests that arrive out of order. Instead:
+
+1. `POST /api/pair` carries the pairing request (step 2 above). No token; rate limited.
+2. Once approved, the device signs `"tcon-session-v1"` (with counter, time and the host key bound in, as
+   any request) and sends it to `POST /api/session`. The host verifies it with `Authenticator::verify`
+   and returns a random session token with the device's scope, valid 12 hours (or until the device
+   expires), at most four per device.
+3. Every other call carries the session token like the host token. Each command needs a scope
+   (`remote::scope_for`), and a `tasks` device may only change title, status, priority, labels,
+   description and log of a task and queue or unqueue it: never branch, worktree, pane, session or PR.
+
+A session token is a bearer secret until the Noise channel exists, so it relies on the channel it
+travels on: loopback, or the tailnet's WireGuard. That is why LAN binding stays refused.
+
+The host token (`~/.tcon/host-token`) is the owner's key with full access, for the phone web app's
+sign-in until it pairs with its own key. "Disconnect all" closes its streams too.
 
 ## Terminal access
 
-`pane.*` commands need the `terminal` scope, including `pane.attach` (raw output shows everything on
-screen). A device attaches to a pane the desktop already runs, gets the last 128 KB so the screen isn't
-blank, and is view-only until `pane.control`. One controller per pane: taking control replaces the
-previous one. The desktop user always keeps the keyboard. Output goes to each device through a bounded
-queue; a device that can't keep up loses old output (`pane-reset` event + a fresh replay), and the
-terminal itself never waits for a device. Starting a task remotely sets `agent: queued`; the desktop's
-run queue starts the agent.
+`GET /api/term` (WebSocket) needs the `terminal` scope, even to watch: raw output shows everything
+on screen. It attaches to a task's terminal the desktop already runs and first sends the last 256 KB of
+output, so the screen isn't blank. The device is view-only until it takes control; one controller per
+terminal, taking control moves it. Only the controller may type or resize. The person at the desktop
+always keeps the keyboard. Output goes to each device through a bounded queue: a device that can't keep
+up is cut off and resynced from a fresh snapshot, and the terminal itself never waits for a device.
 
-## Prototype
+## Hardening checklist for the listener (T-42)
 
-`src-tauri/src/remote/auth.rs` implements keys, the pairing handshake, scope checks, replay protection,
-the device store and the audit log, with tests for expired and reused codes, wrong secret and key,
-replay, scope escalation, revoked and expired devices. `DeviceKey` is the reference for what a client does.
-Crates: `ed25519-dalek` (signatures), `getrandom` (OS randomness), existing `sha2`. Wired to the listener in T-42.
+- [x] Disabled by default (`remote.enabled`); loopback unless the user picks the tailnet; LAN refused.
+- [x] `Host` allowlist (loopback names, the bound IP, `*.ts.net` and single-label tailnet names) on every
+  request, upgrade and static file; `Origin` must equal the host (or be absent); no CORS headers.
+- [x] Nothing but `/api/pair` and `/api/session` works without a token; both are rate limited (10 failures
+  per IP and minute), and the pairing manager locks out after five wrong proofs.
+- [x] The device store is persisted after every accepted signature (done in `verify`).
+- [x] Audit entries for pairing, sessions (including refusals), every change a device makes, terminal
+  attach and control. Keystrokes are not logged. Log rotation is not done yet.
+- [x] Revoke and "Disconnect all" end sessions and close open event streams and terminal sockets.
+- [x] File access only inside the projects open in the window, symlinks resolved, `..` refused.
+- [x] App CSP unchanged: all of this runs in Rust; the main webview got no new `connect-src`.
+- [ ] The phone web app pairs with its own WebCrypto key (today it signs in with the host token).
+- [ ] Notification when a device connects (the status-bar chip and the audit log exist).
+
+## Implementation
+
+`crates/tcon-host/src/devices.rs` implements keys, the pairing handshake, scope checks, replay
+protection, the device store and the audit log, with tests for expired and reused codes, wrong secret
+and key, replay, scope escalation, revoked and expired devices. `DeviceKey` is the reference for what a
+client does. `remote.rs` (sessions, scopes, connected clients), `term.rs` (terminal sharing) and
+`tests/desktop.rs` (pair → session → scoped calls, revoke, a shared terminal on a real PTY) build on it.
+Crates: `ed25519-dalek` (signatures), `getrandom` (OS randomness), `sha2`.

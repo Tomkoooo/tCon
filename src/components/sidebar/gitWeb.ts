@@ -43,7 +43,11 @@ export function remoteToWeb(remote: string | null | undefined): RepoWeb | null {
   }
   const kind = hostKind(host);
   if (!kind) return null;
-  const parts = path.replace(/^\/+|\/+$/g, "").replace(/\.git$/i, "").split("/").filter(Boolean);
+  const parts = path
+    .replace(/^\/+|\/+$/g, "")
+    .replace(/\.git$/i, "")
+    .split("/")
+    .filter(Boolean);
   if (parts.length < 2) return null;
   // GitHub and Bitbucket are owner/repo; GitLab allows nested groups.
   const repoPath = kind === "GitLab" ? parts : parts.slice(0, 2);
@@ -56,8 +60,11 @@ export function commitWebUrl(remote: string | null | undefined, sha: string): st
   const web = remoteToWeb(remote);
   if (!web || !/^[0-9a-f]{4,40}$/i.test(sha)) return null;
   switch (web.host) {
-    case "GitHub": return `${web.base}/commit/${sha}`;
-    case "GitLab": return `${web.base}/-/commit/${sha}`;
-    case "Bitbucket": return `${web.base}/commits/${sha}`;
+    case "GitHub":
+      return `${web.base}/commit/${sha}`;
+    case "GitLab":
+      return `${web.base}/-/commit/${sha}`;
+    case "Bitbucket":
+      return `${web.base}/commits/${sha}`;
   }
 }

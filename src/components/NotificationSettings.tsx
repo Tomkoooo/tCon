@@ -1,5 +1,12 @@
 // Settings → Notifications: when tCon sends desktop notifications (src/notify.ts).
-import { NOTIFY_BACKGROUND, NOTIFY_CLAUDE, NOTIFY_INAPP, NOTIFY_TASKS, desktopNotify, type ClaudeNotifyMode } from "../notify";
+import {
+  NOTIFY_BACKGROUND,
+  NOTIFY_CLAUDE,
+  NOTIFY_INAPP,
+  NOTIFY_TASKS,
+  desktopNotify,
+  type ClaudeNotifyMode,
+} from "../notify";
 import { SettingRow, SettingsSection, useSetting } from "./settingsKit";
 import { Segmented, Toggle } from "./ui";
 
@@ -14,7 +21,11 @@ export function NotificationsSection() {
       title="Notifications"
       description="Desktop notifications when a Claude session changes state. Sessions that need you also pulse on their tab and terminal. Allow tCon in System Settings → Notifications."
     >
-      <SettingRow label="Claude sessions" settingKey={NOTIFY_CLAUDE} keywords="notification push alert needs you done error blocked">
+      <SettingRow
+        label="Claude sessions"
+        settingKey={NOTIFY_CLAUDE}
+        keywords="notification push alert needs you done error blocked"
+      >
         <Segmented<ClaudeNotifyMode>
           ariaLabel="Claude session notifications"
           value={(["all", "attention", "off"].includes(mode) ? mode : "all") as ClaudeNotifyMode}
@@ -51,7 +62,9 @@ export function NotificationsSection() {
         <Toggle checked={inApp} onChange={setInApp} />
       </SettingRow>
       <SettingRow label="Test" keywords="notification test permission" modified={false}>
-        <button className="btn small" onClick={() => void desktopNotify("tCon", "Notifications are working.")}>Send a test notification</button>
+        <button className="btn small" onClick={() => void desktopNotify("tCon", "Notifications are working.")}>
+          Send a test notification
+        </button>
       </SettingRow>
     </SettingsSection>
   );

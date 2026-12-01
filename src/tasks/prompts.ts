@@ -1,0 +1,90 @@
+// Launch prompts for task agents. Pure (no store / Tauri imports) so they can be unit-tested.
+//
+// The prompts carry only the facts that change (ids, paths, worktree, flags). The rules live in
+// the tcon-tasks skill; its files are also written to `<root>/.tcon/protocol/` on every board
+// init, so an agent without the skill installed (or in another account) reads the same files
+// by absolute path. Keep them short: reference tasks by id and path, never paste their text.
+
+export interface PromptTask {
+  id: string;
+  title: string;
+}
+export interface PromptWorktree {
+  path: string;
+  branch: string;
+  base: string;
+}
+
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+const trimRoot = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
+const proto = (root: string, file: string) => `${trimRoot(root)}/.tcon/protocol/${file}`;
+
+export function workPrompt(task: PromptTask, root: string, wt?: PromptWorktree): string {
+  root = trimRoot(root);
+  const id = task.id;
+  const where = wt
+    ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
+    : `The task file is ${root}/.tcon/tasks/${id}.md.`;
+  return oneLine(`
+    Work on tCon task ${id} ("${oneLine(task.title)}") with the tcon-tasks skill: read ${proto(root, "work.md")} and follow it. ${where}
+    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here.
+  `);
+}
+
+export function planPrompt(tasks: PromptTask[], root: string): string {
+  root = trimRoot(root);
+  const list = tasks.map((t) => `${t.id} ("${oneLine(t.title)}")`).join(", ");
+  return oneLine(`
+    Triage and plan (no code changes, no commits) these tCon tasks in ${root}: ${list}; task files are ${root}/.tcon/tasks/<id>.md.
+    Use the tcon-tasks skill: read ${proto(root, "triage.md")} and follow it.${tasks.length > 1 ? " Several agents will work these at once: plan them as one batch." : ""}
+  `);
+}
+
+export interface ReviewPromptInput {
+  cardId: string;
+  root: string;
+  worktree: string;
+  branch: string;
+  base: string;
+  tasks: (PromptTask & { branch: string })[];
+  /** Conflicting branches with a short error text. */
+  conflicts: [string, string][];
+  autoFix: boolean;
+  /** "pr" or "push-main" */
+  target: string;
+  fixLabel: string;
+  verifiedLabel: string;
+}
+
+export function reviewPrompt(i: ReviewPromptInput): string {
+  const root = trimRoot(i.root);
+  const list = i.tasks.map((t) => `${t.id} (${t.branch})`).join(", ");
+  const conflictText = i.conflicts.length
+    ? `NOT merged (conflict): ${i.conflicts.map(([b, e]) => `${b} (${oneLine(e).slice(0, 160)})`).join("; ")}.`
+    : "All branches merged cleanly.";
+  return oneLine(`
+    You are the tCon review agent, card ${i.cardId}. Use the tcon-tasks skill: read ${proto(root, "review-agent.md")} and follow it.
+    Tasks: ${list}. Integration worktree ${i.worktree} on ${i.branch} (from ${i.base}). ${conflictText}
+    Card file (not in this worktree): ${root}/.tcon/tasks/${i.cardId}.md. Fix tasks get the label ${i.fixLabel}; verified result gets the label ${i.verifiedLabel}.
+    ${i.autoFix ? "tCon starts fix tasks automatically." : "The user starts fix tasks (they stay in Todo)."} Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
+  `);
+}
+
+export function resumePrompt(id: string, root: string): string {
+  return oneLine(
+    `Continue tCon task ${id}: check its ## Progress log in ${trimRoot(root)}/.tcon/tasks/${id}.md and the git state, then carry on with the protocol you were following.`,
+  );
+}
+
+export function fixesBackPrompt(
+  cardId: string,
+  root: string,
+  fixIds: string[],
+  branches: string[],
+  verifiedLabel: string,
+): string {
+  return oneLine(`
+    The fixes you asked for (${fixIds.join(", ")}) are back in Review. Continue as review agent ${cardId}: merge ${branches.join(", ") || "their branches"} into the integration branch
+    (git merge --no-ff), rerun the checks and continue with step 2 of ${proto(root, "review-agent.md")}; finish with the "${verifiedLabel}" label. Card: ${trimRoot(root)}/.tcon/tasks/${cardId}.md.
+  `);
+}

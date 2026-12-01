@@ -1,13 +1,16 @@
-// Main window side of host mode (src-tauri/src/remote/): pushes the `remote.*` settings to
-// Rust, keeps the status fresh for the settings page and the status-bar chip, and holds the
-// "keep the computer awake" assertion while agents work. The server itself runs in Rust.
+// Main window side of host mode (src-tauri/src/remote/host.rs): pushes the `remote.*` settings
+// and the open projects to Rust, runs the agent actions paired devices ask for with the
+// desktop's own runner, keeps the status fresh for the settings page and the status-bar chip,
+// and holds the "keep the computer awake" assertion while agents work. The server runs in Rust.
 import { useEffect } from "react";
 import { create } from "zustand";
-import { invoke, listen } from "../transport";
+import { listen } from "../transport";
 import { useTheming } from "../theming/store";
 import { collectAgents } from "../tasks/status";
 import { useTasks } from "../tasks/store";
 import { useWorkspace } from "../store/workspace";
+import { planTasks, pumpQueue, resumeAgent, startAgent, startNextOnly, stopAgent } from "../tasks/agent";
+import { remoteApi, type RemoteStatus } from "./api";
 
 export const REMOTE_ENABLED_KEY = "remote.enabled";
 export const REMOTE_BIND_KEY = "remote.bind";
@@ -15,47 +18,7 @@ export const REMOTE_PORT_KEY = "remote.port";
 export const REMOTE_KEEP_AWAKE_KEY = "remote.keepAwake";
 export const DEFAULT_REMOTE_PORT = 7878;
 
-export type RemoteScope = "view" | "tasks" | "terminal";
-export type RemoteBind = "loopback" | "tailnet" | "lan";
-
-export interface RemoteDevice {
-  id: string;
-  name: string;
-  scope: RemoteScope;
-  created: number;
-  lastSeen: number;
-  expiresAt: number | null;
-  revoked: boolean;
-}
-export interface ConnectedDevice { conn: number; deviceId: string; name: string; scope: RemoteScope; since: number }
-export interface PendingPairing { id: string; name: string; fingerprint: string; expiresAt: number }
-export interface RemoteStatus {
-  listening: boolean;
-  address: string | null;
-  bind: RemoteBind | null;
-  error: string | null;
-  fingerprint: string | null;
-  keepAwake: boolean;
-  connected: ConnectedDevice[];
-  pending: PendingPairing[];
-  devices: RemoteDevice[];
-}
-export interface PairOffer { link: string; url: string; expiresAt: number; fingerprint: string }
-
 export const useRemote = create<{ status: RemoteStatus | null }>(() => ({ status: null }));
-
-export const remoteApi = {
-  apply: (input: { enabled?: boolean; bind?: string; port?: number }) => invoke<RemoteStatus>("remote_apply", { input }),
-  status: () => invoke<RemoteStatus>("remote_status"),
-  pairStart: () => invoke<PairOffer>("remote_pair_start"),
-  pairCancel: () => invoke<void>("remote_pair_cancel"),
-  pairConfirm: (id: string, scope: RemoteScope, code?: string, expiresIn?: number) =>
-    invoke<RemoteDevice>("remote_pair_confirm", { id, scope, code: code ?? null, expiresIn: expiresIn ?? null, renew: !!expiresIn }),
-  pairReject: (id: string) => invoke<void>("remote_pair_reject", { id }),
-  revoke: (id: string) => invoke<void>("remote_revoke", { id }),
-  disconnectAll: () => invoke<number>("remote_disconnect_all"),
-  keepAwake: (active: boolean) => invoke<boolean>("keepawake_set", { active }),
-};
 
 /** Re-read the status from Rust into the store. */
 export async function refreshRemote() {
@@ -82,6 +45,30 @@ export function agentsBusy(): boolean {
   return collectAgents().some((a) => BUSY.has(a.view.kind));
 }
 
+/** What tcon-host hands to the desktop (`tcon_host::desktop::AgentAction`). */
+export type RemoteAgentAction =
+  | { action: "start"; root: string; id: string; mode: string }
+  | { action: "stop"; root: string; id: string }
+  | { action: "resume"; root: string; id: string; prompt: string | null }
+  | { action: "pump"; root: string; id: string; oneShot: boolean };
+
+/** Run a paired device's agent request the same way the board's buttons do. */
+export async function runRemoteAgentAction(a: RemoteAgentAction): Promise<void> {
+  switch (a.action) {
+    case "start":
+      if (a.mode === "plan") await planTasks(a.root, [a.id]);
+      else await startAgent(a.root, a.id);
+      return;
+    case "stop":
+      return stopAgent(a.root, a.id);
+    case "resume":
+      await resumeAgent(a.root, a.id, "Resumed from a paired device", a.prompt ?? undefined);
+      return;
+    case "pump":
+      return a.oneShot ? startNextOnly(a.root) : pumpQueue(a.root);
+  }
+}
+
 export function useRemoteBridge() {
   useEffect(() => {
     let applied = "";
@@ -92,7 +79,10 @@ export function useRemoteBridge() {
       const key = JSON.stringify([p.enabled, p.bind, p.port]);
       if (key !== applied) {
         applied = key;
-        remoteApi.apply({ enabled: p.enabled, bind: p.bind, port: p.port }).then((s) => useRemote.setState({ status: s })).catch(() => {});
+        remoteApi
+          .apply({ enabled: p.enabled, bind: p.bind, port: p.port })
+          .then((s) => useRemote.setState({ status: s }))
+          .catch(() => {});
       }
       syncAwake();
     };
@@ -104,14 +94,34 @@ export function useRemoteBridge() {
       const want = pick(st.settings).keepAwake && agentsBusy();
       if (want === held) return;
       held = want;
-      remoteApi.keepAwake(want).then(() => refreshRemote()).catch(() => {});
+      remoteApi
+        .keepAwake(want)
+        .then(() => refreshRemote())
+        .catch(() => {});
+    };
+
+    let roots = "";
+    const syncProjects = () => {
+      const list = Object.values(useWorkspace.getState().projects).map((p) => p.rootPath);
+      const key = JSON.stringify(list);
+      if (key === roots) return;
+      roots = key;
+      remoteApi.setProjects(list).catch(() => {});
     };
 
     apply();
-    const offs = [useTheming.subscribe(apply), useTasks.subscribe(syncAwake), useWorkspace.subscribe(syncAwake)];
+    syncProjects();
+    const offs = [
+      useTheming.subscribe(apply),
+      useTasks.subscribe(syncAwake),
+      useWorkspace.subscribe(syncAwake),
+      useWorkspace.subscribe(syncProjects),
+    ];
     const events = [
-      listen("remote-clients", () => void refreshRemote()),
-      listen("remote-pairing", () => void refreshRemote()),
+      listen("remote-changed", () => void refreshRemote()),
+      listen<RemoteAgentAction>("remote-agent", (e) => {
+        runRemoteAgentAction(e.payload).catch((err) => console.warn("remote agent action failed", err));
+      }),
     ];
     return () => {
       offs.forEach((f) => f());

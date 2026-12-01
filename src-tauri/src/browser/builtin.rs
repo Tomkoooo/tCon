@@ -15,7 +15,10 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewBuilder, WebviewUrl};
+use tauri::{
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewBuilder,
+    WebviewUrl,
+};
 
 pub const LABEL_PREFIX: &str = "browser-";
 const TEMP_LABEL: &str = "browser-housekeeping";
@@ -23,7 +26,9 @@ const TEMP_LABEL: &str = "browser-housekeeping";
 /// Fixed WKWebsiteDataStore identifier (macOS 14+): the browser's cookies/storage live apart from
 /// tCon's own UI and persist across restarts.
 #[cfg(target_os = "macos")]
-const DATA_STORE_ID: [u8; 16] = [0x7c, 0x0e, 0x5b, 0x1a, 0x42, 0x9d, 0x4f, 0x3e, 0x8a, 0x61, 0x0b, 0x2c, 0x93, 0xd4, 0x5e, 0x17];
+const DATA_STORE_ID: [u8; 16] = [
+    0x7c, 0x0e, 0x5b, 0x1a, 0x42, 0x9d, 0x4f, 0x3e, 0x8a, 0x61, 0x0b, 0x2c, 0x93, 0xd4, 0x5e, 0x17,
+];
 
 fn e<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
@@ -34,7 +39,12 @@ pub fn is_browser_label(label: &str) -> bool {
 }
 
 fn label_for(tab_id: &str) -> Result<String, String> {
-    if tab_id.is_empty() || tab_id.len() > 64 || !tab_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+    if tab_id.is_empty()
+        || tab_id.len() > 64
+        || !tab_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
         return Err("invalid browser tab id".into());
     }
     Ok(format!("{LABEL_PREFIX}{tab_id}"))
@@ -56,17 +66,22 @@ pub fn parse_page_url(raw: &str) -> Result<Url, String> {
 
 fn blocked_hosts() -> &'static [String] {
     static HOSTS: OnceLock<Vec<String>> = OnceLock::new();
-    HOSTS.get_or_init(|| ["tauri.localhost", "ipc.localhost", "asset.localhost"].iter().map(|s| s.to_string()).collect())
+    HOSTS.get_or_init(|| {
+        ["tauri.localhost", "ipc.localhost", "asset.localhost"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
+    })
 }
 
 /// May a browser webview (any frame) navigate to `url`? `app_origin` is tCon's dev server origin.
 pub fn navigation_allowed(url: &Url, app_origin: Option<&Url>) -> bool {
     match url.scheme() {
         "http" | "https" => {
-            if let Some(h) = url.host_str() {
-                if blocked_hosts().iter().any(|b| b.eq_ignore_ascii_case(h)) {
-                    return false;
-                }
+            if let Some(h) = url.host_str()
+                && blocked_hosts().iter().any(|b| b.eq_ignore_ascii_case(h))
+            {
+                return false;
             }
             match app_origin {
                 Some(app) => url.origin() != app.origin(),
@@ -108,7 +123,10 @@ fn emit_page(app: &AppHandle, ev: PageEvent) {
 }
 
 fn tab_of(label: &str) -> String {
-    label.strip_prefix(LABEL_PREFIX).unwrap_or(label).to_string()
+    label
+        .strip_prefix(LABEL_PREFIX)
+        .unwrap_or(label)
+        .to_string()
 }
 
 /// macOS 14+ supports separate WKWebsiteDataStores; older versions fall back to the app's
@@ -122,7 +140,13 @@ pub fn isolated_store() -> bool {
                 .arg("-productVersion")
                 .output()
                 .ok()
-                .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().split('.').next().and_then(|m| m.parse().ok()))
+                .and_then(|o| {
+                    String::from_utf8_lossy(&o.stdout)
+                        .trim()
+                        .split('.')
+                        .next()
+                        .and_then(|m| m.parse().ok())
+                })
                 .unwrap_or(0)
         }) >= 14
     }
@@ -134,15 +158,23 @@ pub fn isolated_store() -> bool {
 
 #[cfg(not(target_os = "macos"))]
 fn data_dir() -> PathBuf {
-    crate::themes::tcon_dir().join("browser").join("webview-data")
+    crate::themes::tcon_dir()
+        .join("browser")
+        .join("webview-data")
 }
 
 fn downloads_dir() -> PathBuf {
-    dirs::download_dir().or_else(|| dirs::home_dir().map(|h| h.join("Downloads"))).unwrap_or_else(std::env::temp_dir)
+    dirs::download_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
+        .unwrap_or_else(std::env::temp_dir)
 }
 
 fn builder(app: &AppHandle, label: &str, url: Url) -> WebviewBuilder<tauri::Wry> {
-    let app_origin = if cfg!(debug_assertions) { app.config().build.dev_url.clone() } else { None };
+    let app_origin = if cfg!(debug_assertions) {
+        app.config().build.dev_url.clone()
+    } else {
+        None
+    };
     let tab_id = tab_of(label);
     let (a1, a2, a3, a4) = (app.clone(), app.clone(), app.clone(), app.clone());
     let (t1, t2, t3, t4) = (tab_id.clone(), tab_id.clone(), tab_id.clone(), tab_id);
@@ -202,11 +234,15 @@ fn builder(app: &AppHandle, label: &str, url: Url) -> WebviewBuilder<tauri::Wry>
 
 fn get(app: &AppHandle, tab_id: &str) -> Result<Webview, String> {
     let label = label_for(tab_id)?;
-    app.get_webview(&label).ok_or_else(|| "browser page not open".to_string())
+    app.get_webview(&label)
+        .ok_or_else(|| "browser page not open".to_string())
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
-    Rect { position: LogicalPosition::new(x.max(0.0), y.max(0.0)).into(), size: LogicalSize::new(w.max(1.0), h.max(1.0)).into() }
+    Rect {
+        position: LogicalPosition::new(x.max(0.0), y.max(0.0)).into(),
+        size: LogicalSize::new(w.max(1.0), h.max(1.0)).into(),
+    }
 }
 
 #[derive(Serialize)]
@@ -226,22 +262,43 @@ pub fn browser_info() -> BrowserInfo {
     };
     #[cfg(not(target_os = "macos"))]
     let store_location = data_dir().to_string_lossy().into_owned();
-    BrowserInfo { isolated_store: isolated_store(), store_location }
+    BrowserInfo {
+        isolated_store: isolated_store(),
+        store_location,
+    }
 }
 
 /// Create (or just reposition) the webview of a browser tab. Async: `add_child` blocks on the main thread.
 #[tauri::command]
-pub async fn browser_create(app: AppHandle, tab_id: String, url: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)] // Tauri command: one argument per IPC field
+pub async fn browser_create(
+    app: AppHandle,
+    tab_id: String,
+    url: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> Result<(), String> {
     let label = label_for(&tab_id)?;
     if let Some(wv) = app.get_webview(&label) {
         wv.set_bounds(rect(x, y, width, height)).map_err(e)?;
-        if visible { wv.show().map_err(e)? } else { wv.hide().map_err(e)? }
+        if visible {
+            wv.show().map_err(e)?
+        } else {
+            wv.hide().map_err(e)?
+        }
         return Ok(());
     }
     let url = parse_page_url(&url)?;
     let window = app.get_window("main").ok_or("main window not found")?;
     let wv = window
-        .add_child(builder(&app, &label, url), LogicalPosition::new(x.max(0.0), y.max(0.0)), LogicalSize::new(width.max(1.0), height.max(1.0)))
+        .add_child(
+            builder(&app, &label, url),
+            LogicalPosition::new(x.max(0.0), y.max(0.0)),
+            LogicalSize::new(width.max(1.0), height.max(1.0)),
+        )
         .map_err(e)?;
     if !visible {
         wv.hide().map_err(e)?;
@@ -250,7 +307,15 @@ pub async fn browser_create(app: AppHandle, tab_id: String, url: String, x: f64,
 }
 
 #[tauri::command]
-pub async fn browser_set_bounds(app: AppHandle, tab_id: String, x: f64, y: f64, width: f64, height: f64, visible: bool) -> Result<(), String> {
+pub async fn browser_set_bounds(
+    app: AppHandle,
+    tab_id: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> Result<(), String> {
     let wv = get(&app, &tab_id)?;
     if visible {
         wv.set_bounds(rect(x, y, width, height)).map_err(e)?;
@@ -309,7 +374,11 @@ pub async fn browser_clear_data(app: AppHandle) -> Result<(), String> {
     if !isolated_store() {
         return Err("On macOS 13 and older the built-in browser shares tCon's own WebKit store, so it can't be cleared separately.".into());
     }
-    let existing = app.webviews().into_iter().find(|(label, _)| is_browser_label(label)).map(|(_, wv)| wv);
+    let existing = app
+        .webviews()
+        .into_iter()
+        .find(|(label, _)| is_browser_label(label))
+        .map(|(_, wv)| wv);
     if let Some(wv) = existing {
         wv.clear_all_browsing_data().map_err(e)?;
         return Ok(());
@@ -319,7 +388,11 @@ pub async fn browser_clear_data(app: AppHandle) -> Result<(), String> {
     let wv = match app.get_webview(TEMP_LABEL) {
         Some(wv) => wv,
         None => window
-            .add_child(builder(&app, TEMP_LABEL, Url::parse("about:blank").unwrap()), LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0))
+            .add_child(
+                builder(&app, TEMP_LABEL, Url::parse("about:blank").unwrap()),
+                LogicalPosition::new(0.0, 0.0),
+                LogicalSize::new(1.0, 1.0),
+            )
             .map_err(e)?,
     };
     let _ = wv.hide();
@@ -369,6 +442,9 @@ mod tests {
         assert!(!ok("asset://localhost/x"));
         assert!(!ok("http://tauri.localhost/"));
         assert!(!ok("file:///etc/hosts"));
-        assert!(navigation_allowed(&Url::parse("http://localhost:1420/").unwrap(), None));
+        assert!(navigation_allowed(
+            &Url::parse("http://localhost:1420/").unwrap(),
+            None
+        ));
     }
 }

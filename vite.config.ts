@@ -5,29 +5,43 @@ import { fileIcons } from "./vite-plugin-file-icons";
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
-// https://vite.dev/config/
-export default defineConfig(() => ({
-  plugins: [react(), fileIcons()],
+// The phone web app (`vite build --mode pwa`, `vite --mode pwa`): its own root (pwa/), output in
+// dist-pwa/, no Tauri plugins. In dev, /api is proxied to a local tcon-host (start it with
+// `--allow-origin http://localhost:5173`). scripts/check-pwa.mjs checks the output.
+const pwaConfig = () => ({
+  root: "pwa",
+  plugins: [react()],
+  build: { outDir: "../dist-pwa", emptyOutDir: true },
+  server: { port: 5173, proxy: { "/api": process.env.TCON_HOST_URL ?? "http://127.0.0.1:8787" } },
+});
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
-  clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
-  server: {
-    port: 1420,
-    strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
-    watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"],
-    },
-  },
-}));
+// https://vite.dev/config/
+export default defineConfig(({ mode }) =>
+  mode === "pwa"
+    ? pwaConfig()
+    : {
+        plugins: [react(), fileIcons()],
+
+        // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+        //
+        // 1. prevent Vite from obscuring rust errors
+        clearScreen: false,
+        // 2. tauri expects a fixed port, fail if that port is not available
+        server: {
+          port: 1420,
+          strictPort: true,
+          host: host || false,
+          hmr: host
+            ? {
+                protocol: "ws",
+                host,
+                port: 1421,
+              }
+            : undefined,
+          watch: {
+            // 3. tell Vite to ignore watching `src-tauri`
+            ignored: ["**/src-tauri/**"],
+          },
+        },
+      },
+);

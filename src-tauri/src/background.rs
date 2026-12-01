@@ -66,7 +66,12 @@ pub struct BgSettings {
 
 impl Default for BgSettings {
     fn default() -> Self {
-        Self { shortcut: DEFAULT_SHORTCUT.into(), keep_running: true, show_tray: true, launch_at_login: false }
+        Self {
+            shortcut: DEFAULT_SHORTCUT.into(),
+            keep_running: true,
+            show_tray: true,
+            launch_at_login: false,
+        }
     }
 }
 
@@ -74,10 +79,15 @@ impl Default for BgSettings {
 /// mistyped keys fall back to the defaults.
 pub fn parse_settings(text: &str) -> BgSettings {
     let d = BgSettings::default();
-    let v: serde_json::Value = serde_json::from_str(&crate::themes::strip_jsonc(text)).unwrap_or_default();
+    let v: serde_json::Value =
+        serde_json::from_str(&crate::themes::strip_jsonc(text)).unwrap_or_default();
     let b = |k: &str, def: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(def);
     BgSettings {
-        shortcut: v.get("quickPanel.shortcut").and_then(|x| x.as_str()).map(str::to_string).unwrap_or(d.shortcut),
+        shortcut: v
+            .get("quickPanel.shortcut")
+            .and_then(|x| x.as_str())
+            .map(str::to_string)
+            .unwrap_or(d.shortcut),
         keep_running: b("app.keepRunningInBackground", d.keep_running),
         show_tray: b("app.showTrayIcon", d.show_tray),
         launch_at_login: b("app.launchAtLogin", d.launch_at_login),
@@ -85,7 +95,9 @@ pub fn parse_settings(text: &str) -> BgSettings {
 }
 
 fn read_settings_file() -> BgSettings {
-    std::fs::read_to_string(crate::themes::tcon_dir().join("settings.json")).map(|t| parse_settings(&t)).unwrap_or_default()
+    std::fs::read_to_string(crate::themes::tcon_dir().join("settings.json"))
+        .map(|t| parse_settings(&t))
+        .unwrap_or_default()
 }
 
 // ---------------- shortcut parsing ----------------
@@ -117,9 +129,14 @@ pub fn normalize_shortcut(input: &str) -> Result<String, String> {
             None => expanded.push(c),
         }
     }
-    let tokens: Vec<&str> = expanded.split(|c: char| c == '+' || c == ' ').map(str::trim).filter(|t| !t.is_empty()).collect();
+    let tokens: Vec<&str> = expanded
+        .split(['+', ' '])
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .collect();
     // A lone "+" key isn't supported (it's the separator).
-    let (mut ctrl, mut alt, mut shift, mut cmd, mut cmd_or_ctrl) = (false, false, false, false, false);
+    let (mut ctrl, mut alt, mut shift, mut cmd, mut cmd_or_ctrl) =
+        (false, false, false, false, false);
     let mut key: Option<String> = None;
     for t in tokens {
         let flag = match t.to_ascii_lowercase().as_str() {
@@ -141,8 +158,12 @@ pub fn normalize_shortcut(input: &str) -> Result<String, String> {
         }
         *flag = true;
     }
-    let Some(key) = key else { return Err(format!("\"{input}\" has no key, only modifiers")) };
-    let is_fn = key.len() >= 2 && key.starts_with('F') && key[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n));
+    let Some(key) = key else {
+        return Err(format!("\"{input}\" has no key, only modifiers"));
+    };
+    let is_fn = key.len() >= 2
+        && key.starts_with('F')
+        && key[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n));
     if !(ctrl || alt || shift || cmd || cmd_or_ctrl) && !is_fn {
         return Err("Add a modifier (⌘, ⌥, ⌃ or ⇧) so normal typing isn't captured".into());
     }
@@ -162,8 +183,15 @@ pub fn normalize_shortcut(input: &str) -> Result<String, String> {
     if cmd {
         parts.push("Cmd");
     }
-    let canonical = format!("{}{}{}", parts.join("+"), if parts.is_empty() { "" } else { "+" }, key);
-    canonical.parse::<Shortcut>().map_err(|e| format!("\"{input}\": {e}"))?;
+    let canonical = format!(
+        "{}{}{}",
+        parts.join("+"),
+        if parts.is_empty() { "" } else { "+" },
+        key
+    );
+    canonical
+        .parse::<Shortcut>()
+        .map_err(|e| format!("\"{input}\": {e}"))?;
     Ok(canonical)
 }
 
@@ -217,17 +245,28 @@ struct Snapshot {
 }
 
 fn trim_path(p: &str) -> &str {
-    if p.len() > 1 { p.trim_end_matches('/') } else { p }
+    if p.len() > 1 {
+        p.trim_end_matches('/')
+    } else {
+        p
+    }
 }
 
 fn basename(p: &str) -> String {
-    trim_path(p).rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(p).to_string()
+    trim_path(p)
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(p)
+        .to_string()
 }
 
 /// The projects open in the main window (from its persisted workspace snapshot, in tab
 /// order) followed by recent paths that aren't open. Duplicates (by path) are dropped.
 pub fn merge_projects(snapshot_json: Option<&str>, recents: &[RecentPath]) -> Vec<QuickProject> {
-    let snap: Snapshot = snapshot_json.and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
+    let snap: Snapshot = snapshot_json
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
     let mut out: Vec<QuickProject> = Vec::new();
     let push = |p: QuickProject, out: &mut Vec<QuickProject>| {
         if !p.path.is_empty() && !out.iter().any(|x| x.path == p.path) {
@@ -237,14 +276,36 @@ pub fn merge_projects(snapshot_json: Option<&str>, recents: &[RecentPath]) -> Ve
     for id in &snap.order {
         if let Some(p) = snap.projects.iter().find(|p| &p.id == id) {
             let path = trim_path(&p.root_path).to_string();
-            let name = if p.name.trim().is_empty() { basename(&path) } else { p.name.clone() };
+            let name = if p.name.trim().is_empty() {
+                basename(&path)
+            } else {
+                p.name.clone()
+            };
             let active = snap.active_project_id.as_deref() == Some(id.as_str());
-            push(QuickProject { path, name, color: p.color.clone(), open: true, active }, &mut out);
+            push(
+                QuickProject {
+                    path,
+                    name,
+                    color: p.color.clone(),
+                    open: true,
+                    active,
+                },
+                &mut out,
+            );
         }
     }
     for r in recents {
         let path = trim_path(&r.path).to_string();
-        push(QuickProject { name: basename(&path), path, color: None, open: false, active: false }, &mut out);
+        push(
+            QuickProject {
+                name: basename(&path),
+                path,
+                color: None,
+                open: false,
+                active: false,
+            },
+            &mut out,
+        );
     }
     out
 }
@@ -285,7 +346,10 @@ pub struct BgStatus {
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// Was tCon started by the login item (show only the tray)?
@@ -320,10 +384,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     create_quick_window(app)?;
     let settings = read_settings_file();
     apply(app, settings);
-    if started_hidden() {
-        if let Some(w) = app.get_webview_window(MAIN_LABEL) {
-            let _ = w.hide();
-        }
+    if started_hidden()
+        && let Some(w) = app.get_webview_window(MAIN_LABEL)
+    {
+        let _ = w.hide();
     }
     Ok(())
 }
@@ -335,7 +399,11 @@ fn apply(app: &AppHandle, s: BgSettings) {
     // Login item: only touch it when it differs, never on our own initiative.
     let al = app.autolaunch();
     if al.is_enabled().unwrap_or(false) != s.launch_at_login {
-        let _ = if s.launch_at_login { al.enable() } else { al.disable() };
+        let _ = if s.launch_at_login {
+            al.enable()
+        } else {
+            al.disable()
+        };
     }
     *st.settings.lock() = s.clone();
     if s.show_tray {
@@ -355,12 +423,13 @@ fn apply(app: &AppHandle, s: BgSettings) {
 fn register_shortcut(app: &AppHandle, wanted: &str) {
     let st = app.state::<BgState>();
     let gs = app.global_shortcut();
-    let wanted_sc = normalize_shortcut(wanted).and_then(|c| c.parse::<Shortcut>().map_err(|e| e.to_string()));
+    let wanted_sc =
+        normalize_shortcut(wanted).and_then(|c| c.parse::<Shortcut>().map_err(|e| e.to_string()));
     let mut reg = st.registered.lock();
-    if let (Ok(new), Some(old)) = (&wanted_sc, reg.as_ref()) {
-        if new == old {
-            return;
-        }
+    if let (Ok(new), Some(old)) = (&wanted_sc, reg.as_ref())
+        && new == old
+    {
+        return;
     }
     if let Some(old) = reg.take() {
         let _ = gs.unregister(old);
@@ -372,7 +441,10 @@ fn register_shortcut(app: &AppHandle, wanted: &str) {
                 *reg = Some(sc);
                 None
             }
-            Err(e) => Some(format!("Couldn't register {}: {e}. Another app probably uses it.", wanted.trim())),
+            Err(e) => Some(format!(
+                "Couldn't register {}: {e}. Another app probably uses it.",
+                wanted.trim()
+            )),
         },
     };
     *st.shortcut_error.lock() = err;
@@ -381,23 +453,30 @@ fn register_shortcut(app: &AppHandle, wanted: &str) {
 // ---------------- quick window ----------------
 
 fn create_quick_window(app: &AppHandle) -> tauri::Result<()> {
-    let b = WebviewWindowBuilder::new(app, QUICK_LABEL, WebviewUrl::App("index.html?view=quick".into()))
-        .title("tCon Quick Add")
-        .inner_size(QUICK_W, QUICK_H)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .visible(false)
-        .focused(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .visible_on_all_workspaces(true)
-        .devtools(cfg!(debug_assertions));
+    let b = WebviewWindowBuilder::new(
+        app,
+        QUICK_LABEL,
+        WebviewUrl::App("index.html?view=quick".into()),
+    )
+    .title("tCon Quick Add")
+    .inner_size(QUICK_W, QUICK_H)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .visible(false)
+    .focused(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .visible_on_all_workspaces(true)
+    .devtools(cfg!(debug_assertions));
     // macOS: a titled window with a hidden, transparent title bar gets native rounded corners
     // and shadow without the private API a transparent window would need. The traffic
     // lights are hidden in `macos_tweak`.
     #[cfg(target_os = "macos")]
-    let b = b.decorations(true).title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let b = b
+        .decorations(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true);
     #[cfg(not(target_os = "macos"))]
     let b = b.decorations(false);
     let w = b.build()?;
@@ -413,10 +492,10 @@ fn create_quick_window(app: &AppHandle) -> tauri::Result<()> {
         }
         if let tauri::WindowEvent::Focused(false) = ev {
             let st = app2.state::<BgState>();
-            if now_ms().saturating_sub(st.shown_at.load(Ordering::Relaxed)) > 250 {
-                if let Some(q) = app2.get_webview_window(QUICK_LABEL) {
-                    let _ = q.hide();
-                }
+            if now_ms().saturating_sub(st.shown_at.load(Ordering::Relaxed)) > 250
+                && let Some(q) = app2.get_webview_window(QUICK_LABEL)
+            {
+                let _ = q.hide();
             }
         }
     });
@@ -432,7 +511,11 @@ fn macos_tweak(w: &WebviewWindow) {
     // SAFETY: `ns_window` is the live NSWindow of this webview window; we're on the main
     // thread (setup hook).
     let ns: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
-    for b in [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton] {
+    for b in [
+        NSWindowButton::CloseButton,
+        NSWindowButton::MiniaturizeButton,
+        NSWindowButton::ZoomButton,
+    ] {
         if let Some(btn) = ns.standardWindowButton(b) {
             btn.setHidden(true);
         }
@@ -472,13 +555,21 @@ fn position_quick(app: &AppHandle, w: &WebviewWindow) {
     }
     let x = mx + (mw - ww) / 2.0;
     let y = my + ((mh - wh) * 0.32).max(0.0);
-    let _ = w.set_position(tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    let _ = w.set_position(tauri::PhysicalPosition::new(
+        x.round() as i32,
+        y.round() as i32,
+    ));
 }
 
 pub fn show_quick(app: &AppHandle) {
-    let Some(w) = app.get_webview_window(QUICK_LABEL) else { return };
+    let Some(w) = app.get_webview_window(QUICK_LABEL) else {
+        return;
+    };
     let st = app.state::<BgState>();
-    let main_focused = app.get_webview_window(MAIN_LABEL).and_then(|m| m.is_focused().ok()).unwrap_or(false);
+    let main_focused = app
+        .get_webview_window(MAIN_LABEL)
+        .and_then(|m| m.is_focused().ok())
+        .unwrap_or(false);
     st.main_was_focused.store(main_focused, Ordering::Relaxed);
     st.shown_at.store(now_ms(), Ordering::Relaxed);
     position_quick(app, &w);
@@ -495,7 +586,12 @@ pub fn hide_quick(app: &AppHandle, restore_focus: bool) {
         let _ = w.hide();
     }
     #[cfg(target_os = "macos")]
-    if restore_focus && !app.state::<BgState>().main_was_focused.load(Ordering::Relaxed) {
+    if restore_focus
+        && !app
+            .state::<BgState>()
+            .main_was_focused
+            .load(Ordering::Relaxed)
+    {
         let _ = app.hide();
     }
     #[cfg(not(target_os = "macos"))]
@@ -503,7 +599,10 @@ pub fn hide_quick(app: &AppHandle, restore_focus: bool) {
 }
 
 pub fn toggle_quick(app: &AppHandle) {
-    let visible = app.get_webview_window(QUICK_LABEL).and_then(|w| w.is_visible().ok()).unwrap_or(false);
+    let visible = app
+        .get_webview_window(QUICK_LABEL)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false);
     if visible {
         hide_quick(app, true);
     } else {
@@ -532,7 +631,15 @@ struct OpenRequest {
 fn open_in_main(app: &AppHandle, root: String, task_id: Option<String>, board: bool) {
     hide_quick(app, false);
     show_main(app);
-    let _ = app.emit_to(MAIN_LABEL, "quick-open", OpenRequest { root, task_id, board });
+    let _ = app.emit_to(
+        MAIN_LABEL,
+        "quick-open",
+        OpenRequest {
+            root,
+            task_id,
+            board,
+        },
+    );
 }
 
 // ---------------- main window lifecycle ----------------
@@ -540,7 +647,10 @@ fn open_in_main(app: &AppHandle, root: String, task_id: Option<String>, board: b
 /// Main window close: hide instead of quitting when background mode is on.
 pub fn on_main_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     let app = window.app_handle();
-    let keep = app.try_state::<BgState>().map(|s| s.settings.lock().keep_running).unwrap_or(false);
+    let keep = app
+        .try_state::<BgState>()
+        .map(|s| s.settings.lock().keep_running)
+        .unwrap_or(false);
     if keep {
         api.prevent_close();
         let _ = window.hide();
@@ -555,12 +665,20 @@ pub fn on_main_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
 fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let st = app.state::<BgState>();
     let settings = st.settings.lock().clone();
-    let shortcut = st.registered.lock().is_some().then(|| normalize_shortcut(&settings.shortcut).ok()).flatten();
+    let shortcut = st
+        .registered
+        .lock()
+        .is_some()
+        .then(|| normalize_shortcut(&settings.shortcut).ok())
+        .flatten();
     let quick = MenuItem::with_id(app, "quick", "Quick Add…", true, shortcut.as_deref())
         .or_else(|_| MenuItem::with_id(app, "quick", "Quick Add…", true, None::<&str>))?;
     let open = MenuItem::with_id(app, "open", "Open tCon", true, None::<&str>)?;
 
-    let projects = app.try_state::<Db>().map(|db| projects_from_db(&db)).unwrap_or_default();
+    let projects = app
+        .try_state::<Db>()
+        .map(|db| projects_from_db(&db))
+        .unwrap_or_default();
     let projects: Vec<QuickProject> = projects.into_iter().take(12).collect();
     let items: Vec<MenuItem<tauri::Wry>> = projects
         .iter()
@@ -568,14 +686,31 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .map(|(i, p)| MenuItem::with_id(app, format!("proj:{i}"), &p.name, true, None::<&str>))
         .collect::<tauri::Result<_>>()?;
     *st.tray_projects.lock() = projects.iter().map(|p| p.path.clone()).collect();
-    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = items.iter().map(|i| i as _).collect();
+    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+        items.iter().map(|i| i as _).collect();
     let recent = Submenu::with_items(app, "Projects", !items.is_empty(), &refs)?;
 
-    let login = CheckMenuItem::with_id(app, "login", "Launch at Login", true, app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
+    let login = CheckMenuItem::with_id(
+        app,
+        "login",
+        "Launch at Login",
+        true,
+        app.autolaunch().is_enabled().unwrap_or(false),
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quit tCon", true, None::<&str>)?;
     Menu::with_items(
         app,
-        &[&quick, &PredefinedMenuItem::separator(app)?, &open, &recent, &PredefinedMenuItem::separator(app)?, &login, &PredefinedMenuItem::separator(app)?, &quit],
+        &[
+            &quick,
+            &PredefinedMenuItem::separator(app)?,
+            &open,
+            &recent,
+            &PredefinedMenuItem::separator(app)?,
+            &login,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
     )
 }
 
@@ -594,7 +729,9 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 
 /// Rebuild the tray menu (shortcut label, recent projects, login item state).
 pub fn refresh_tray(app: &AppHandle) {
-    let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
     if let Ok(menu) = build_tray_menu(app) {
         let _ = tray.set_menu(Some(menu));
     }
@@ -615,7 +752,10 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
             refresh_tray(app);
         }
         _ => {
-            if let Some(i) = id.strip_prefix("proj:").and_then(|n| n.parse::<usize>().ok()) {
+            if let Some(i) = id
+                .strip_prefix("proj:")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
                 let path = app.state::<BgState>().tray_projects.lock().get(i).cloned();
                 if let Some(path) = path {
                     open_in_main(app, path, None, false);
@@ -629,7 +769,9 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
 
 /// Defense in depth on top of capabilities/quick.json: the quick webview may only call
 /// [`QUICK_COMMANDS`] and the event plugin.
-pub fn guard_invoke<F>(handler: F) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
+pub fn guard_invoke<F>(
+    handler: F,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static
 where
     F: Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
 {
@@ -637,7 +779,9 @@ where
         if invoke.message.webview_ref().label() == QUICK_LABEL {
             let cmd = invoke.message.command();
             if !QUICK_COMMANDS.contains(&cmd) && !cmd.starts_with("plugin:event|") {
-                invoke.resolver.reject("command not available to the quick panel");
+                invoke
+                    .resolver
+                    .reject("command not available to the quick panel");
                 return true;
             }
         }
@@ -658,7 +802,12 @@ pub struct BgSettingsInput {
 
 fn status(app: &AppHandle) -> BgStatus {
     let st = app.state::<BgState>();
-    let shortcut = st.registered.lock().is_some().then(|| normalize_shortcut(&st.settings.lock().shortcut).ok()).flatten();
+    let shortcut = st
+        .registered
+        .lock()
+        .is_some()
+        .then(|| normalize_shortcut(&st.settings.lock().shortcut).ok())
+        .flatten();
     BgStatus {
         shortcut,
         shortcut_error: st.shortcut_error.lock().clone(),
@@ -672,8 +821,13 @@ fn status(app: &AppHandle) -> BgStatus {
 pub fn background_apply(app: AppHandle, settings: BgSettingsInput) -> BgStatus {
     let d = BgSettings::default();
     let s = BgSettings {
-        shortcut: settings.shortcut.filter(|s| !s.trim().is_empty()).unwrap_or(d.shortcut),
-        keep_running: settings.keep_running_in_background.unwrap_or(d.keep_running),
+        shortcut: settings
+            .shortcut
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(d.shortcut),
+        keep_running: settings
+            .keep_running_in_background
+            .unwrap_or(d.keep_running),
         show_tray: settings.show_tray_icon.unwrap_or(d.show_tray),
         launch_at_login: settings.launch_at_login.unwrap_or(d.launch_at_login),
     };
@@ -728,15 +882,21 @@ pub fn quick_open(app: AppHandle, root: String, task_id: Option<String>) {
 /// remembered for the next time it opens on the same monitor.
 #[tauri::command]
 pub fn quick_start_drag(app: AppHandle) {
-    let Some(w) = app.get_webview_window(QUICK_LABEL) else { return };
-    app.state::<BgState>().dragging.store(true, Ordering::Relaxed);
+    let Some(w) = app.get_webview_window(QUICK_LABEL) else {
+        return;
+    };
+    app.state::<BgState>()
+        .dragging
+        .store(true, Ordering::Relaxed);
     let _ = w.start_dragging();
 }
 
 /// Quick panel: forget the dragged position and centre the window again.
 #[tauri::command]
 pub fn quick_reset_position(app: AppHandle) {
-    let Some(w) = app.get_webview_window(QUICK_LABEL) else { return };
+    let Some(w) = app.get_webview_window(QUICK_LABEL) else {
+        return;
+    };
     *app.state::<BgState>().quick_pos.lock() = None;
     position_quick(&app, &w);
 }
@@ -749,15 +909,27 @@ mod tests {
 
     #[test]
     fn normalizes_shortcuts() {
-        assert_eq!(normalize_shortcut("Alt+Shift+Space").unwrap(), "Alt+Shift+Space");
+        assert_eq!(
+            normalize_shortcut("Alt+Shift+Space").unwrap(),
+            "Alt+Shift+Space"
+        );
         assert_eq!(normalize_shortcut("⌥⇧Space").unwrap(), "Alt+Shift+Space");
         assert_eq!(normalize_shortcut("⌥ Space").unwrap(), "Alt+Space");
-        assert_eq!(normalize_shortcut("shift+option+space").unwrap(), "Alt+Shift+Space");
+        assert_eq!(
+            normalize_shortcut("shift+option+space").unwrap(),
+            "Alt+Shift+Space"
+        );
         assert_eq!(normalize_shortcut("cmd+ctrl+k").unwrap(), "Ctrl+Cmd+K");
-        assert_eq!(normalize_shortcut("CmdOrCtrl+Shift+KeyT").unwrap(), "CmdOrCtrl+Shift+T");
+        assert_eq!(
+            normalize_shortcut("CmdOrCtrl+Shift+KeyT").unwrap(),
+            "CmdOrCtrl+Shift+T"
+        );
         assert_eq!(normalize_shortcut("Ctrl+Digit1").unwrap(), "Ctrl+1");
         assert_eq!(normalize_shortcut("F13").unwrap(), "F13");
-        assert_eq!(normalize_shortcut("  Super + Alt + Enter ").unwrap(), "Alt+Cmd+Enter");
+        assert_eq!(
+            normalize_shortcut("  Super + Alt + Enter ").unwrap(),
+            "Alt+Cmd+Enter"
+        );
     }
 
     #[test]
@@ -767,13 +939,19 @@ mod tests {
         assert!(normalize_shortcut("K").is_err(), "no modifier");
         assert!(normalize_shortcut("Alt+Shift").is_err(), "no key");
         assert!(normalize_shortcut("Alt+K+J").is_err(), "two keys");
-        assert!(normalize_shortcut("Alt+Alt+K").is_err(), "repeated modifier");
+        assert!(
+            normalize_shortcut("Alt+Alt+K").is_err(),
+            "repeated modifier"
+        );
         assert!(normalize_shortcut("Alt+Banana").is_err(), "unknown key");
     }
 
     #[test]
     fn default_shortcut_is_valid() {
-        assert_eq!(normalize_shortcut(DEFAULT_SHORTCUT).unwrap(), DEFAULT_SHORTCUT);
+        assert_eq!(
+            normalize_shortcut(DEFAULT_SHORTCUT).unwrap(),
+            DEFAULT_SHORTCUT
+        );
     }
 
     #[test]
@@ -788,11 +966,23 @@ mod tests {
               "app.showTrayIcon": "nope", // wrong type → default
             }"#,
         );
-        assert_eq!(s, BgSettings { shortcut: "⌘⇧K".into(), keep_running: false, show_tray: true, launch_at_login: true });
+        assert_eq!(
+            s,
+            BgSettings {
+                shortcut: "⌘⇧K".into(),
+                keep_running: false,
+                show_tray: true,
+                launch_at_login: true
+            }
+        );
     }
 
     fn recent(path: &str) -> RecentPath {
-        RecentPath { path: path.into(), last_used: 0, pinned: false }
+        RecentPath {
+            path: path.into(),
+            last_used: 0,
+            pinned: false,
+        }
     }
 
     #[test]
@@ -801,7 +991,15 @@ mod tests {
             {"id":"a","name":"Alpha","rootPath":"/w/alpha/","color":"#fff","panes":{}},
             {"id":"b","name":"","rootPath":"/w/beta","color":"#000"},
             {"id":"zombie","name":"Gone","rootPath":"/w/gone"}]}"##;
-        let out = merge_projects(Some(snap), &[recent("/w/alpha"), recent("/w/gamma/"), recent("/w/gamma"), recent("")]);
+        let out = merge_projects(
+            Some(snap),
+            &[
+                recent("/w/alpha"),
+                recent("/w/gamma/"),
+                recent("/w/gamma"),
+                recent(""),
+            ],
+        );
         let paths: Vec<&str> = out.iter().map(|p| p.path.as_str()).collect();
         assert_eq!(paths, ["/w/beta", "/w/alpha", "/w/gamma"]);
         assert_eq!(out[0].name, "beta");

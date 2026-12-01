@@ -1,0 +1,532 @@
+//! The tool registry: every board, queue, plan and agent operation an agent may run, described
+//! once (name, description, JSON schema, scope) and shared by the `tcon` CLI, the MCP server
+//! (`tcon mcp`) and the desktop app's socket. See `docs/agent-interface.md`.
+//!
+//! - [`Mode::File`] tools work straight on the `.tcon/` files, so they also run when the app
+//!   is closed. The app's file watcher shows their effect on the board at once.
+//! - [`Mode::Live`] tools need the running app (it owns the run queue and the agent terminals).
+//!   Without the app they fail with [`ToolError::NeedsApp`].
+//!
+//! Nothing here reads credentials, settings files outside the board, or runs shell commands.
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+mod audit;
+pub mod cli;
+pub mod doctor;
+mod file;
+#[cfg(unix)]
+pub mod ipc;
+pub mod mcp;
+mod schema;
+
+pub use audit::audit;
+pub use schema::validate;
+
+/// What a tool may do; shown in the docs and used by hosts that want to hide some scopes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    Read,
+    Write,
+    Agents,
+}
+
+impl Scope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Scope::Read => "read",
+            Scope::Write => "write",
+            Scope::Agents => "agents",
+        }
+    }
+}
+
+/// Where a tool runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// On the board files (works without the app).
+    File,
+    /// In the running desktop app.
+    Live,
+}
+
+#[derive(Debug)]
+pub struct Tool {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub scope: Scope,
+    pub mode: Mode,
+    /// Needs `confirm` set to the value named by [`Tool::confirm_with`].
+    pub destructive: bool,
+    pub schema: Value,
+}
+
+impl Tool {
+    /// The value `confirm` must have: the task id for task deletion, else the tool's own word.
+    pub fn confirm_with(&self, args: &Value) -> String {
+        match self.name {
+            "tasks_delete" => args["id"].as_str().unwrap_or("").to_string(),
+            "worktrees_clean" => "clean".into(),
+            _ => self.name.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolError {
+    Unknown(String),
+    Invalid(String),
+    /// A live tool without the app running.
+    NeedsApp(String),
+    Failed(String),
+}
+
+impl ToolError {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            ToolError::Unknown(_) => "unknown",
+            ToolError::Invalid(_) => "invalid",
+            ToolError::NeedsApp(_) => "needs-app",
+            ToolError::Failed(_) => "failed",
+        }
+    }
+    pub fn message(&self) -> &str {
+        match self {
+            ToolError::Unknown(m)
+            | ToolError::Invalid(m)
+            | ToolError::NeedsApp(m)
+            | ToolError::Failed(m) => m,
+        }
+    }
+    pub fn from_kind(kind: &str, message: String) -> Self {
+        match kind {
+            "unknown" => ToolError::Unknown(message),
+            "invalid" => ToolError::Invalid(message),
+            "needs-app" => ToolError::NeedsApp(message),
+            _ => ToolError::Failed(message),
+        }
+    }
+}
+
+impl std::fmt::Display for ToolError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+fn s() -> Value {
+    json!({"type": "string"})
+}
+fn strs() -> Value {
+    json!({"type": "array", "items": {"type": "string"}})
+}
+fn with(desc: &str, mut v: Value) -> Value {
+    v["description"] = json!(desc);
+    v
+}
+fn schema(props: Vec<(&str, Value)>, required: &[&str]) -> Value {
+    let mut p = Map::new();
+    p.insert(
+        "root".into(),
+        with(
+            "Project folder (default: the project of the current directory)",
+            s(),
+        ),
+    );
+    for (k, v) in props {
+        p.insert(k.into(), v);
+    }
+    json!({"type": "object", "properties": p, "required": required, "additionalProperties": false})
+}
+fn confirm_prop() -> (&'static str, Value) {
+    (
+        "confirm",
+        with(
+            "Destructive: repeat the target to confirm (task id, or `clean`)",
+            s(),
+        ),
+    )
+}
+
+fn tool(
+    name: &'static str,
+    description: &'static str,
+    scope: Scope,
+    mode: Mode,
+    schema: Value,
+) -> Tool {
+    Tool {
+        name,
+        description,
+        scope,
+        mode,
+        destructive: false,
+        schema,
+    }
+}
+
+/// Every tool, in the order docs and `tools/list` show them.
+pub fn registry() -> Vec<Tool> {
+    use Mode::{File, Live};
+    use Scope::{Agents, Read, Write};
+    let id = ("id", with("Task id, e.g. T-12", s()));
+    let ids = ("ids", with("Task ids, e.g. [\"T-12\", \"T-13\"]", strs()));
+    let patch_props = vec![
+        ("title", s()),
+        (
+            "status",
+            json!({"type": "string", "enum": ["inbox", "todo", "in-progress", "review", "done"]}),
+        ),
+        (
+            "priority",
+            json!({"type": "string", "enum": ["none", "low", "medium", "high", "urgent"]}),
+        ),
+        ("labels", strs()),
+        ("depends", with("Task ids that must finish first", strs())),
+        (
+            "agent",
+            with(
+                "idle | queued | planning | running | blocked | interrupted | limited | done | failed",
+                s(),
+            ),
+        ),
+        ("branch", s()),
+        (
+            "description",
+            with("Replaces the description (text above ## Plan)", s()),
+        ),
+        ("log", with("A line to append to the progress log", s())),
+    ];
+    let mut update_props = vec![id.clone()];
+    update_props.extend(patch_props);
+    let mut delete = tool(
+        "tasks_delete",
+        "Delete a task file. Needs confirm = the task id.",
+        Write,
+        File,
+        schema(vec![id.clone(), confirm_prop()], &["id", "confirm"]),
+    );
+    delete.destructive = true;
+    let mut clean = tool(
+        "worktrees_clean",
+        "Remove merged, clean tCon worktrees and branches (local and origin). Never touches unmerged or dirty work. Needs confirm = `clean`.",
+        Agents,
+        File,
+        schema(vec![confirm_prop()], &["confirm"]),
+    );
+    clean.destructive = true;
+    vec![
+        tool(
+            "tasks_list",
+            "List the tasks of a project (id, title, status, priority, agent, labels, depends).",
+            Read,
+            File,
+            schema(
+                vec![
+                    ("status", s()),
+                    ("agent", s()),
+                    ("label", s()),
+                    (
+                        "open",
+                        with("Only tasks that are not done", json!({"type": "boolean"})),
+                    ),
+                ],
+                &[],
+            ),
+        ),
+        tool(
+            "tasks_get",
+            "Read one task: frontmatter, description, plan, progress log and verification.",
+            Read,
+            File,
+            schema(vec![id.clone()], &["id"]),
+        ),
+        tool(
+            "tasks_create",
+            "Create a task (next free id). Default status is inbox.",
+            Write,
+            File,
+            schema(
+                vec![
+                    ("title", s()),
+                    ("description", s()),
+                    ("status", s()),
+                    ("priority", s()),
+                    ("labels", strs()),
+                ],
+                &["title"],
+            ),
+        ),
+        tool(
+            "tasks_update",
+            "Change fields of a task and optionally append a progress log line.",
+            Write,
+            File,
+            schema(update_props, &["id"]),
+        ),
+        tool(
+            "tasks_move",
+            "Move a task to a column (its status) at a position.",
+            Write,
+            File,
+            schema(
+                vec![
+                    id.clone(),
+                    (
+                        "column",
+                        with("inbox | todo | in-progress | review | done", s()),
+                    ),
+                    ("index", json!({"type": "integer"})),
+                ],
+                &["id", "column"],
+            ),
+        ),
+        tool(
+            "tasks_comment",
+            "Append a line to a task's progress log.",
+            Write,
+            File,
+            schema(vec![id.clone(), ("text", s())], &["id", "text"]),
+        ),
+        delete,
+        tool(
+            "queue_get",
+            "The run queue: waiting ids in start order, whether it is paused, and the agents running now.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "queue_add",
+            "Queue tasks for Claude agents and start them as slots free up. position: end | front | priority (default: the board's pickup position).",
+            Agents,
+            Live,
+            schema(
+                vec![
+                    ids.clone(),
+                    (
+                        "position",
+                        json!({"type": "string", "enum": ["end", "front", "priority"]}),
+                    ),
+                ],
+                &["ids"],
+            ),
+        ),
+        tool(
+            "queue_remove",
+            "Take queued tasks out of the run queue (they go back to idle).",
+            Agents,
+            Live,
+            schema(vec![ids.clone()], &["ids"]),
+        ),
+        tool(
+            "queue_reorder",
+            "Set the order of the run queue. Ids not listed keep their place after the listed ones.",
+            Agents,
+            Live,
+            schema(vec![ids.clone()], &["ids"]),
+        ),
+        tool(
+            "queue_pause",
+            "Stop the queue: running agents finish, no new ones start. Same as queue_stop_after_current.",
+            Agents,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "queue_stop_after_current",
+            "Let running agents finish, then start nothing new.",
+            Agents,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "queue_resume",
+            "Resume a paused queue and start waiting tasks.",
+            Agents,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "plan_create",
+            "Start the planner agent on tasks: it writes their plans and groups them into phases and streams.",
+            Agents,
+            Live,
+            schema(vec![ids.clone()], &["ids"]),
+        ),
+        tool(
+            "plan_get",
+            "List the plans of a project, or read one (phases, streams, status draft | approved).",
+            Read,
+            File,
+            schema(vec![("id", with("Plan id (omit to list)", s()))], &[]),
+        ),
+        tool(
+            "plan_approve",
+            "Approve a draft plan: its tasks move to Todo and its streams join the queue.",
+            Agents,
+            Live,
+            schema(vec![id.clone()], &["id"]),
+        ),
+        tool(
+            "agent_start",
+            "Start (or resume, or queue when all slots are busy) a Claude agent on a task.",
+            Agents,
+            Live,
+            schema(vec![id.clone()], &["id"]),
+        ),
+        tool(
+            "agent_stop",
+            "Stop the agent of a task (or take it out of the queue).",
+            Agents,
+            Live,
+            schema(vec![id.clone()], &["id"]),
+        ),
+        tool(
+            "agent_resume",
+            "Resume an interrupted or usage-limited agent, optionally with a prompt.",
+            Agents,
+            Live,
+            schema(vec![id.clone(), ("prompt", s())], &["id"]),
+        ),
+        tool(
+            "agent_status",
+            "Tasks with an active agent (queued, planning, running, blocked, interrupted, limited, failed).",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "board_settings_get",
+            "The board settings (run mode, max agents, isolation, review mode…).",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "board_settings_set",
+            "Change board settings. Pass only the keys to change, same names as board_settings_get.",
+            Write,
+            File,
+            schema(
+                vec![(
+                    "settings",
+                    with("Object of settings to change", json!({"type": "object"})),
+                )],
+                &["settings"],
+            ),
+        ),
+        tool(
+            "worktrees_list",
+            "tCon worktrees and tcon/* branches of a project with merged state and size.",
+            Read,
+            File,
+            schema(vec![("sizes", json!({"type": "boolean"}))], &[]),
+        ),
+        clean,
+        tool(
+            "skill_status",
+            "Version of the tcon-tasks skill in every Claude account.",
+            Read,
+            Live,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "skill_update",
+            "Update the tcon-tasks skill in every Claude account that has an older copy.",
+            Write,
+            Live,
+            schema(vec![], &[]),
+        ),
+    ]
+}
+
+pub fn find(name: &str) -> Option<Tool> {
+    registry().into_iter().find(|t| t.name == name)
+}
+
+/// The project folder of a call (`root`), canonicalized.
+pub fn root_of(args: &Value) -> Result<String, ToolError> {
+    let r = args["root"]
+        .as_str()
+        .filter(|r| !r.is_empty())
+        .ok_or_else(|| ToolError::Invalid("`root` (the project folder) is missing".into()))?;
+    let p = Path::new(r);
+    if !p.is_dir() {
+        return Err(ToolError::Invalid(format!("not a folder: {r}")));
+    }
+    Ok(p.canonicalize()
+        .map(|c| c.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| r.to_string()))
+}
+
+/// Walk up from `cwd` to the folder that holds `.tcon/` (or else the git top level).
+pub fn project_root(cwd: &Path) -> Option<String> {
+    let mut git = None;
+    for d in cwd.ancestors() {
+        if d.join(".tcon").is_dir() {
+            return Some(d.to_string_lossy().into_owned());
+        }
+        if git.is_none() && d.join(".git").exists() {
+            git = Some(d.to_string_lossy().into_owned());
+        }
+    }
+    git
+}
+
+/// Check the call (allowlisted tool, schema, `confirm` for destructive tools).
+pub fn check_call(name: &str, args: &Value) -> Result<Tool, ToolError> {
+    let tool = find(name).ok_or_else(|| ToolError::Unknown(format!("unknown tool: {name}")))?;
+    validate(&tool.schema, args).map_err(ToolError::Invalid)?;
+    if tool.destructive {
+        let want = tool.confirm_with(args);
+        if want.is_empty() || args["confirm"].as_str() != Some(want.as_str()) {
+            return Err(ToolError::Invalid(format!(
+                "{} is destructive: pass confirm = \"{}\"",
+                tool.name, want
+            )));
+        }
+    }
+    Ok(tool)
+}
+
+/// Run a call on this machine's files. Live tools fail with [`ToolError::NeedsApp`].
+/// `source` is written to the audit log ("cli", "mcp", "app").
+pub fn execute_file(name: &str, args: &Value, source: &str) -> Result<Value, ToolError> {
+    let result = check_call(name, args).and_then(|tool| {
+        if tool.mode == Mode::Live {
+            return Err(ToolError::NeedsApp(format!(
+                "{name} needs the tCon app: start tCon with this project open"
+            )));
+        }
+        file::run(name, args)
+    });
+    audit(source, name, args, result.as_ref().err());
+    result
+}
+
+#[cfg(test)]
+mod tests;
+
+/// Run a call the way the CLI and MCP server do: in the running app when there is one (it owns
+/// the queue and the agents), else on the files. Live tools without the app say so.
+pub fn invoke(name: &str, args: &Value, source: &str) -> Result<Value, ToolError> {
+    let tool = check_call(name, args)?;
+    #[cfg(unix)]
+    if let Some(dir) = ipc::run_dir() {
+        match ipc::call(&dir, name, args) {
+            Ok(v) => return Ok(v),
+            Err(ipc::CallError::Tool(e)) => return Err(e),
+            Err(ipc::CallError::Unavailable) => {}
+        }
+    }
+    if tool.mode == Mode::Live {
+        let e = ToolError::NeedsApp(format!(
+            "{name} needs the tCon app: start tCon with this project open"
+        ));
+        audit(source, name, args, Some(&e));
+        return Err(e);
+    }
+    execute_file(name, args, source)
+}

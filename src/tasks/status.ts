@@ -19,7 +19,10 @@ export const PHASE_LABEL: Record<Phase, string> = {
 
 const LOG_LINE = /^- (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) — (.*)$/;
 
-interface LogEntry { at: number; msg: string }
+interface LogEntry {
+  at: number;
+  msg: string;
+}
 
 export function logEntries(sections: string): LogEntry[] {
   const m = /(?:^|\n)## Progress log\s*\n([\s\S]*?)(?=\n## |$)/i.exec(sections);
@@ -53,7 +56,11 @@ export function taskPhase(task: Task): { phase: Phase; since: number | null } {
   const has = (re: RegExp) => run.some((e) => re.test(e.msg));
   if (task.agent === "done" || has(/^done\b/i)) return { phase: "done", since };
   if (has(/verif|tests? (pass|fail)|typecheck/i)) return { phase: "verifying", since };
-  if (has(/plan written|implement/i)) return { phase: sectionHasText(task.sections, "Verification") && has(/verif/i) ? "verifying" : "implementing", since };
+  if (has(/plan written|implement/i))
+    return {
+      phase: sectionHasText(task.sections, "Verification") && has(/verif/i) ? "verifying" : "implementing",
+      since,
+    };
   if (has(/^started\b|claimed/i)) return { phase: "planning", since };
   return { phase: "starting", since };
 }
@@ -74,7 +81,17 @@ export interface AgentEntry {
   paneKind: string | null;
 }
 
-const ACTIVE = new Set(["working", "blocked", "waiting", "planning", "queued", "interrupted", "limited", "failed", "detached"]);
+const ACTIVE = new Set([
+  "working",
+  "blocked",
+  "waiting",
+  "planning",
+  "queued",
+  "interrupted",
+  "limited",
+  "failed",
+  "detached",
+]);
 
 /** Every task with agent activity on every loaded board. Not a hook: call inside a selector. */
 export function collectAgents(): AgentEntry[] {
@@ -101,12 +118,26 @@ export function collectAgents(): AgentEntry[] {
         since,
         detail: pane?.msg || pane?.title || paneTitle || "",
         blockedAt: pane?.state === "blocked" ? (pane.blockedAt ?? pane.at) : null,
-        paneKind: pane?.state === "blocked" ? pane.kind ?? null : null,
+        paneKind: pane?.state === "blocked" ? (pane.kind ?? null) : null,
       });
     }
   }
-  const rank: Record<string, number> = { blocked: 0, limited: 1, failed: 2, interrupted: 3, working: 4, planning: 5, waiting: 6, detached: 7, queued: 8 };
-  return out.sort((a, b) => (rank[a.view.kind] ?? 9) - (rank[b.view.kind] ?? 9) || a.task.id.localeCompare(b.task.id, undefined, { numeric: true }));
+  const rank: Record<string, number> = {
+    blocked: 0,
+    limited: 1,
+    failed: 2,
+    interrupted: 3,
+    working: 4,
+    planning: 5,
+    waiting: 6,
+    detached: 7,
+    queued: 8,
+  };
+  return out.sort(
+    (a, b) =>
+      (rank[a.view.kind] ?? 9) - (rank[b.view.kind] ?? 9) ||
+      a.task.id.localeCompare(b.task.id, undefined, { numeric: true }),
+  );
 }
 
 export function summarize(list: AgentEntry[]) {

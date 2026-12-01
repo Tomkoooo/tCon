@@ -8,8 +8,6 @@ import { AccountChip } from "./AccountChip";
 import { confirmProjectEditors } from "./editor/editorActions";
 import { Icon } from "./icons";
 import { halfOf, insertIndex, startTabDrag } from "./workbench/tabDrag";
-import "../remote/hosts.css";
-import { STATE_LABEL, useHostOf } from "../remote/hosts";
 import { addToFolder, FolderButtons, folderMenuItems } from "./ProjectFolders";
 
 function useNow(intervalMs: number) {
@@ -49,19 +47,35 @@ export function TabBar() {
           <Tab key={id} project={projects[id]} />
         ))}
         {inactive.length > 0 && (
-          <button className="tab-section" onClick={() => setShowInactive(!showInactive)} title="Projects idle for 30 minutes or more">
+          <button
+            className="tab-section"
+            onClick={() => setShowInactive(!showInactive)}
+            title="Projects idle for 30 minutes or more"
+          >
             <Icon name={showInactive ? "chevronDown" : "chevronRight"} size={12} /> Inactive {inactive.length}
           </button>
         )}
         {showInactive && inactive.map((id) => <Tab key={id} project={projects[id]} />)}
-        <button className="icon-btn" title="Open project (⌘T)" aria-label="Open project" onClick={() => setModal({ kind: "newProject" })}>
+        <button
+          className="icon-btn"
+          title="Open project (⌘T)"
+          aria-label="Open project"
+          onClick={() => setModal({ kind: "newProject" })}
+        >
           <Icon name="plus" />
         </button>
         <div className="drag-region" data-tauri-drag-region style={{ flex: 1 }} />
       </div>
       <div className="tabbar-actions">
         <AccountChip />
-        <button className="icon-btn" title="Settings (⌘,)" aria-label="Settings" onClick={() => setModal({ kind: "profiles" })}><Icon name="gear" /></button>
+        <button
+          className="icon-btn"
+          title="Settings (⌘,)"
+          aria-label="Settings"
+          onClick={() => setModal({ kind: "profiles" })}
+        >
+          <Icon name="gear" />
+        </button>
       </div>
     </div>
   );
@@ -79,7 +93,6 @@ function Tab({ project }: { project: Project }) {
   const status = projectStatus(project, statuses);
   const profile = profiles.find((p) => p.id === project.profileId);
   const badge = project.accountLabel || profile?.name;
-  const host = useHostOf(project.rootPath);
   const paneCount = Object.keys(project.panes).length;
   const attention = Object.keys(project.panes).filter((id) => statuses[id]?.state === "blocked").length;
 
@@ -117,7 +130,11 @@ function Tab({ project }: { project: Project }) {
       "sep",
       { label: "New Claude Terminal", hint: "⇧⌘C", action: () => st.addTerminal(project.id, { claude: true }) },
       { label: "New Terminal", hint: "⇧⌘T", action: () => st.addTerminal(project.id, { claude: false }) },
-      { label: project.sidebarOpen ? "Hide Sidebar" : "Show Sidebar", hint: "⌘B", action: () => st.updateProject(project.id, { sidebarOpen: !project.sidebarOpen }) },
+      {
+        label: project.sidebarOpen ? "Hide Sidebar" : "Show Sidebar",
+        hint: "⌘B",
+        action: () => st.updateProject(project.id, { sidebarOpen: !project.sidebarOpen }),
+      },
       "sep",
       ...folderMenuItems(project),
       "sep",
@@ -169,15 +186,17 @@ function Tab({ project }: { project: Project }) {
           <span className="tab-name">{project.name}</span>
         )}
         {attention > 1 ? (
-          <span className="tab-count attn" title={`${attention} terminals need you`}>{attention}</span>
-        ) : paneCount > 1 && <span className="tab-count" title={`${paneCount} terminals`}>{paneCount}</span>}
-        {git?.dirty && <span className="tab-dirty" title="Uncommitted changes" />}
-        {host && (
-          <span className="tab-badge remote" title={`On ${host.name}: ${STATE_LABEL[host.state]}`}>
-            <span className={`host-dot ${host.state}`} />
-            {host.name}
+          <span className="tab-count attn" title={`${attention} terminals need you`}>
+            {attention}
           </span>
+        ) : (
+          paneCount > 1 && (
+            <span className="tab-count" title={`${paneCount} terminals`}>
+              {paneCount}
+            </span>
+          )
         )}
+        {git?.dirty && <span className="tab-dirty" title="Uncommitted changes" />}
         {badge && (
           <span className="tab-badge" style={{ ["--badge-color" as string]: profile?.color }}>
             {badge}
@@ -200,7 +219,14 @@ function Tab({ project }: { project: Project }) {
 export async function closeWithConfirm(project: Project) {
   const st = useWorkspace.getState();
   const busy = Object.keys(project.panes).some((id) => ["working", "blocked"].includes(st.statuses[id]?.state ?? ""));
-  if (busy && !(await ask(`"${project.name}" has an active Claude session. Close it anyway?`, { title: "Close project", kind: "warning" }))) return;
+  if (
+    busy &&
+    !(await ask(`"${project.name}" has an active Claude session. Close it anyway?`, {
+      title: "Close project",
+      kind: "warning",
+    }))
+  )
+    return;
   if (!(await confirmProjectEditors(project.id))) return;
   st.closeProject(project.id);
 }

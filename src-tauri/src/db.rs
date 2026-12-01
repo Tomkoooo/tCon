@@ -1,7 +1,7 @@
 //! SQLite persistence: workspace snapshot, recent paths, account profiles, settings.
 
 use parking_lot::Mutex;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -40,7 +40,13 @@ impl Db {
     }
 
     pub fn get_setting(&self, key: &str) -> anyhow::Result<Option<String>> {
-        Ok(self.0.lock().query_row("SELECT value FROM settings WHERE key=?1", [key], |r| r.get(0)).optional()?)
+        Ok(self
+            .0
+            .lock()
+            .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()?)
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> anyhow::Result<()> {
@@ -70,7 +76,9 @@ impl Db {
     }
 
     pub fn remove_recent(&self, path: &str) -> anyhow::Result<()> {
-        self.0.lock().execute("DELETE FROM recent_paths WHERE path=?1", [path])?;
+        self.0
+            .lock()
+            .execute("DELETE FROM recent_paths WHERE path=?1", [path])?;
         Ok(())
     }
 
@@ -78,7 +86,11 @@ impl Db {
         let conn = self.0.lock();
         let mut stmt = conn.prepare("SELECT path,last_used,pinned FROM recent_paths ORDER BY pinned DESC, last_used DESC LIMIT ?1")?;
         let rows = stmt.query_map([limit], |r| {
-            Ok(RecentPath { path: r.get(0)?, last_used: r.get(1)?, pinned: r.get::<_, i64>(2)? != 0 })
+            Ok(RecentPath {
+                path: r.get(0)?,
+                last_used: r.get(1)?,
+                pinned: r.get::<_, i64>(2)? != 0,
+            })
         })?;
         Ok(rows.filter_map(Result::ok).collect())
     }
@@ -88,7 +100,12 @@ impl Db {
         let mut stmt = conn.prepare("SELECT id,name,color,env_json FROM profiles ORDER BY name")?;
         let rows = stmt.query_map([], |r| {
             let env_json: String = r.get(3)?;
-            Ok(Profile { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, env: serde_json::from_str(&env_json).unwrap_or_default() })
+            Ok(Profile {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                color: r.get(2)?,
+                env: serde_json::from_str(&env_json).unwrap_or_default(),
+            })
         })?;
         Ok(rows.filter_map(Result::ok).collect())
     }
@@ -103,7 +120,9 @@ impl Db {
     }
 
     pub fn delete_profile(&self, id: &str) -> anyhow::Result<()> {
-        self.0.lock().execute("DELETE FROM profiles WHERE id=?1", [id])?;
+        self.0
+            .lock()
+            .execute("DELETE FROM profiles WHERE id=?1", [id])?;
         Ok(())
     }
 }
