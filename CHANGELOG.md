@@ -8,12 +8,15 @@ Each release's section becomes its GitHub release notes.
 ## [Unreleased]
 
 ### Added
+- **Command palette** (⇧⌘P): search every tCon command by name and run it; each row shows its keyboard shortcut, recently used commands come first.
 - **tCon Brand theme**, built from the new logo colors (navy, orange, crimson and sky blue). Pick it in Settings → Appearance.
 
 ### Changed
 - New app icon: the navy folder with the orange tab and the crimson prompt. It is the default in the app bundle, the Dock and the README. The old icon stays available as "Previous" in Settings → Appearance → App icon.
 
 ### Fixed
+- ⌘O (Switch Project) no longer turns the window blank with no way out except quitting; it opens the project switcher. "Tasks: Import Notes…" had the same problem and is fixed too.
+- Escape now closes the ⌘P / ⇧⌘F / ⌘O pickers even when the terminal or editor still has focus, and a picker that fails closes itself instead of blanking the app.
 - Shift+Enter in a terminal starts a new line in Claude Code again instead of sending the prompt.
 
 ## [0.3.0-alpha.2] - 2026-11-28

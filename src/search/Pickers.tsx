@@ -1,7 +1,8 @@
 // Keyboard pickers: ⌘P quick open (files by name), ⇧⌘F search in files, ⌘O switch project
-// (open and recent projects). Mounted once by App via <SearchHost />.
-import { useEffect, useMemo, useRef, useState } from "react";
+// (open and recent projects), ⇧⌘P command palette. Mounted once by App via <SearchHost />.
+import { Component, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 import { PALETTE, useWorkspace } from "../store/workspace";
@@ -10,9 +11,12 @@ import { requestReveal } from "../components/editor/reveal";
 import { FileIcon } from "../components/FileIcon";
 import { Icon } from "../components/icons";
 import { fuzzyFilter, type FuzzyMatch } from "./fuzzy";
+import { useDismiss } from "./useDismiss";
+import { COMMAND_MAP, COMMANDS, effectiveBindings, keyLabel } from "../commands";
+import { useTheming } from "../theming/store";
 import "./search.css";
 
-type Kind = "files" | "text" | "projects";
+type Kind = "files" | "text" | "projects" | "commands";
 export const useSearchUI = create<{ open: Kind | null; show(k: Kind): void; close(): void }>((set) => ({
   open: null,
   show: (k) => set({ open: k }),
@@ -81,16 +85,25 @@ function PickerShell<T>(props: {
   const close = useSearchUI((s) => s.close);
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Escape closes from anywhere, even when the terminal or editor kept focus.
+  useDismiss(close);
+  // autoFocus alone loses to xterm/CodeMirror refocusing themselves on the same keypress.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, []);
   useEffect(() => setActive(0), [props.items]);
   useEffect(() => {
     listRef.current?.querySelector(".pk-item.active")?.scrollIntoView({ block: "nearest" });
   }, [active]);
   return (
     <div className="pk-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="pk" role="dialog" aria-label={props.placeholder}>
+      <div className="pk" role="dialog" aria-modal="true" aria-label={props.placeholder}>
         <div className="pk-input-row">
           <Icon name="search" size={14} />
           <input
+            ref={inputRef}
             autoFocus
             className="pk-input"
             placeholder={props.placeholder}
@@ -98,11 +111,7 @@ function PickerShell<T>(props: {
             spellCheck={false}
             onChange={(e) => props.setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                close();
-              } else if (e.key === "ArrowDown") {
+              if (e.key === "ArrowDown") {
                 e.preventDefault();
                 setActive((a) => Math.min(a + 1, props.items.length - 1));
               } else if (e.key === "ArrowUp") {
@@ -297,8 +306,10 @@ interface ProjectItem { path: string; name: string; color: string | null; projec
 
 function ProjectSwitcher() {
   const close = useSearchUI((s) => s.close);
-  const projects = useWorkspace((s) => s.order.map((id) => s.projects[id]).filter(Boolean));
+  // useShallow: a fresh array from the selector on every call loops React 19 forever and blanks the app.
+  const projects = useWorkspace(useShallow((s) => s.order.map((id) => s.projects[id]).filter(Boolean)));
   const activeId = useWorkspace((s) => s.activeProjectId);
+  const dashboard = COMMAND_MAP.get("tasks.openDashboard");
   const [recent, setRecent] = useState<RecentPath[]>([]);
   const [query, setQuery] = useState("");
   useEffect(() => void api.recentList(100).then(setRecent).catch(() => setRecent([])), []);
@@ -322,7 +333,7 @@ function ProjectSwitcher() {
       setQuery={setQuery}
       items={items}
       empty="No matching projects"
-      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button></>}
+      status={<><kbd>↵</kbd> switch / open · <kbd>⌘↵</kbd> open with Claude · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useWorkspace.getState().setModal({ kind: "newProject" }); }}>Browse…</button>{dashboard && <> · <button className="pk-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); dashboard.run(); }}>Dashboard</button></>}</>}
       onPick={({ item }, e) => {
         close();
         const ws = useWorkspace.getState();
@@ -342,12 +353,89 @@ function ProjectSwitcher() {
   );
 }
 
-export function SearchHost() {
+// ---------------- ⇧⌘P command palette ----------------
+
+/** Commands that only make sense with arguments from a keybinding stay out of the palette. */
+const PALETTE_HIDDEN = new Set(["tcon.selectProject", "workbench.action.showCommands"]);
+let recentCommands: string[] = [];
+
+function CommandPalette() {
+  const close = useSearchUI((s) => s.close);
+  const userBindings = useTheming((s) => s.keybindings);
+  const [query, setQuery] = useState("");
+  const keys = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const b of effectiveBindings(userBindings)) if (!m.has(b.command)) m.set(b.command, keyLabel(b.key));
+    return m;
+  }, [userBindings]);
+  const items = useMemo(() => {
+    const rank = (id: string) => {
+      const i = recentCommands.indexOf(id);
+      return i < 0 ? Infinity : i;
+    };
+    const all = COMMANDS.filter((c) => !PALETTE_HIDDEN.has(c.id)).sort((a, b) => rank(a.id) - rank(b.id));
+    if (!query.trim()) return all.map((item) => ({ item, match: null as FuzzyMatch | null }));
+    return fuzzyFilter(all, query, (c) => c.title, 200);
+  }, [query]);
+  return (
+    <PickerShell
+      placeholder="Run a command"
+      query={query}
+      setQuery={setQuery}
+      items={items}
+      empty="No matching commands"
+      status={<><kbd>↵</kbd> run · <kbd>esc</kbd> close</>}
+      onPick={({ item }) => {
+        close();
+        recentCommands = [item.id, ...recentCommands.filter((x) => x !== item.id)].slice(0, 8);
+        item.run();
+      }}
+      render={({ item, match }) => (
+        <>
+          <span className="pk-name">{match ? <Marked text={item.title} positions={match.positions} /> : item.title}</span>
+          {recentCommands.includes(item.id) && !query && <span className="pk-dim">recently used</span>}
+          {keys.has(item.id) ? <kbd className="pk-key">{keys.get(item.id)}</kbd> : <span className="pk-key-none" />}
+        </>
+      )}
+    />
+  );
+}
+
+function Pickers() {
   const open = useSearchUI((s) => s.open);
   const hasProject = useWorkspace((s) => !!s.activeProjectId);
   if (open === "projects") return <ProjectSwitcher />;
+  if (open === "commands") return <CommandPalette />;
   if (!hasProject) return null;
   if (open === "files") return <QuickOpen />;
   if (open === "text") return <SearchInFiles />;
   return null;
+}
+
+/** A crash inside a picker closes the picker instead of unmounting the whole app. */
+class PickerBoundary extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("[tCon] picker crashed", error);
+    useSearchUI.getState().close();
+  }
+  componentDidUpdate() {
+    if (this.state.failed && useSearchUI.getState().open === null) this.setState({ failed: false });
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+export function SearchHost() {
+  // Subscribing here re-renders the boundary after a crash closed the picker, so it can reset.
+  useSearchUI((s) => s.open);
+  return (
+    <PickerBoundary>
+      <Pickers />
+    </PickerBoundary>
+  );
 }
