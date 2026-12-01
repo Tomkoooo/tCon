@@ -768,6 +768,23 @@ impl DeviceKey {
         }
     }
 
+    /// Rebuild a stored key (the desktop client keeps it in `~/.tcon/remote/hosts.json`).
+    pub fn from_secret(secret_b64: &str, counter: u64) -> Result<Self, AuthError> {
+        Ok(Self {
+            key: SigningKey::from_bytes(&decode32(secret_b64, "device key")?),
+            counter,
+        })
+    }
+
+    pub fn secret_b64(&self) -> String {
+        B64.encode(self.key.to_bytes())
+    }
+
+    /// The last counter this key signed; store it so a restarted client never goes back.
+    pub fn counter(&self) -> u64 {
+        self.counter
+    }
+
     pub fn public(&self) -> [u8; 32] {
         self.key.verifying_key().to_bytes()
     }
@@ -824,6 +841,17 @@ mod tests {
         host: HostIdentity,
         pm: PairingManager,
         store: DeviceStore,
+    }
+
+    #[test]
+    fn device_key_survives_a_restart() {
+        let mut k = DeviceKey::generate();
+        let host = HostIdentity::generate();
+        k.sign_request(&host.public(), b"x", T0);
+        let again = DeviceKey::from_secret(&k.secret_b64(), k.counter()).unwrap();
+        assert_eq!(again.public(), k.public());
+        assert_eq!(again.counter(), 1);
+        assert!(DeviceKey::from_secret("nope", 0).is_err());
     }
 
     fn rig() -> Rig {

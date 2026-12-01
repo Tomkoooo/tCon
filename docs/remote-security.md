@@ -81,7 +81,7 @@ Until the channel exists, the listener must stay on loopback. Pairing is only al
 |---|---|
 | `view` | Boards, agent status, task details. |
 | `tasks` | `view` + create, plan, start and stop tasks, answer agent prompts. |
-| `terminal` | `tasks` + raw pty access (code execution as you). |
+| `terminal` | `tasks` + raw pty access (code execution as you), and saving existing files in open projects (`fs_write_text`, for the [remote workspace](remote-client.md)). |
 
 The host decides the scope per request type through the T-40 command allowlist; commands not on the
 list do not exist remotely. File access only inside project roots.

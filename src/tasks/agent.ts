@@ -37,9 +37,24 @@ import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 import { installToolBridge } from "./toolBridge";
+import { isRemotePath } from "../remote/paths";
+import { remoteAgents } from "../remote/agents";
 import { AND, cdOrElse, group, isWindows, shq } from "../shellSyntax";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
+
+/** A project on another tCon (T-44): its host runs the agents. Hand the action over and reload. */
+async function onHost(root: string, run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run();
+    return true;
+  } catch (e) {
+    useTasks.getState().setNotice(`The host refused: ${e instanceof Error ? e.message : String(e)}`, true);
+    return false;
+  } finally {
+    void useTasks.getState().load(root);
+  }
+}
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Agents work behind the scenes: their terminals open in the background, grouped under "Agents". */
@@ -232,6 +247,8 @@ export interface QueuePreviewView {
 /** What the queue panel shows: why each queued task waits, the start groups, plan phases.
  *  Decided by the agent engine (crates/tcon-core/src/agent/schedule.rs). */
 export async function queuePreview(root: string, state: BoardState): Promise<QueuePreviewView> {
+  // The host decides for a remote board; show the plain queue order.
+  if (isRemotePath(root)) return { order: queueOrder(state), waiting: new Map(), groups: [], phases: new Map() };
   const p = await tasksApi.queuePreview(trim(root), runningIds(state));
   return {
     order: p.order,
@@ -551,6 +568,11 @@ export function chunk<T>(items: T[], n: number): T[][] {
  *  doesn't wait for a free slot (planners only edit the task files). */
 export async function planTasks(root: string, ids: string[]): Promise<number> {
   root = trim(root);
+  if (isRemotePath(root)) {
+    let n = 0;
+    for (const id of ids) if (await onHost(root, () => remoteAgents.start(root, id, "plan"))) n++;
+    return n;
+  }
   const store = useTasks.getState();
   await store.load(root);
   const state = useTasks.getState().boards[root]?.state;
@@ -619,6 +641,10 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
 /** "Let Claude work on this": start now, or queue when the board's agent limit is reached. */
 export async function startAgent(root: string, id: string): Promise<void> {
   root = trim(root);
+  if (isRemotePath(root)) {
+    await onHost(root, () => remoteAgents.start(root, id));
+    return;
+  }
   const store = useTasks.getState();
   await store.load(root);
   const state = useTasks.getState().boards[root]?.state;
@@ -699,6 +725,10 @@ export async function resumeQueue(root: string): Promise<void> {
 /** Start exactly one queued task, then stay stopped. */
 export async function startNextOnly(root: string): Promise<void> {
   root = trim(root);
+  if (isRemotePath(root)) {
+    await onHost(root, () => remoteAgents.pump(root, true));
+    return;
+  }
   oneShot.add(root);
   if (!useTasks.getState().boards[root]?.state?.board.settings.paused)
     await useTasks.getState().saveSettings(root, { paused: true });
@@ -719,7 +749,9 @@ export async function stopAllNow(root: string): Promise<void> {
 
 /** Roots of loaded boards (for the global stop / resume). */
 export const boardRoots = () =>
-  Object.keys(useTasks.getState().boards).filter((r) => useTasks.getState().boards[r]?.state && projectForRoot(r));
+  Object.keys(useTasks.getState().boards).filter(
+    (r) => useTasks.getState().boards[r]?.state && projectForRoot(r) && !isRemotePath(r),
+  );
 
 /** Notify once a stopped queue has drained, or when all queued work is finished. */
 const hadWork = new Set<string>();
@@ -741,6 +773,10 @@ function checkDrained(root: string, state: BoardState) {
 
 export async function stopAgent(root: string, id: string, opts: { pump?: boolean } = {}): Promise<void> {
   root = trim(root);
+  if (isRemotePath(root)) {
+    await onHost(root, () => remoteAgents.stop(root, id));
+    return;
+  }
   const task = taskById(root, id);
   if (!task) return;
   const pane = livePane(task);
@@ -965,6 +1001,8 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
 const pumping = new Set<string>();
 export async function pumpQueue(root: string): Promise<void> {
   root = trim(root);
+  // The host pumps its own queue whenever its board changes (T-44).
+  if (isRemotePath(root)) return;
   if (pumping.has(root)) return;
   pumping.add(root);
   try {
@@ -1030,6 +1068,7 @@ const MAX_RETRIES = 3;
 /** Continue an agent's own Claude session in a new pane (`claude --resume <session>`). */
 export async function resumeAgent(root: string, id: string, why = "Resumed", customPrompt?: string): Promise<boolean> {
   root = trim(root);
+  if (isRemotePath(root)) return onHost(root, () => remoteAgents.resume(root, id, customPrompt));
   const key = keyOf(root, id);
   if (busyKeys.has(key)) return false;
   const task = taskById(root, id);
@@ -1092,7 +1131,7 @@ async function onNetworkBack() {
   }
   for (const root of Object.keys(useTasks.getState().boards)) {
     const st = useTasks.getState().boards[root]?.state;
-    if (st) offerResume(root, st);
+    if (st && !isRemotePath(root)) offerResume(root, st);
     void pumpQueue(root);
   }
 }
@@ -1100,7 +1139,7 @@ async function onNetworkBack() {
 /** Mark agents whose tCon pane is gone (closed, exited, app restarted). Agents with a session
  *  become `interrupted` (resumable); an error exit is retried with backoff. */
 async function reapDeadAgents(root: string) {
-  if (!useWorkspace.getState().loaded) return;
+  if (!useWorkspace.getState().loaded || isRemotePath(root)) return;
   const state = useTasks.getState().boards[root]?.state;
   if (!state || !projectForRoot(root)) return;
   let changed = false;
@@ -1290,7 +1329,7 @@ async function onAccountSwitch(prevConfig: string | null) {
   for (const root of Object.keys(useTasks.getState().boards)) {
     const st = useTasks.getState().boards[root]?.state;
     const project = projectForRoot(root);
-    if (!st || !project) continue;
+    if (!st || !project || isRemotePath(root)) continue;
     let moved = false;
     for (const t of st.tasks) {
       if ((t.agent !== "limited" && t.agent !== "interrupted") || !isSessionId(t.session)) continue;
@@ -1356,6 +1395,8 @@ export function installAgentRuntime(): () => void {
   void checkOnline();
 
   const offLoad = onBoardLoaded((root, prev, next) => {
+    // A board on another tCon (T-44): its host runs the queue, reaping and notifications.
+    if (isRemotePath(root)) return;
     // Never on the first load of a board.
     if (prev && projectForRoot(root)) {
       const before = new Map(prev.tasks.map((t) => [t.id, t.status]));

@@ -1,5 +1,6 @@
 // Typed wrappers for the task board commands (src-tauri/src/tasks.rs).
 import { invoke } from "../transport";
+import { isRemotePath } from "../remote/paths";
 import type { ProjectOverview } from "./overview";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
@@ -125,7 +126,9 @@ export const tasksApi = {
     invoke<string>("task_integrate_land", { root, branch, target, title }),
   integratePrState: (root: string, branch: string) => invoke<string>("task_integrate_pr_state", { root, branch }),
   /** Read-only overview of every given project root (the dashboard). */
-  overview: (roots: string[]) => invoke<ProjectOverview[]>("tasks_overview", { roots }),
+  // Projects on another tCon (T-44) aren't in the local overview (one call can't span machines).
+  overview: (roots: string[]) =>
+    invoke<ProjectOverview[]>("tasks_overview", { roots: roots.filter((r) => !isRemotePath(r)) }),
   // ---- agent engine decisions (src-tauri/src/agent_engine.rs, crates/tcon-core/src/agent) ----
   /** What may start now. `running` = ids whose agent has a live terminal in this app. */
   schedule: (root: string, running: string[], oneShot: boolean) =>

@@ -101,6 +101,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Claude accounts: add, log in, switch, usage | UI only: they need a browser login and the system keychain, which the registry never touches |
 | Reload Tasks | not needed: file tools always read the files |
 | Settings → Remote: allow remote control, pair and approve devices, revoke, Disconnect all, keep awake | UI only: approving a device has to be a person at the host (docs/remote-security.md). A paired device itself reaches boards and agents through the host API (docs/host-api.md) |
+| Settings → Remote hosts: pair with another tCon, open its projects | UI only: pairing is completed by a person approving on the host. Agents reach that host's boards and agents through its own CLI/MCP or the host API (docs/remote-client.md) |
 
 Nothing in the list is marked "to be removed".
 

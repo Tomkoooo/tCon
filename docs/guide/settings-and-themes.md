@@ -45,6 +45,17 @@ If a file has an error, Settings shows it and tCon keeps the last good version.
 
 Details: [Remote access: security model](../remote-security.md) and [Host HTTP API](../host-api.md).
 
+## Remote hosts
+
+**Settings → Remote hosts** is the other side: open a project that lives on another tCon (your main computer) and work in it from here.
+
+- **Connect to a host:** on the other computer create a pairing link (Settings → Remote), then enter its address and the link here and approve this computer there. Pick *Terminal* access there if you want to save files from here.
+- **Open project…** lists the projects open on the host. The tab shows the host's name and a status dot; the status bar shows the latency.
+- Files, source control, search and the board work as if the project were local. Claude sessions and terminals stay on the host: the terminal area shows the host's agents and, with Terminal access, their recent output.
+- Not yet: new terminals on the host, git changes and new files from here, the built-in browser reaching the host's `localhost`.
+
+Details: [Remote workspace](../remote-client.md).
+
 ## Updates
 
 tCon checks GitHub releases shortly after launch and every 6 hours. Downloads are signature-checked before they install.

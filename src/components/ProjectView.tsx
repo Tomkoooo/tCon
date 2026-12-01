@@ -5,6 +5,8 @@ import { Sidebar } from "./sidebar/Sidebar";
 import { ActivityBar } from "./workbench/ActivityBar";
 import { EditorArea } from "./workbench/EditorArea";
 import { TerminalPanel } from "./workbench/TerminalPanel";
+import { RemoteProjectPanel } from "./RemoteProjectPanel";
+import { isRemotePath } from "../remote/paths";
 import { dragResize } from "./workbench/drag";
 import "./workbench/workbench.css";
 
@@ -87,7 +89,11 @@ export function ProjectView({ project }: { project: Project }) {
           }}
           onMouseDown={() => setFocusArea(project.id, "terminal")}
         >
-          <TerminalPanel project={project} />
+          {isRemotePath(project.rootPath) ? (
+            <RemoteProjectPanel project={project} />
+          ) : (
+            <TerminalPanel project={project} />
+          )}
         </div>
       </div>
     </div>
