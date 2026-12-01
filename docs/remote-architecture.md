@@ -42,9 +42,12 @@ few". Rules:
 Arguments and results are the same camelCase JSON the frontend already sends to `invoke`, so a
 remote `invoke` needs no mapping.
 
-Status: the allowlist is read-only (fs list/read, project files/search, git reads). Host mode in the
-desktop app (T-42) offers it to paired devices with the `view` scope next to tcon-host's board and agent
-commands, with every path confined to a project open in the window (`Desktop::extra_scope` / `call`).
+Status: the allowlist is reads (fs list/read, project files/search, git reads) plus one write,
+`fs_write_text` (`REMOTE_WRITE_COMMANDS`), which needs the `terminal` scope: a device that may type into
+terminals may as well save a file, and the remote workspace (T-44, `docs/remote-client.md`) needs it to edit.
+Host mode in the desktop app (T-42) offers the reads to paired devices with the `view` scope next to
+tcon-host's board and agent commands, with every path confined to a project open in the window
+(`Desktop::extra_scope` / `call`); that check needs the path to exist, so devices can't create files.
 
 ## Terminals
 

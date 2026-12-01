@@ -84,6 +84,11 @@ export const COMMANDS: Command[] = [
   { id: "tcon.refresh", title: "Refresh Files and Git Status", run: () => refreshWorkspace(proj()?.rootPath) },
   { id: "tcon.openSettings", title: "Settings", run: () => ws().setModal({ kind: "profiles" }) },
   {
+    id: "tcon.connectRemoteHost",
+    title: "Remote: Connect to Host…",
+    run: () => ws().setModal({ kind: "profiles", section: "remote-hosts" }),
+  },
+  {
     id: "tcon.manageAccounts",
     title: "Manage Claude Accounts…",
     run: () => ws().setModal({ kind: "profiles", section: "accounts" }),

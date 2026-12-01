@@ -52,7 +52,7 @@ impl Desktop for DesktopBackend {
     }
 
     fn extra_scope(&self, cmd: &str) -> Option<Scope> {
-        super::is_remote_command(cmd).then_some(Scope::View)
+        super::remote_scope(cmd)
     }
 
     fn call(&self, cmd: &str, args: Value) -> BoxFuture<Result<Value, String>> {

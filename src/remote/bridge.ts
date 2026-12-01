@@ -11,6 +11,7 @@ import { useTasks } from "../tasks/store";
 import { useWorkspace } from "../store/workspace";
 import { planTasks, pumpQueue, resumeAgent, startAgent, startNextOnly, stopAgent } from "../tasks/agent";
 import { remoteApi, type RemoteStatus } from "./api";
+import { isRemotePath } from "./paths";
 
 export const REMOTE_ENABLED_KEY = "remote.enabled";
 export const REMOTE_BIND_KEY = "remote.bind";
@@ -102,7 +103,10 @@ export function useRemoteBridge() {
 
     let roots = "";
     const syncProjects = () => {
-      const list = Object.values(useWorkspace.getState().projects).map((p) => p.rootPath);
+      // Projects that live on another tCon (T-44) aren't this machine's to share.
+      const list = Object.values(useWorkspace.getState().projects)
+        .map((p) => p.rootPath)
+        .filter((r) => !isRemotePath(r));
       const key = JSON.stringify(list);
       if (key === roots) return;
       roots = key;

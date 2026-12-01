@@ -24,6 +24,13 @@ tauri-build = { version = "2", features = [] }
 tcon-core = { path = "../crates/tcon-core" }
 # Host mode (src/remote.rs): the desktop embeds the same server as the headless host.
 tcon-host = { path = "../crates/tcon-host" }
+# Remote workspace client (src/remote/client.rs): HTTP + SSE to another tCon's host mode.
+# Same reqwest as tauri-plugin-updater; the webview itself never opens connections (CSP).
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+tokio = { version = "1", features = ["time", "macros", "sync"] }
+# TLS for https hosts: the same ring provider the updater installs.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # unstable: Window::add_child for the built-in browser; devtools: its Web Inspector in release builds.
 tauri = { version = "2", features = ["unstable", "devtools", "tray-icon"] }
 tauri-plugin-opener = "2"

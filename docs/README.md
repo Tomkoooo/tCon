@@ -54,6 +54,7 @@ Pick the guide that fits what you want to do. Every page starts with what you wi
 | [Glossary](guide/glossary.md) | Terms used across the docs |
 | [Remote architecture](remote-architecture.md) | Early design of the command surface and transports |
 | [Remote security](remote-security.md) | Pairing and scope prototype |
+| [Remote workspace](remote-client.md) | Open a project that lives on another tCon |
 | [Remote connectivity](remote-connectivity.md) | WebRTC NAT probe and relay prototype |
 | [Tailscale access](remote-tailscale.md) | Reaching a host over a tailnet |
 | [Relay hosting](relay-hosting.md) | Running a relay |

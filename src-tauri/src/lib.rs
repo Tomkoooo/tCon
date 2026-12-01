@@ -233,6 +233,8 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             app.manage(Db::open(&dir)?);
+            // Remote workspace client (T-44): projects that live on another tCon.
+            app.manage(remote::client::ClientState::new(app.handle().clone()));
             app.set_menu(build_menu(app.handle())?)?;
             background::setup(app.handle())?;
             // `tcon` CLI / MCP socket (kept for the app's lifetime).
@@ -399,6 +401,13 @@ pub fn run() {
                 remote::host::remote_forget,
                 remote::host::remote_disconnect_all,
                 remote::host::keepawake_set,
+                remote::client::remote_call,
+                remote::client::remote_hosts,
+                remote::client::remote_host_pair,
+                remote::client::remote_host_connect,
+                remote::client::remote_host_disconnect,
+                remote::client::remote_host_forget,
+                remote::client::remote_host_projects,
             ],
         )))
         .build(context)
@@ -407,6 +416,9 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 tasks::mark_closing();
                 remote::host::shutdown(app);
+                if let Some(c) = app.try_state::<remote::client::ClientState>() {
+                    c.0.shutdown();
+                }
                 app.state::<PtyManager>().kill_all();
             }
             // Dock icon clicked while the main window is hidden.
