@@ -34,15 +34,19 @@ function useBackendEvents() {
         const prev = st.statuses[payload.paneId]?.state;
         st.setProgramStatus(payload.paneId, payload.status);
         const next = payload.status.state;
-        if (next !== prev && (next === "blocked" || next === "done" || next === "error")) void notifyPaneStatus(payload.paneId, payload.status);
+        if (next !== prev && (next === "blocked" || next === "done" || next === "error"))
+          void notifyPaneStatus(payload.paneId, payload.status);
       }),
     );
     unsubs.push(
-      listen<{ paneId: string; code: number | null }>("pane-exit", ({ payload }) => useWorkspace.getState().setExited(payload.paneId, payload.code)),
+      listen<{ paneId: string; code: number | null }>("pane-exit", ({ payload }) =>
+        useWorkspace.getState().setExited(payload.paneId, payload.code),
+      ),
     );
     unsubs.push(
       listen<FsChangedEvent>("fs-changed", ({ payload }) => {
-        for (const p of Object.values(useWorkspace.getState().projects)) if (p.rootPath === payload.root) scheduleGitRefresh(p.id);
+        for (const p of Object.values(useWorkspace.getState().projects))
+          if (p.rootPath === payload.root) scheduleGitRefresh(p.id);
       }),
     );
     const offRefresh = onRefresh(null, () => {
@@ -85,7 +89,9 @@ function useGitPolling() {
 function useDockBadge() {
   const blocked = useWorkspace((s) => Object.values(s.statuses).filter((x) => x.state === "blocked").length);
   useEffect(() => {
-    getCurrentWindow().setBadgeCount(blocked > 0 ? blocked : undefined).catch(() => {});
+    getCurrentWindow()
+      .setBadgeCount(blocked > 0 ? blocked : undefined)
+      .catch(() => {});
   }, [blocked]);
 }
 

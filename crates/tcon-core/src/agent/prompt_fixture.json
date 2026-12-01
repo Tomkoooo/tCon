@@ -1,0 +1,71 @@
+[
+  {
+    "name": "work",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-7",
+        "title": "Fix the  login\n redirect \"loop\""
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Work on tCon task T-7 (\"Fix the login redirect \"loop\"\") with the tcon-tasks skill: read /work/my proj/.tcon/protocol/work.md and follow it. The task file is /work/my proj/.tcon/tasks/T-7.md. Commit message prefix: \"T-7:\". If you need a decision from me, set agent: blocked and ask me here."
+  },
+  {
+    "name": "work-worktree",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-12",
+        "title": "Add it's  thing"
+      }
+    ],
+    "root": "/work/my proj",
+    "wt": {
+      "path": "/home/u/.tcon/worktrees/p-1/T-12",
+      "branch": "tcon/T-12",
+      "base": "main"
+    },
+    "expected": "Work on tCon task T-12 (\"Add it's thing\") with the tcon-tasks skill: read /work/my proj/.tcon/protocol/work.md and follow it. You are in a separate git worktree at /home/u/.tcon/worktrees/p-1/T-12 on branch tcon/T-12 (from main); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at /work/my proj/.tcon/tasks/T-12.md. Commit message prefix: \"T-12:\". If you need a decision from me, set agent: blocked and ask me here."
+  },
+  {
+    "name": "plan-one",
+    "kind": "plan",
+    "tasks": [
+      {
+        "id": "T-3",
+        "title": "Plan me"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Triage and plan (no code changes, no commits) these tCon tasks in /work/my proj: T-3 (\"Plan me\"); task files are /work/my proj/.tcon/tasks/<id>.md. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/triage.md and follow it."
+  },
+  {
+    "name": "plan-many",
+    "kind": "plan",
+    "tasks": [
+      {
+        "id": "T-3",
+        "title": "A"
+      },
+      {
+        "id": "T-4",
+        "title": "B\tc"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Triage and plan (no code changes, no commits) these tCon tasks in /work/my proj: T-3 (\"A\"), T-4 (\"B c\"); task files are /work/my proj/.tcon/tasks/<id>.md. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/triage.md and follow it. Several agents will work these at once: plan them as one batch."
+  },
+  {
+    "name": "resume",
+    "kind": "resume",
+    "tasks": [
+      {
+        "id": "T-9",
+        "title": "x"
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Continue tCon task T-9: check its ## Progress log in /work/my proj/.tcon/tasks/T-9.md and the git state, then carry on with the protocol you were following."
+  }
+]

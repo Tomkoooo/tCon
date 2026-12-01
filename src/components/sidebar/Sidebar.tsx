@@ -21,7 +21,12 @@ export interface SidebarProps {
 export function Sidebar({ root, gitStatus, tab, onOpenFile, onOpenDiff }: SidebarProps) {
   // Keep a tab mounted once it has been shown so its state (expanded folders,
   // loaded log) survives tab switches.
-  const [mounted, setMounted] = useState<Record<SidebarTab, boolean>>({ files: tab === "files", git: tab === "git", tasks: tab === "tasks", browser: tab === "browser" });
+  const [mounted, setMounted] = useState<Record<SidebarTab, boolean>>({
+    files: tab === "files",
+    git: tab === "git",
+    tasks: tab === "tasks",
+    browser: tab === "browser",
+  });
   useEffect(() => {
     setMounted((m) => (m[tab] ? m : { ...m, [tab]: true }));
   }, [tab]);
@@ -34,7 +39,13 @@ export function Sidebar({ root, gitStatus, tab, onOpenFile, onOpenDiff }: Sideba
         {tab === "files" ? "Explorer" : tab === "tasks" ? "Tasks" : tab === "browser" ? "Browser" : "Source Control"}
         {tab === "git" && changeCount > 0 && <span className="sb-count">{changeCount}</span>}
         {tab === "git" && (
-          <button className="sb-icon-btn" style={{ marginLeft: "auto" }} title="Refresh" aria-label="Refresh" onClick={() => refreshWorkspace(root)}>
+          <button
+            className="sb-icon-btn"
+            style={{ marginLeft: "auto" }}
+            title="Refresh"
+            aria-label="Refresh"
+            onClick={() => refreshWorkspace(root)}
+          >
             <Icon name="refresh" />
           </button>
         )}
@@ -49,7 +60,12 @@ export function Sidebar({ root, gitStatus, tab, onOpenFile, onOpenDiff }: Sideba
         )}
         {(mounted.git || tab === "git") && (
           <div className="sb-pane" hidden={tab !== "git"}>
-            <GitPanel root={root} gitStatus={gitStatus} onOpenDiff={onOpenDiff} onOpenFile={(p) => onOpenFile(p, false)} />
+            <GitPanel
+              root={root}
+              gitStatus={gitStatus}
+              onOpenDiff={onOpenDiff}
+              onOpenFile={(p) => onOpenFile(p, false)}
+            />
             <TasksSection root={root} />
           </div>
         )}

@@ -1,7 +1,7 @@
 // Usage reserve: how much of the Claude 5-hour / weekly usage limit automation must leave
 // alone. Pure functions (no stores, no Tauri) so they can be unit tested: tests/usageBudget.test.ts.
 // Times are milliseconds since the epoch.
-import { usageCurrent, type AccountUsageByWindow, type UsageWindow } from "./accountRotation.ts";
+import { formatReset, usageCurrent, type AccountUsageByWindow, type UsageWindow } from "./accountRotation.ts";
 
 /** Percent of each limit to keep free; 0 = no reserve (automation may use everything). */
 export interface UsageReserve {
@@ -21,6 +21,8 @@ export interface BudgetCheck {
 
 const clampPct = (n: number) => (Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);
 const LABEL: Record<UsageWindow, string> = { session: "5h", weekly: "Weekly" };
+/** A reading can't describe a window that has rolled over since: at most this old. */
+const MAX_AGE: Record<UsageWindow, number> = { session: 5 * 60 * 60 * 1000, weekly: 7 * 24 * 60 * 60 * 1000 };
 
 /**
  * Is the account over the point where automation should stop? Uses the latest usage warning
@@ -31,9 +33,15 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
   for (const w of ["session", "weekly"] as UsageWindow[]) {
     const keep = clampPct(reserve[w]);
     const u = usage?.[w];
-    if (!keep || !u || !usageCurrent(u, now) || u.percent === null) continue;
+    if (!keep || !u || !usageCurrent(u, now) || u.percent === null || now - u.at > MAX_AGE[w]) continue;
     if (u.percent >= 100 - keep) {
-      const cand: BudgetCheck = { blocked: true, resetAt: u.resetAt, window: w, reason: `${LABEL[w]} usage ${u.percent}% — ${keep}% kept in reserve` };
+      const seen = u.at ? ` (seen ${formatReset(u.at, now)})` : "";
+      const cand: BudgetCheck = {
+        blocked: true,
+        resetAt: u.resetAt,
+        window: w,
+        reason: `${LABEL[w]} usage ${u.percent}%${seen} — ${keep}% kept in reserve`,
+      };
       // Several windows over budget: wait for the one that resets last.
       if (!hit || (cand.resetAt ?? Infinity) > (hit.resetAt ?? Infinity)) hit = cand;
     }
@@ -43,7 +51,10 @@ export function checkBudget(reserve: UsageReserve, usage: AccountUsageByWindow |
 
 /** Board value (-1 = use the global one) → effective reserve. */
 export function effectiveReserve(board: { session: number; weekly: number }, global: UsageReserve): UsageReserve {
-  return { session: board.session < 0 ? global.session : board.session, weekly: board.weekly < 0 ? global.weekly : board.weekly };
+  return {
+    session: board.session < 0 ? global.session : board.session,
+    weekly: board.weekly < 0 ? global.weekly : board.weekly,
+  };
 }
 
 /** Board choice ("global" | "on" | "off") → whether to continue after the reset. */

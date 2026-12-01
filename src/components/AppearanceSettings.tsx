@@ -25,7 +25,17 @@ export function openConfigInEditor(name: string) {
   st.openEditor(id, `${dir}/${name}`);
 }
 
-function ThemeSelect({ value, onChange, themes, filter }: { value: string; onChange(v: string): void; themes: ThemeEntry[]; filter?: (t: ThemeEntry) => boolean }) {
+function ThemeSelect({
+  value,
+  onChange,
+  themes,
+  filter,
+}: {
+  value: string;
+  onChange(v: string): void;
+  themes: ThemeEntry[];
+  filter?: (t: ThemeEntry) => boolean;
+}) {
   const list = filter ? themes.filter(filter) : themes;
   const groups = useMemo(() => {
     const m = new Map<string, ThemeEntry[]>();
@@ -39,7 +49,9 @@ function ThemeSelect({ value, onChange, themes, filter }: { value: string; onCha
       {groups.map(([source, items]) => (
         <optgroup key={source} label={source}>
           {items.map((t) => (
-            <option key={t.id} value={t.id}>{t.label}</option>
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
           ))}
         </optgroup>
       ))}
@@ -47,7 +59,21 @@ function ThemeSelect({ value, onChange, themes, filter }: { value: string; onCha
   );
 }
 
-function NumberSetting({ k, fallback, min, max, step = 1, unit }: { k: string; fallback: number; min?: number; max?: number; step?: number; unit?: string }) {
+function NumberSetting({
+  k,
+  fallback,
+  min,
+  max,
+  step = 1,
+  unit,
+}: {
+  k: string;
+  fallback: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+}) {
   const [v, set] = useSetting<number>(k, fallback);
   return (
     <span className="row" style={{ gap: 6 }}>
@@ -60,7 +86,8 @@ function NumberSetting({ k, fallback, min, max, step = 1, unit }: { k: string; f
         value={String(v)}
         onCommit={(s) => {
           const n = Number(s);
-          if (s.trim() && isFinite(n)) set(min !== undefined || max !== undefined ? Math.min(max ?? n, Math.max(min ?? n, n)) : n);
+          if (s.trim() && isFinite(n))
+            set(min !== undefined || max !== undefined ? Math.min(max ?? n, Math.max(min ?? n, n)) : n);
         }}
       />
       {unit && <span className="hint">{unit}</span>}
@@ -90,44 +117,73 @@ export function AppearanceSection() {
       title="Appearance"
       description={
         <>
-          {catalog.colorThemes.length} color and {catalog.iconThemes.length} icon themes found in VS Code, Cursor, VSCodium, Windsurf
-          and <code>~/.tcon/themes</code>.
+          {catalog.colorThemes.length} color and {catalog.iconThemes.length} icon themes found in VS Code, Cursor,
+          VSCodium, Windsurf and <code>~/.tcon/themes</code>.
         </>
       }
     >
       {errs.map((e) => (
-        <div key={e} className="settings-error">{e}</div>
+        <div key={e} className="settings-error">
+          {e}
+        </div>
       ))}
       <SettingsGroup title="Theme" />
-      <SettingRow label="Follow system appearance" description="Switch between a light and a dark theme with macOS." settingKey="window.autoDetectColorScheme" keywords="dark light mode">
+      <SettingRow
+        label="Follow system appearance"
+        description="Switch between a light and a dark theme with macOS."
+        settingKey="window.autoDetectColorScheme"
+        keywords="dark light mode"
+      >
         <Toggle checked={auto} onChange={(v) => void setSetting("window.autoDetectColorScheme", v)} />
       </SettingRow>
       {auto ? (
         <>
           <SettingRow label="Dark theme" settingKey="workbench.preferredDarkColorTheme" keywords="color theme">
-            <ThemeSelect themes={themes} value={get("workbench.preferredDarkColorTheme", "tCon Dark")} filter={(t) => !isLight(t)} onChange={(v) => void setSetting("workbench.preferredDarkColorTheme", v)} />
+            <ThemeSelect
+              themes={themes}
+              value={get("workbench.preferredDarkColorTheme", "tCon Dark")}
+              filter={(t) => !isLight(t)}
+              onChange={(v) => void setSetting("workbench.preferredDarkColorTheme", v)}
+            />
           </SettingRow>
           <SettingRow label="Light theme" settingKey="workbench.preferredLightColorTheme" keywords="color theme">
-            <ThemeSelect themes={themes} value={get("workbench.preferredLightColorTheme", "tCon Light")} filter={isLight} onChange={(v) => void setSetting("workbench.preferredLightColorTheme", v)} />
+            <ThemeSelect
+              themes={themes}
+              value={get("workbench.preferredLightColorTheme", "tCon Light")}
+              filter={isLight}
+              onChange={(v) => void setSetting("workbench.preferredLightColorTheme", v)}
+            />
           </SettingRow>
         </>
       ) : (
         <SettingRow label="Color theme" settingKey="workbench.colorTheme" keywords="dark light">
-          <ThemeSelect themes={themes} value={get("workbench.colorTheme", "tCon Dark")} onChange={(v) => void setSetting("workbench.colorTheme", v)} />
+          <ThemeSelect
+            themes={themes}
+            value={get("workbench.colorTheme", "tCon Dark")}
+            onChange={(v) => void setSetting("workbench.colorTheme", v)}
+          />
         </SettingRow>
       )}
       <SettingRow label="File icon theme" settingKey="workbench.iconTheme" keywords="icons explorer">
         <Select value={iconTheme} onChange={(v) => void setSetting("workbench.iconTheme", v || null)} className="wide">
           <option value={BUILTIN_ICON_THEME_ID}>{BUILTIN_ICON_THEME_LABEL}</option>
-          {catalog.iconThemes.filter((t) => t.id !== BUILTIN_ICON_THEME_ID).map((t) => (
-            <option key={t.id} value={t.id}>{t.label} — {t.source}</option>
-          ))}
+          {catalog.iconThemes
+            .filter((t) => t.id !== BUILTIN_ICON_THEME_ID)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label} — {t.source}
+              </option>
+            ))}
           <option value="">None</option>
         </Select>
       </SettingRow>
       <SettingRow
         label="App icon"
-        description={navigator.userAgent.includes("Mac") ? "Changes the Dock icon while tCon runs; the icon in Finder stays the same. A 1024px PNG works best." : "Changes the window icon. Use a PNG (1024px works best)."}
+        description={
+          navigator.userAgent.includes("Mac")
+            ? "Changes the Dock icon while tCon runs; the icon in Finder stays the same. A 1024px PNG works best."
+            : "Changes the window icon. Use a PNG (1024px works best)."
+        }
         settingKey="app.icon"
         keywords="dock logo image"
       >
@@ -138,21 +194,40 @@ export function AppearanceSection() {
       <SettingRow label="UI font size" settingKey="workbench.fontSize" keywords="zoom text size">
         <NumberSetting k="workbench.fontSize" fallback={13} min={10} max={20} unit="px" />
       </SettingRow>
-      <SettingRow label="Editor font family" description="CSS font-family list. Empty uses the system monospace font." settingKey="editor.fontFamily" keywords="font mono code">
+      <SettingRow
+        label="Editor font family"
+        description="CSS font-family list. Empty uses the system monospace font."
+        settingKey="editor.fontFamily"
+        keywords="font mono code"
+      >
         <TextSetting k="editor.fontFamily" placeholder="SF Mono, Menlo, monospace" mono />
       </SettingRow>
       <SettingRow label="Editor font size" settingKey="editor.fontSize" keywords="code text">
         <NumberSetting k="editor.fontSize" fallback={13} min={8} max={32} unit="px" />
       </SettingRow>
-      <SettingRow label="Editor line height" description="Multiplier (e.g. 1.5) or pixels." settingKey="editor.lineHeight">
+      <SettingRow
+        label="Editor line height"
+        description="Multiplier (e.g. 1.5) or pixels."
+        settingKey="editor.lineHeight"
+      >
         <NumberSetting k="editor.lineHeight" fallback={1.5} min={0} max={60} step={0.1} />
       </SettingRow>
 
       <SettingsGroup title="Customization" />
-      <SettingRow label="Load custom.css" description="Applies ~/.tcon/custom.css on top of the theme." settingKey="tcon.customCss" keywords="css style">
+      <SettingRow
+        label="Load custom.css"
+        description="Applies ~/.tcon/custom.css on top of the theme."
+        settingKey="tcon.customCss"
+        keywords="css style"
+      >
         <span className="row" style={{ gap: 8 }}>
-          <button className="btn small ghost" onClick={() => openConfigInEditor("custom.css")}>Edit</button>
-          <Toggle checked={settings["tcon.customCss"] === true} onChange={(v) => void setSetting("tcon.customCss", v)} />
+          <button className="btn small ghost" onClick={() => openConfigInEditor("custom.css")}>
+            Edit
+          </button>
+          <Toggle
+            checked={settings["tcon.customCss"] === true}
+            onChange={(v) => void setSetting("tcon.customCss", v)}
+          />
         </span>
       </SettingRow>
     </SettingsSection>
@@ -175,7 +250,10 @@ export function TerminalSection() {
       </SettingRow>
       <SettingRow label="Cursor style" settingKey="terminal.integrated.cursorStyle">
         <Segmented
-          value={(["block", "underline", "bar"].includes(cursorStyle) ? cursorStyle : "block") as "block" | "underline" | "bar"}
+          value={
+            (["block", "underline", "bar"].includes(cursorStyle) ? cursorStyle : "block") as
+              "block" | "underline" | "bar"
+          }
           onChange={setCursorStyle}
           options={[
             { value: "block", label: "Block" },
@@ -187,8 +265,20 @@ export function TerminalSection() {
       <SettingRow label="Blinking cursor" settingKey="terminal.integrated.cursorBlink">
         <Toggle checked={blink} onChange={setBlink} />
       </SettingRow>
-      <SettingRow label="Scrollback" description="Lines kept per terminal." settingKey="terminal.integrated.scrollback" keywords="history buffer">
-        <NumberSetting k="terminal.integrated.scrollback" fallback={15000} min={1000} max={200000} step={1000} unit="lines" />
+      <SettingRow
+        label="Scrollback"
+        description="Lines kept per terminal."
+        settingKey="terminal.integrated.scrollback"
+        keywords="history buffer"
+      >
+        <NumberSetting
+          k="terminal.integrated.scrollback"
+          fallback={15000}
+          min={1000}
+          max={200000}
+          step={1000}
+          unit="lines"
+        />
       </SettingRow>
     </SettingsSection>
   );
@@ -206,8 +296,11 @@ export function KeybindingsSection() {
       title="Keyboard Shortcuts"
       description={
         <>
-          Defaults plus your overrides from <code>keybindings.json</code> (VS Code format; <code>-command</code> removes a default).{" "}
-          <button className="link-btn" onClick={() => openConfigInEditor("keybindings.json")}>Open keybindings.json</button>
+          Defaults plus your overrides from <code>keybindings.json</code> (VS Code format; <code>-command</code> removes
+          a default).{" "}
+          <button className="link-btn" onClick={() => openConfigInEditor("keybindings.json")}>
+            Open keybindings.json
+          </button>
         </>
       }
     >
@@ -220,9 +313,15 @@ export function KeybindingsSection() {
                 <span className="kb-title">{c.title}</span>
                 <code className="kb-id">{c.id}</code>
                 <span className="kb-keys">
-                  {keys.length === 0 ? <span className="hint">—</span> : keys.slice(0, 3).map((b, i) => (
-                    <span key={i} className="kbd" title={b.when ? `when: ${b.when}` : undefined}>{keyLabel(b.key)}</span>
-                  ))}
+                  {keys.length === 0 ? (
+                    <span className="hint">—</span>
+                  ) : (
+                    keys.slice(0, 3).map((b, i) => (
+                      <span key={i} className="kbd" title={b.when ? `when: ${b.when}` : undefined}>
+                        {keyLabel(b.key)}
+                      </span>
+                    ))
+                  )}
                 </span>
               </div>
             );

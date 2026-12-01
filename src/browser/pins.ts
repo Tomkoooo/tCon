@@ -8,7 +8,14 @@ import { PALETTE, useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
 import type { Project } from "../types";
 import { useBrowser } from "./store";
-import { PINS_SETTING, pinMatches, pinVisibleIn, readPins as parsePins, type PinIcon, type PinnedApp } from "./pinModel";
+import {
+  PINS_SETTING,
+  pinMatches,
+  pinVisibleIn,
+  readPins as parsePins,
+  type PinIcon,
+  type PinnedApp,
+} from "./pinModel";
 
 export { PIN_ICONS, PINS_SETTING, pinMatches, type PinIcon, type PinnedApp } from "./pinModel";
 
@@ -23,7 +30,13 @@ export function usePinnedApps(root: string): PinnedApp[] {
 
 function writePins(pins: PinnedApp[]) {
   const clean = pins.map(({ id, name, url, icon, color, favicon, project }) => ({
-    id, name, url, icon, ...(color ? { color } : {}), ...(favicon ? { favicon } : {}), ...(project ? { project } : {}),
+    id,
+    name,
+    url,
+    icon,
+    ...(color ? { color } : {}),
+    ...(favicon ? { favicon } : {}),
+    ...(project ? { project } : {}),
   }));
   return useTheming.getState().setSetting(PINS_SETTING, clean);
 }
@@ -125,7 +138,8 @@ export function newPin(projectRoot: string, page?: { url?: string; title?: strin
 /** A database-looking page gets the database icon. */
 function guessIcon(url: string, title: string): PinIcon {
   const hay = `${url} ${title}`.toLowerCase();
-  if (/mongo|compass|adminer|pgweb|pgadmin|phpmyadmin|cloudbeaver|sql|redis|database|\bdb\b/.test(hay)) return "database";
+  if (/mongo|compass|adminer|pgweb|pgadmin|phpmyadmin|cloudbeaver|sql|redis|database|\bdb\b/.test(hay))
+    return "database";
   if (/grafana|metabase|kibana|dashboard|analytics/.test(hay)) return "chart";
   return "globe";
 }

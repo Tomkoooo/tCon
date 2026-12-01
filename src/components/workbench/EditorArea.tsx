@@ -9,6 +9,7 @@ import { useContextMenu } from "../ContextMenu";
 import { dragResize } from "./drag";
 import { halfOf, insertIndex, startTabDrag } from "./tabDrag";
 import { BoardView } from "../tasks/BoardView";
+import { Dashboard } from "../tasks/Dashboard";
 import { Icon } from "../icons";
 import { BrowserTab, BrowserTabIcon, BrowserTabName } from "../browser/BrowserTab";
 import { hostOf } from "../../browser/api";
@@ -89,7 +90,10 @@ function EditorGroupView({ project, group, canSplit }: { project: Project; group
   const activeTab = group.tabs.find((t) => t.id === group.activeTabId);
 
   return (
-    <div className={`ed-group${active ? " active" : ""}`} onMouseDownCapture={() => st.focusEditorGroup(project.id, group.id)}>
+    <div
+      className={`ed-group${active ? " active" : ""}`}
+      onMouseDownCapture={() => st.focusEditorGroup(project.id, group.id)}
+    >
       <div className="ed-tabs" data-drop-kind={DRAG_KIND} data-role="strip" data-group={group.id}>
         <div className="ed-tabs-scroll">
           {group.tabs.map((t, i) => (
@@ -98,7 +102,11 @@ function EditorGroupView({ project, group, canSplit }: { project: Project; group
         </div>
         <div className="ed-tabs-actions">
           {canSplit && activeTab && group.tabs.length > 1 && (
-            <button className="icon-btn" title="Move to new group on the right (⌘\)" onClick={() => st.moveEditorTab(project.id, activeTab.id, "new")}>
+            <button
+              className="icon-btn"
+              title="Move to new group on the right (⌘\)"
+              onClick={() => st.moveEditorTab(project.id, activeTab.id, "new")}
+            >
               <Icon name="splitRight" />
             </button>
           )}
@@ -108,7 +116,19 @@ function EditorGroupView({ project, group, canSplit }: { project: Project; group
         {group.tabs.map((t) => (
           // All tabs stay mounted so unsaved buffers survive tab switches.
           <div key={t.id} className="ed-tab-body" style={{ display: t.id === group.activeTabId ? undefined : "none" }}>
-            {t.kind === "board" ? <BoardView project={project} /> : t.kind === "browser" ? <BrowserTab project={project} tab={t} /> : t.kind === "help" ? <HelpView /> : t.kind === "commit" ? <CommitView root={project.rootPath} path={t.path} /> : <EditorPane tabId={t.id} path={t.path} root={project.rootPath} diff={t.diff} />}
+            {t.kind === "board" ? (
+              <BoardView project={project} />
+            ) : t.kind === "dashboard" ? (
+              <Dashboard />
+            ) : t.kind === "browser" ? (
+              <BrowserTab project={project} tab={t} />
+            ) : t.kind === "help" ? (
+              <HelpView />
+            ) : t.kind === "commit" ? (
+              <CommitView root={project.rootPath} path={t.path} />
+            ) : (
+              <EditorPane tabId={t.id} path={t.path} root={project.rootPath} diff={t.diff} />
+            )}
           </div>
         ))}
       </div>
@@ -116,12 +136,37 @@ function EditorGroupView({ project, group, canSplit }: { project: Project; group
   );
 }
 
-function EditorTabButton({ project, group, tab, index, canSplit }: { project: Project; group: EditorGroup; tab: EditorTab; index: number; canSplit: boolean }) {
+function EditorTabButton({
+  project,
+  group,
+  tab,
+  index,
+  canSplit,
+}: {
+  project: Project;
+  group: EditorGroup;
+  tab: EditorTab;
+  index: number;
+  canSplit: boolean;
+}) {
   const st = useWorkspace.getState();
   const dirty = useWorkspace((s) => !!s.dirtyEditors[tab.id]);
   const menu = useContextMenu();
   const active = tab.id === group.activeTabId;
-  const name = tab.kind === "board" ? "Tasks" : tab.kind === "browser" ? hostOf(tab.path) : tab.kind === "help" ? "Help" : tab.kind === "commit" ? commitIdOf(tab.path).slice(0, 7) : tab.diff && !tab.diff.file ? "Changes" : baseName(tab.path);
+  const name =
+    tab.kind === "board"
+      ? "Tasks"
+      : tab.kind === "dashboard"
+        ? "Dashboard"
+        : tab.kind === "browser"
+          ? hostOf(tab.path)
+          : tab.kind === "help"
+            ? "Help"
+            : tab.kind === "commit"
+              ? commitIdOf(tab.path).slice(0, 7)
+              : tab.diff && !tab.diff.file
+                ? "Changes"
+                : baseName(tab.path);
   const rel = tab.path.startsWith(project.rootPath + "/") ? tab.path.slice(project.rootPath.length + 1) : tab.path;
   // Disambiguate same-named files with their parent folder (VS Code style).
   const dupe = group.tabs.some((t) => t.id !== tab.id && baseName(t.path) === baseName(tab.path));
@@ -132,12 +177,23 @@ function EditorTabButton({ project, group, tab, index, canSplit }: { project: Pr
     const ids = group.tabs.map((t) => t.id);
     menu.open(e, [
       { label: "Close", hint: "⌘W", action: close },
-      { label: "Close Others", action: () => void closeEditors(project.id, ids.filter((id) => id !== tab.id)) },
+      {
+        label: "Close Others",
+        action: () =>
+          void closeEditors(
+            project.id,
+            ids.filter((id) => id !== tab.id),
+          ),
+      },
       { label: "Close to the Right", action: () => void closeEditors(project.id, ids.slice(index + 1)) },
       { label: "Close All", action: () => void closeEditors(project.id, ids) },
       "sep",
       ...(tab.preview ? [{ label: "Keep Open", action: () => st.pinEditorTab(project.id, tab.id) }] : []),
-      { label: "Move to New Group (Split Right)", hint: "⌘\\", action: () => st.moveEditorTab(project.id, tab.id, "new") },
+      {
+        label: "Move to New Group (Split Right)",
+        hint: "⌘\\",
+        action: () => st.moveEditorTab(project.id, tab.id, "new"),
+      },
       "sep",
       { label: "Copy Path", action: () => void writeText(tab.path) },
       { label: "Copy Relative Path", action: () => void writeText(rel) },
@@ -154,7 +210,11 @@ function EditorTabButton({ project, group, tab, index, canSplit }: { project: Pr
         data-group={group.id}
         data-id={tab.id}
         onPointerDown={(e) =>
-          startTabDrag(e, { kind: DRAG_KIND, zone: editorDropZone(project.id, tab.id, canSplit), drop: (target, zone) => dropEditorTab(project.id, tab.id, target, zone) })
+          startTabDrag(e, {
+            kind: DRAG_KIND,
+            zone: editorDropZone(project.id, tab.id, canSplit),
+            drop: (target, zone) => dropEditorTab(project.id, tab.id, target, zone),
+          })
         }
         onMouseDown={(e) => e.button === 0 && st.setActiveEditorTab(project.id, group.id, tab.id)}
         onDoubleClick={() => st.pinEditorTab(project.id, tab.id)}
@@ -163,6 +223,8 @@ function EditorTabButton({ project, group, tab, index, canSplit }: { project: Pr
       >
         {tab.kind === "board" ? (
           <Icon name="board" size={14} className="ed-tab-icon" />
+        ) : tab.kind === "dashboard" ? (
+          <Icon name="chart" size={14} className="ed-tab-icon" />
         ) : tab.kind === "browser" ? (
           <BrowserTabIcon tabId={tab.id} />
         ) : tab.kind === "help" ? (
@@ -176,7 +238,13 @@ function EditorTabButton({ project, group, tab, index, canSplit }: { project: Pr
         {tab.diff && <span className="ed-tab-desc">{tab.diff.staged ? "staged" : "diff"}</span>}
         {tab.kind === "commit" && <span className="ed-tab-desc">commit</span>}
         {!tab.diff && !tab.kind && dupe && parent && <span className="ed-tab-desc">{parent}</span>}
-        <button className="ed-tab-close" title="Close (⌘W)" aria-label={`Close ${name}`} onMouseDown={(e) => e.stopPropagation()} onClick={close}>
+        <button
+          className="ed-tab-close"
+          title="Close (⌘W)"
+          aria-label={`Close ${name}`}
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={close}
+        >
           <Icon name="close" size={14} className="x" />
           <span className="dot" />
         </button>

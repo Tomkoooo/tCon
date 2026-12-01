@@ -9,7 +9,9 @@ import { normalizeUrl } from "../browser/api";
 import { Icon } from "./icons";
 
 export function envToText(env: Record<string, string> | null | undefined) {
-  return Object.entries(env ?? {}).map(([k, v]) => `${k}=${v}`).join("\n");
+  return Object.entries(env ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join("\n");
 }
 export function textToEnv(text: string) {
   const env: Record<string, string> = {};
@@ -45,7 +47,9 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
   const save = () => {
     const env = textToEnv(envText);
     if (Object.keys(env).some((k) => SECRET_RE.test(k))) {
-      return setError("API keys and tokens would be stored unencrypted here. Sign in under Settings → Accounts instead.");
+      return setError(
+        "API keys and tokens would be stored unencrypted here. Sign in under Settings → Accounts instead.",
+      );
     }
     const browserUrl = devUrl.trim() ? normalizeUrl(devUrl) : null;
     if (devUrl.trim() && !browserUrl) return setError(`“${devUrl.trim()}” isn't a web address.`);
@@ -62,7 +66,11 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
   };
 
   return (
-    <Modal title="Project Settings" subtitle={project.rootPath.replace(/^\/Users\/[^/]+/, "~")} onClose={() => setModal(null)}>
+    <Modal
+      title="Project Settings"
+      subtitle={project.rootPath.replace(/^\/Users\/[^/]+/, "~")}
+      onClose={() => setModal(null)}
+    >
       <div className="modal-body" onKeyDown={(e) => e.key === "Enter" && e.metaKey && save()}>
         <div className="row top">
           <Field label="Name" grow>
@@ -78,7 +86,11 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
 
         <Field
           label="Claude model"
-          hint={modelMode === "inherit" ? "Change the global default in Settings → Claude." : "Applies to new Claude sessions in this project."}
+          hint={
+            modelMode === "inherit"
+              ? "Change the global default in Settings → Claude."
+              : "Applies to new Claude sessions in this project."
+          }
         >
           <div className="stack">
             <Segmented
@@ -93,12 +105,23 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
           </div>
         </Field>
 
-        <Field label="Dev server URL" hint="Opened by Browser: Open Dev Server. Empty = the latest local URL a terminal printed.">
-          <input placeholder="http://localhost:5173" spellCheck={false} value={devUrl} onChange={(e) => setDevUrl(e.target.value)} />
+        <Field
+          label="Dev server URL"
+          hint="Opened by Browser: Open Dev Server. Empty = the latest local URL a terminal printed."
+        >
+          <input
+            placeholder="http://localhost:5173"
+            spellCheck={false}
+            value={devUrl}
+            onChange={(e) => setDevUrl(e.target.value)}
+          />
         </Field>
 
         <details className="advanced" open={!!project.env || !!profile}>
-          <summary><Icon name="chevronRight" size={14} />Environment variables</summary>
+          <summary>
+            <Icon name="chevronRight" size={14} />
+            Environment variables
+          </summary>
           <Field label="Environment" hint="KEY=value per line. Added to every new terminal in this project.">
             <textarea
               rows={4}
@@ -112,8 +135,8 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
           {profile && (
             <div className="legacy-note">
               <div>
-                This project still uses the legacy launch profile <b>{profile.name}</b> ({Object.keys(profile.env).join(", ") || "no variables"}). Profiles are replaced
-                by Accounts.
+                This project still uses the legacy launch profile <b>{profile.name}</b> (
+                {Object.keys(profile.env).join(", ") || "no variables"}). Profiles are replaced by Accounts.
               </div>
               <div className="row">
                 <button
@@ -126,7 +149,9 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
                 >
                   Move variables into this project
                 </button>
-                <button className="btn small ghost" onClick={() => setProfileId(null)}>Detach profile</button>
+                <button className="btn small ghost" onClick={() => setProfileId(null)}>
+                  Detach profile
+                </button>
               </div>
             </div>
           )}
@@ -136,8 +161,12 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
       <div className="modal-foot">
         <span className="hint">Applies to new terminals · ⌘↵ to save</span>
         <span className="spacer" />
-        <button className="btn ghost" onClick={() => setModal(null)}>Cancel</button>
-        <button className="btn primary" onClick={save}>Save</button>
+        <button className="btn ghost" onClick={() => setModal(null)}>
+          Cancel
+        </button>
+        <button className="btn primary" onClick={save}>
+          Save
+        </button>
       </div>
     </Modal>
   );
