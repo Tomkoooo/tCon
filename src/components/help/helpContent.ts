@@ -399,7 +399,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Agent state",
-        how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits.",
+        how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits. Once you answer an agent that needs you and it carries on, its card goes back to Working.",
       },
       {
         title: "Quick-add tokens",
