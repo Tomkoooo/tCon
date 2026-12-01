@@ -58,6 +58,7 @@ with the same task and agent operations.
 | Tool | Scope | Mode | Does |
 | --- | --- | --- | --- |
 | `tasks_list` | read | file | list tasks, filter by status, agent, label, open |
+| `dashboard_get` | read | file | the cross-project dashboard: counts per column, needs-you list, running agents, attention, paused/limited state, throughput, recent activity (`roots` = projects) |
 | `tasks_get` | read | file | one task with plan, log, verification |
 | `tasks_create` | write | file | new task (default inbox) |
 | `tasks_update` | write | file | title, status, priority, labels, depends, agent, branch, description, log line |
@@ -98,7 +99,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |
 | Share Board via Git | UI only: it changes what git tracks; `board_settings_set shared=true` does the same on the files |
-| Dashboard across projects | UI only: read it with `tasks_list` per project |
+| Dashboard across projects (desktop tab, web home screen) | `dashboard_get` |
 | Claude accounts: add, log in, switch, usage | UI only: they need a browser login and the system keychain, which the registry never touches |
 | Reload Tasks | not needed: file tools always read the files |
 
@@ -123,7 +124,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `task_bulk` | `tasks_update` |
 | `tasks_save_settings` | `board_settings_set` |
 | `tasks_set_queue` | `queue_add` |
-| `tasks_overview` | UI only: the dashboard across projects; agents read `tasks_list` per project |
+| `tasks_dashboard` | `dashboard_get` |
 | `plans_load` | `plan_get` |
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |

@@ -1,23 +1,37 @@
 import { useEffect, useState } from "react";
 
+export type ListKind = "running" | "attention";
+
 export type Route =
+  | { page: "home" }
   | { page: "projects" }
-  | { page: "needs" }
-  | { page: "board"; root: string }
+  | { page: "needs"; root?: string }
+  | { page: "list"; kind: ListKind }
+  | { page: "board"; root: string; col?: string }
   | { page: "card"; root: string; id: string };
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  if (parts[0] === "needs") return { page: "needs" };
-  if (parts[0] === "b" && parts[1]) return { page: "board", root: parts[1] };
+  const [path, query = ""] = hash.replace(/^#\/?/, "").split("?");
+  const q = new URLSearchParams(query);
+  const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] === "projects") return { page: "projects" };
+  if (parts[0] === "needs") return { page: "needs", root: q.get("root") ?? undefined };
+  if (parts[0] === "list" && (parts[1] === "running" || parts[1] === "attention"))
+    return { page: "list", kind: parts[1] };
+  if (parts[0] === "b" && parts[1]) return { page: "board", root: parts[1], col: q.get("col") ?? undefined };
   if (parts[0] === "t" && parts[1] && parts[2]) return { page: "card", root: parts[1], id: parts[2] };
-  return { page: "projects" };
+  return { page: "home" };
 }
 
 export const hrefs = {
-  projects: "#/",
-  needs: "#/needs",
-  board: (root: string) => `#/b/${encodeURIComponent(root)}`,
+  /** the dashboard */
+  home: "#/",
+  projects: "#/projects",
+  /** every card that needs the user, or only those of one project */
+  needs: (root?: string) => (root ? `#/needs?root=${encodeURIComponent(root)}` : "#/needs"),
+  list: (kind: ListKind) => `#/list/${kind}`,
+  board: (root: string, col?: string) =>
+    `#/b/${encodeURIComponent(root)}${col ? `?col=${encodeURIComponent(col)}` : ""}`,
   card: (root: string, id: string) => `#/t/${encodeURIComponent(root)}/${encodeURIComponent(id)}`,
 };
 

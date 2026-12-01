@@ -7,7 +7,11 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Dashboard on the phone and in the browser.** The web app now opens on the cross-project dashboard: what needs you, agents working, what needs attention, a card per project with its cards per column, and recent activity. Every figure is a link to the cards it counts. It shows the same numbers as the desktop Dashboard, because both now come from one implementation. Agents get it as `dashboard_get` (`tcon dashboard`).
+
 ### Changed
+- The desktop Dashboard now gets its numbers from `tcon-core` (the same code the host and `tcon dashboard` use) instead of computing them in the window.
 - **The phone app feels live.** Changes from other devices and agents appear within a second without reloading, and after a dead spot, airplane mode or a locked phone the app catches up on what it missed by itself. Moving, editing and adding cards and starting or stopping agents show on screen at once and are undone with a message if the host refuses. A dot in the header shows the connection (live, reconnecting, offline since …), the last boards open instantly from the phone's cache, and a running agent's card streams its output and shows how long it has been running.
 - `tcon-host`: events now carry ids and the host replays missed ones when a client reconnects with `Last-Event-ID` or `?since=` (or sends `resync`); new `agent_watch` command and `agent.output` event for live agent output.
 

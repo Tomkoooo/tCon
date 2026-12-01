@@ -184,3 +184,14 @@ test("agent run start and elapsed time", () => {
   assert.equal(extraKey(mk("T-1", { extra: [["phase", "2"]] }), "phase"), "2");
   assert.equal(extraKey(mk("T-1"), "phase"), "");
 });
+
+test("routes: the dashboard is home; filters ride in the query", async () => {
+  const { parseRoute, hrefs } = await import("../src/pwa/route.ts");
+  assert.deepEqual(parseRoute(""), { page: "home" });
+  assert.deepEqual(parseRoute("#/projects"), { page: "projects" });
+  assert.deepEqual(parseRoute(hrefs.needs()), { page: "needs", root: undefined });
+  assert.deepEqual(parseRoute(hrefs.needs("/w/a b")), { page: "needs", root: "/w/a b" });
+  assert.deepEqual(parseRoute(hrefs.board("/w/a", "review")), { page: "board", root: "/w/a", col: "review" });
+  assert.deepEqual(parseRoute(hrefs.board("/w/a")), { page: "board", root: "/w/a", col: undefined });
+  assert.deepEqual(parseRoute(hrefs.list("running")), { page: "list", kind: "running" });
+});

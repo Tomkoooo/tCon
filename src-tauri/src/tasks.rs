@@ -4,7 +4,7 @@ use tcon_core::tasks::{
     init, load, move_task, save_settings, set_queue, update,
 };
 
-pub use tcon_core::tasks::{mark_closing, read_board, read_tasks, tcon_dir};
+pub use tcon_core::tasks::mark_closing;
 
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,

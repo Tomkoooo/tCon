@@ -291,6 +291,19 @@ pub fn registry() -> Vec<Tool> {
         ),
         delete,
         tool(
+            "dashboard_get",
+            "The cross-project dashboard: per-project counts by column, what needs the user (blocked agents, cards in Review), running agents, attention list, usage-limit/paused state, throughput and recent activity. Same numbers as the app's Dashboard and the web app's home screen.",
+            Read,
+            File,
+            schema(
+                vec![(
+                    "roots",
+                    with("Project folders to include (default: only `root`)", strs()),
+                )],
+                &[],
+            ),
+        ),
+        tool(
             "queue_get",
             "The run queue: waiting ids in start order, whether it is paused, and the agents running now.",
             Read,

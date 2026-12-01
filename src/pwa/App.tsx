@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Dashboard, DashList } from "./Dashboard";
 import { Board, Card, Needs, Projects } from "./screens";
 import { useHostUi } from "./host";
 import { useRoute } from "./route";
@@ -19,9 +20,11 @@ export default function App() {
   return (
     <div className="shell">
       <ConnBanner />
+      {route.page === "home" && <Dashboard />}
       {route.page === "projects" && <Projects />}
-      {route.page === "needs" && <Needs />}
-      {route.page === "board" && <Board key={route.root} root={route.root} />}
+      {route.page === "needs" && <Needs key={route.root ?? ""} root={route.root} />}
+      {route.page === "list" && <DashList kind={route.kind} />}
+      {route.page === "board" && <Board key={route.root + (route.col ?? "")} root={route.root} col={route.col} />}
       {route.page === "card" && <Card key={route.root + route.id} root={route.root} id={route.id} />}
       <Toasts />
     </div>

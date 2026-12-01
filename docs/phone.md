@@ -19,7 +19,7 @@ Anyone with the token has full access to your boards and agents. Do not send it 
 
 ## Daily use
 
-- **Projects** lists the folders on the host that have a `.tcon` board. Tap one for its board.
+- **Home** is the dashboard across all projects, the same numbers as the desktop's Dashboard tab. The tiles at the top are links: **need you** opens exactly those cards (blocked agents and cards in Review), **agents working** and **need attention** open their cards. Each project card shows its cards per column (tap a column for that board tab), its agents and **N need you** for that project. **Recent activity** lists the newest progress-log lines. On a phone the project cards stack; in a wide browser they sit in a grid. The folder icon in the header opens the plain **Projects** list.
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.

@@ -1,5 +1,6 @@
 // Host-only commands (docs/host-api.md "Agents") next to the shared board wrappers in src/tasks/api.ts.
 import { invoke } from "../transport";
+import type { Overview } from "../tasks/overview";
 import type { Task } from "../tasks/types";
 
 export interface AgentInfo {
@@ -15,6 +16,8 @@ export interface HostProject {
 }
 
 export const hostApi = {
+  /** The cross-project dashboard (same numbers as the desktop's Dashboard tab). */
+  dashboard: () => invoke<Overview>("dashboard_get", {}),
   start: (root: string, id: string, mode: "work" | "plan" = "work") =>
     invoke<AgentInfo>("agent_start", { root, id, mode }),
   stop: (root: string, id: string) => invoke<Task>("agent_stop", { root, id }),

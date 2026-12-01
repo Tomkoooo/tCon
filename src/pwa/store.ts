@@ -7,6 +7,7 @@
 import { create } from "zustand";
 import { tasksApi } from "../tasks/api";
 import { HostError, listen } from "../transport";
+import type { Overview } from "../tasks/overview";
 import type { BoardState } from "../tasks/types";
 import { addTask, applyMove, applyPatch, isPending, pendingTask, type CardPatch } from "./board";
 import { errText, fetchProjects, useHostUi } from "./host";
@@ -17,6 +18,9 @@ type Op = (s: BoardState) => BoardState;
 interface PwaState {
   projects: HostProject[] | null;
   boards: Record<string, BoardState>;
+  /** the cross-project dashboard, computed by the host (`dashboard_get`) */
+  dashboard: Overview | null;
+  loadDashboard: () => Promise<void>;
   /** live terminal output of watched agents, by `tailKey` */
   tails: Record<string, string>;
   loading: boolean;
@@ -58,6 +62,17 @@ const withPending = (root: string, s: BoardState) => (pending.get(root) ?? []).r
 const confirmed = new Map<string, BoardState>();
 
 // One reload per project at a time; events during a reload cause exactly one more.
+let dashRunning: Promise<void> | null = null;
+let dashAgain = false;
+let dashTimer: ReturnType<typeof setTimeout> | null = null;
+/** Refresh the dashboard soon; a burst of events causes one request. */
+function scheduleDashboard() {
+  if (dashTimer) clearTimeout(dashTimer);
+  dashTimer = setTimeout(() => {
+    dashTimer = null;
+    void usePwa.getState().loadDashboard();
+  }, 400);
+}
 const reloading = new Map<string, Promise<void>>();
 const again = new Set<string>();
 
@@ -102,6 +117,27 @@ export const usePwa = create<PwaState>((set, get) => {
     projects: cached.projects,
     boards: cached.boards,
     tails: {},
+    dashboard: null,
+    loadDashboard: () => {
+      if (dashRunning) {
+        dashAgain = true;
+        return dashRunning;
+      }
+      dashRunning = (async () => {
+        try {
+          do {
+            dashAgain = false;
+            set({ dashboard: await hostApi.dashboard() });
+          } while (dashAgain);
+        } catch (e) {
+          // the dashboard is a summary: when it fails the board screens still work
+          if (!get().dashboard) useHostUi.getState().toast(errText(e));
+        } finally {
+          dashRunning = null;
+        }
+      })();
+      return dashRunning;
+    },
     loading: true,
     setBoard: (root, s) => {
       confirmed.set(root, s);
@@ -135,7 +171,7 @@ export const usePwa = create<PwaState>((set, get) => {
       try {
         const projects = await fetchProjects();
         set({ projects });
-        await Promise.all(projects.map((p) => get().reload(p.root)));
+        await Promise.all([get().loadDashboard(), ...projects.map((p) => get().reload(p.root))]);
       } catch (e) {
         useHostUi.getState().toast(errText(e));
       } finally {
@@ -204,6 +240,7 @@ export function startEvents() {
   started = true;
   const refresh = ({ payload }: { payload: { root?: string } | null }) => {
     if (payload?.root) void usePwa.getState().reload(payload.root);
+    scheduleDashboard();
   };
   for (const name of BOARD_EVENTS) void listen<{ root: string }>(name, refresh);
   // the host couldn't replay what we missed (restart, long sleep): reload everything

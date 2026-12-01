@@ -85,11 +85,11 @@ export function Projects() {
   const need = needsYouCount(all);
   return (
     <>
-      <Header title="tCon">
+      <Header title="Projects" back={hrefs.home}>
         <Menu />
       </Header>
       <main>
-        <a className={`need-link${need ? " has" : ""}`} href={hrefs.needs}>
+        <a className={`need-link${need ? " has" : ""}`} href={hrefs.needs()}>
           <Icon name="dot" size={14} /> Needs you <b>{need}</b>
         </a>
         {loading && !projects ? <Skeleton /> : null}
@@ -132,10 +132,10 @@ function ProjectCounts({ b }: { b: BoardState }) {
 }
 
 // ---------- Board ----------
-export function Board({ root }: { root: string }) {
+export function Board({ root, col: initialCol }: { root: string; col?: string }) {
   const state = usePwa((s) => s.boards[root]);
   const loading = usePwa((s) => s.loading);
-  const [col, setCol] = useState("in-progress");
+  const [col, setCol] = useState(initialCol ?? "in-progress");
   const [adding, setAdding] = useState(false);
   const lanes = useMemo(() => (state ? groupBoard(state) : []), [state]);
   const idx = Math.max(
@@ -152,7 +152,7 @@ export function Board({ root }: { root: string }) {
 
   return (
     <>
-      <Header title={rootName(root)} back={hrefs.projects}>
+      <Header title={rootName(root)} back={hrefs.home}>
         <Menu />
       </Header>
       {state ? (
@@ -546,17 +546,19 @@ function useNow(ms: number): number {
 }
 
 // ---------- Needs you ----------
-export function Needs() {
+export function Needs({ root: only }: { root?: string }) {
   const { boards, projects, loading } = usePwa();
-  const groups = (projects ?? []).map((p) => ({
-    p,
-    n: boards[p.root] ? needsYou(boards[p.root].tasks) : { blocked: [], review: [] },
-  }));
+  const groups = (projects ?? [])
+    .filter((p) => !only || p.root === only)
+    .map((p) => ({
+      p,
+      n: boards[p.root] ? needsYou(boards[p.root].tasks) : { blocked: [], review: [] },
+    }));
   const blocked = groups.flatMap(({ p, n }) => n.blocked.map((t) => ({ root: p.root, t })));
   const review = groups.flatMap(({ p, n }) => n.review.map((t) => ({ root: p.root, t })));
   return (
     <>
-      <Header title="Needs you" back={hrefs.projects}>
+      <Header title={only ? `Needs you · ${rootName(only)}` : "Needs you"} back={hrefs.home}>
         <Menu />
       </Header>
       <main>

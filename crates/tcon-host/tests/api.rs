@@ -1071,3 +1071,55 @@ async fn agent_watch_needs_a_valid_root() {
     let (s, _) = rpc(&e.st, "agent_watch", json!({ "root": "/etc", "id": "T-1" })).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn dashboard_get_matches_the_core_numbers() {
+    let e = env("claude", None);
+    rpc(&e.st, "tasks_init", json!({ "root": e.proj })).await;
+    for (title, status) in [
+        ("A", "todo"),
+        ("B", "review"),
+        ("C", "review"),
+        ("D", "done"),
+    ] {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": e.proj, "title": title, "status": status }),
+        )
+        .await;
+    }
+    rpc(&e.st, "task_update", json!({ "root": e.proj, "id": "T-1", "patch": { "status": "in-progress", "agent": "blocked" } })).await;
+
+    let (s, v) = rpc(&e.st, "dashboard_get", json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    // the desktop calls the same function with the same project list
+    let core = tcon_core::tasks::dashboard::dashboard(
+        &[tcon_core::tasks::dashboard::DashProject {
+            root: e.proj.clone(),
+            name: "demo".into(),
+            color: None,
+            open: false,
+        }],
+        &Default::default(),
+    );
+    let core = serde_json::to_value(core).unwrap();
+    for k in ["projects", "totals", "needsYou", "running", "wip"] {
+        assert_eq!(v[k], core[k], "{k}");
+    }
+    // 1 blocked agent + 2 cards in Review, blocked first
+    let ids: Vec<&str> = v["needsYou"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["taskId"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["T-1", "T-2", "T-3"]);
+    assert_eq!(v["projects"][0]["needsYou"], 3);
+    // `no-board` has no .tcon, so it is not a project; a root outside the work folder is refused
+    let (s, _) = rpc(&e.st, "dashboard_get", json!({ "roots": ["/etc"] })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, v2) = rpc(&e.st, "dashboard_get", json!({ "roots": [e.proj] })).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v2["projects"].as_array().unwrap().len(), 1);
+}
