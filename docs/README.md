@@ -57,6 +57,7 @@ Pick the guide that fits what you want to do. Every page starts with what you wi
 | [Remote workspace](remote-client.md) | Open a project that lives on another tCon |
 | [Remote connectivity](remote-connectivity.md) | WebRTC NAT probe and relay prototype |
 | [Tailscale access](remote-tailscale.md) | Reaching a host over a tailnet |
+| [Remote clients](remote-clients.md) | PWA or store apps: recommendation and mobile-shell spike |
 | [Relay hosting](relay-hosting.md) | Running a relay |
 | [Sync](sync.md) | Encrypted settings and project sync |
 
