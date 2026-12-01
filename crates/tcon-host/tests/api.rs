@@ -36,6 +36,7 @@ fn env(claude: &str, socket: Option<String>) -> Env {
         work: work.clone(),
         token: TOKEN.into(),
         allow_origins: vec!["http://localhost:5173".into()],
+        terminals: true,
         tmux_socket: socket,
         claude: claude.into(),
         home: dir.join("home"),
@@ -1070,4 +1071,217 @@ async fn agent_watch_needs_a_valid_root() {
     assert_eq!(v, json!({ "text": "" })); // no agent runs: empty, not an error
     let (s, _) = rpc(&e.st, "agent_watch", json!({ "root": "/etc", "id": "T-1" })).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+// ---------- Terminals (T-87) ----------
+
+fn ws_req(uri: &str, token: Option<&str>, origin: Option<&str>) -> Request<Body> {
+    let mut b = Request::get(uri)
+        .header("host", "box:8787")
+        .header("connection", "upgrade")
+        .header("upgrade", "websocket")
+        .header("sec-websocket-version", "13")
+        .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+    if let Some(t) = token {
+        b = b.header("authorization", format!("Bearer {t}"));
+    }
+    if let Some(o) = origin {
+        b = b.header("origin", o);
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+#[tokio::test]
+async fn terminal_socket_refuses_bad_token_foreign_origin_and_foreign_sessions() {
+    let e = env("claude", None);
+    let (s, _) = call(
+        &e.st,
+        ws_req("/api/term/ws?id=tcon-demo-term-1", None, None),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "no token");
+    let (s, _) = call(
+        &e.st,
+        ws_req("/api/term/ws?id=tcon-demo-term-1", Some("wrong"), None),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "wrong token");
+    let (s, _) = call(
+        &e.st,
+        ws_req(
+            "/api/term/ws?id=tcon-demo-term-1",
+            Some(TOKEN),
+            Some("https://evil.example"),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "foreign origin");
+    // The token may come in the query (browsers can't set headers on a WebSocket).
+    let (s, _) = call(
+        &e.st,
+        ws_req(
+            &format!("/api/term/ws?id=tcon-demo-term-1&token={TOKEN}"),
+            None,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "right token, no such terminal");
+    let (s, _) = call(
+        &e.st,
+        ws_req(&format!("/api/term/ws?id=work&token={TOKEN}"), None, None),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "not one of the host's sessions");
+    let (s, _) = call(
+        &e.st,
+        ws_req(
+            &format!("/api/term/ws?id=tcon-a%3A0.1&token={TOKEN}"),
+            None,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "tmux target syntax is refused");
+}
+
+#[tokio::test]
+async fn terminals_can_be_turned_off() {
+    let mut e = env("claude", None);
+    Arc::get_mut(&mut e.st).unwrap().terminals = false;
+    let (s, _) = rpc(&e.st, "term_open", json!({ "root": e.proj })).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (s, _) = call(
+        &e.st,
+        ws_req(
+            &format!("/api/term/ws?id=tcon-demo-term-1&token={TOKEN}"),
+            None,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn terminal_arguments_are_checked() {
+    let e = env("claude", None);
+    let r = e.proj.clone();
+    for args in [
+        json!({ "root": r, "kind": "root-shell" }),
+        json!({ "root": r, "kind": "claude", "resume": "not-a-uuid" }),
+        json!({ "root": r, "kind": "claude", "model": "a b; rm" }),
+        json!({ "root": r, "kind": "claude", "account": "/etc" }),
+    ] {
+        let (s, v) = rpc(&e.st, "term_open", args.clone()).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{args}: {v}");
+    }
+    let (s, _) = rpc(
+        &e.st,
+        "term_send",
+        json!({ "root": r, "id": "tcon-demo-term-9", "keys": ["Enter"] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+fn pane(socket: &str, name: &str) -> String {
+    let o = std::process::Command::new("tmux")
+        .args([
+            "-L",
+            socket,
+            "capture-pane",
+            "-p",
+            "-t",
+            &format!("={name}:"),
+        ])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout).into_owned()
+}
+
+#[tokio::test]
+async fn tmux_terminals_open_list_send_reattach_close() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+
+    let (s, a) = rpc(&e.st, "term_open", json!({ "root": r, "kind": "shell" })).await;
+    assert_eq!(s, StatusCode::OK, "{a}");
+    assert_eq!(a["id"], "tcon-demo-term-1");
+    assert_eq!(a["kind"], "shell");
+    let sid = uuid::Uuid::new_v4().to_string();
+    let (s, b) = rpc(
+        &e.st,
+        "term_open",
+        json!({ "root": r, "kind": "claude", "resume": sid, "model": "opus" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{b}");
+    assert_eq!(b["id"], "tcon-demo-term-2");
+    assert_eq!(b["kind"], "claude");
+
+    // Listing again (a "reopened tab") finds both, still running.
+    let (_, l) = rpc(&e.st, "term_list", json!({ "root": r })).await;
+    let ids: Vec<&str> = l["terminals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["tcon-demo-term-1", "tcon-demo-term-2"]);
+
+    // Type into the shell, read it back from the pane.
+    let (s, v) = rpc(
+        &e.st,
+        "term_send",
+        json!({ "root": r, "id": "tcon-demo-term-1", "text": "echo reattach-$((20+22))", "keys": ["Enter"] }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let mut seen = false;
+    for _ in 0..40 {
+        let out = pane(&socket, "tcon-demo-term-1");
+        if out.contains("reattach-42") {
+            seen = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(seen, "the typed command ran in the terminal");
+    let out = pane(&socket, "tcon-demo-term-2");
+    assert!(
+        out.contains(&format!("--resume {sid}")) || out.contains("FAKE CLAUDE"),
+        "{out}"
+    );
+
+    let (s, _) = rpc(
+        &e.st,
+        "term_close",
+        json!({ "root": r, "id": "tcon-demo-term-1" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, l) = rpc(&e.st, "term_list", json!({ "root": r })).await;
+    assert_eq!(l["terminals"].as_array().unwrap().len(), 1);
+    // The next terminal reuses the free number.
+    let (_, c) = rpc(&e.st, "term_open", json!({ "root": r })).await;
+    assert_eq!(c["id"], "tcon-demo-term-1");
+    // Idle reaping leaves attached/recent terminals alone and closes old unattached ones.
+    assert!(
+        e.st.runner
+            .reap_terminals(&r, Duration::from_secs(3600))
+            .is_empty()
+    );
+    assert_eq!(e.st.runner.reap_terminals(&r, Duration::ZERO).len(), 2);
+
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
 }

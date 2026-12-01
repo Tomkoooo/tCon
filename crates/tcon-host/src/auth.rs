@@ -69,8 +69,10 @@ fn given_token(req: &Request) -> Option<String> {
     {
         return v.strip_prefix("Bearer ").map(|t| t.trim().to_string());
     }
-    // EventSource can't set headers: the events stream may pass `?token=`.
-    if req.uri().path().ends_with("/events") {
+    // EventSource and WebSocket can't set headers: the events stream and the terminal socket
+    // may pass `?token=`.
+    let path = req.uri().path();
+    if path.ends_with("/events") || path.ends_with("/term/ws") {
         return req
             .uri()
             .query()?

@@ -8,7 +8,7 @@ const USAGE: &str = "tCon headless host (experimental)
 
 Usage:
   tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]...
-                  [--tmux-socket <name>] [--claude <bin>] [--token-file <path>]
+                  [--tmux-socket <name>] [--claude <bin>] [--token-file <path>] [--no-terminals]
   tcon-host token [--token-file <path>]
 
 --work defaults to $TCON_WORK, then /work. The bearer token lives in ~/.tcon/host-token.
@@ -20,6 +20,7 @@ struct Args {
     work: PathBuf,
     web: Option<PathBuf>,
     allow_origins: Vec<String>,
+    terminals: bool,
     tmux_socket: Option<String>,
     claude: String,
     token_file: PathBuf,
@@ -36,6 +37,7 @@ fn parse_args() -> Result<Args, String> {
             .unwrap_or_else(|| PathBuf::from("/work")),
         web: None,
         allow_origins: vec![],
+        terminals: true,
         tmux_socket: None,
         claude: "claude".into(),
         token_file: token::default_path(),
@@ -47,6 +49,7 @@ fn parse_args() -> Result<Args, String> {
             "--work" => a.work = PathBuf::from(val()?),
             "--web" => a.web = Some(PathBuf::from(val()?)),
             "--allow-origin" => a.allow_origins.push(val()?),
+            "--no-terminals" => a.terminals = false,
             "--tmux-socket" => a.tmux_socket = Some(val()?),
             "--claude" => a.claude = val()?,
             "--token-file" => a.token_file = PathBuf::from(val()?),
@@ -96,6 +99,7 @@ fn main() {
         work: args.work,
         token: tok,
         allow_origins: args.allow_origins,
+        terminals: args.terminals,
         tmux_socket: args.tmux_socket,
         claude: args.claude,
         home,

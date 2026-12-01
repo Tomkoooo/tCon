@@ -34,6 +34,12 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
     ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
+    ("term_open", term_open),
+    ("term_list", term_list),
+    ("term_close", term_close),
+    ("term_send", term_send),
+    ("agent_prompt", agent_prompt),
+    ("agent_answer", agent_answer),
 ];
 
 pub async fn rpc(
@@ -264,4 +270,98 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+// ---------- Terminals and answers (docs/host-api.md "Terminals") ----------
+
+fn terminals(st: &AppState) -> Result<(), ApiError> {
+    if st.terminals {
+        Ok(())
+    } else {
+        Err(ApiError::forbidden("terminals are turned off on this host"))
+    }
+}
+
+#[derive(Deserialize)]
+struct TermOpenArgs {
+    root: String,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    resume: Option<String>,
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    account: Option<String>,
+}
+/// Start a shell or a Claude session in a project; returns its `TermInfo`.
+fn term_open(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermOpenArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let t = st.runner.term_open(
+        &root,
+        a.kind.as_deref().unwrap_or("shell"),
+        a.resume.as_deref(),
+        a.model.as_deref(),
+        a.account.as_deref(),
+    )?;
+    to_json(t)
+}
+/// The project's terminals and agent sessions, and the Claude accounts a new session may use.
+fn term_list(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    Ok(json!({
+        "terminals": st.runner.term_list(&root),
+        "accounts": tcon_core::agent::accounts::host_accounts(&st.runner.home),
+    }))
+}
+#[derive(Deserialize)]
+struct TermIdArgs {
+    root: String,
+    id: String,
+}
+fn term_close(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermIdArgs = parse(v)?;
+    st.runner.term_close(&st.root(&a.root)?, &a.id)?;
+    Ok(Value::Null)
+}
+#[derive(Deserialize)]
+struct TermSendArgs {
+    root: String,
+    id: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    keys: Vec<String>,
+}
+/// Type literal `text` and/or named `keys` (Enter, Escape, Tab, Up, C-c …) into a terminal.
+fn term_send(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: TermSendArgs = parse(v)?;
+    st.runner
+        .term_send(&st.root(&a.root)?, &a.id, &a.text, &a.keys)?;
+    Ok(Value::Null)
+}
+/// The prompt (question + options) an agent waits on right now, or `null`.
+fn agent_prompt(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: IdArgs = parse(v)?;
+    to_json(st.runner.agent_prompt(&st.root(&a.root)?, &a.id)?)
+}
+#[derive(Deserialize)]
+struct AnswerArgs {
+    root: String,
+    id: String,
+    answer: String,
+}
+/// `allow` / `deny` the prompt on screen, or type any other `answer` plus Enter.
+fn agent_answer(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    terminals(st)?;
+    let a: AnswerArgs = parse(v)?;
+    st.runner
+        .agent_answer(&st.root(&a.root)?, &a.id, &a.answer)?;
+    Ok(Value::Null)
 }

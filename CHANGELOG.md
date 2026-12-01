@@ -7,6 +7,10 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Full remote control from the phone app.** Open a shell or start a Claude session (continue an earlier one, pick the model and account) in any project on your host, with a real terminal in the browser and a key bar for Esc, Tab, Ctrl, arrows, Shift+Enter and paste. Terminals live in tmux, so closing the page never stops them and any device can reopen the same one. A card's Open terminal button and the Terminals screen of each project work without ttyd. When an agent asks for permission, the card and Needs you show Allow and Deny buttons, plus a box to answer or send a follow-up.
+- `tcon-host`: `term_open`, `term_list`, `term_close`, `term_send`, `agent_prompt` and `agent_answer` commands and a terminal WebSocket (`/api/term/ws`); idle terminals are closed after 24 hours; `--no-terminals` turns it all off.
+
 ### Changed
 - **The phone app feels live.** Changes from other devices and agents appear within a second without reloading, and after a dead spot, airplane mode or a locked phone the app catches up on what it missed by itself. Moving, editing and adding cards and starting or stopping agents show on screen at once and are undone with a message if the host refuses. A dot in the header shows the connection (live, reconnecting, offline since …), the last boards open instantly from the phone's cache, and a running agent's card streams its output and shows how long it has been running.
 - `tcon-host`: events now carry ids and the host replays missed ones when a client reconnects with `Last-Event-ID` or `?since=` (or sends `resync`); new `agent_watch` command and `agent.output` event for live agent output.

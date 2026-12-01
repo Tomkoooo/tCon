@@ -94,6 +94,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
 | Open Agent Terminal / Agent Chat, tail an agent's output | UI only: they focus a terminal in the window |
+| Terminals, new Claude session, Allow / Deny and follow-ups from the phone app (host) | `tcon-host` commands `term_open`, `term_list`, `term_close`, `term_send`, `agent_prompt`, `agent_answer` (`docs/host-api.md` "Terminals"). Not in the desktop registry: the desktop has real terminals, the host has none of its own, so agents on a host call the host API |
 | Live agent output on a phone card (host `agent_watch`) | UI only: a screen refresh feed; agents read the same text with `tcon-host`'s `agent_tail` |
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |

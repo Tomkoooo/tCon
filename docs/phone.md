@@ -23,7 +23,10 @@ Anyone with the token has full access to your boards and agents. Do not send it 
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
-- **Open terminal** on a running agent opens the agent's tmux session in the web terminal. Use it to approve a prompt or type an answer.
+- **Open terminal** on a running agent opens the agent's tmux session in a terminal inside the app. No extra web terminal is needed.
+- **Allow / Deny**: when an agent shows a permission or choice prompt, its card and Needs you show the question with **Allow** and **Deny** buttons. Below them a box sends an answer or a follow-up to the agent.
+- **Terminals** (the terminal icon on a board): shells and Claude sessions on the host, running in tmux. **New shell** starts a shell in the project folder. **New Claude session** starts Claude there; pick an earlier card session to continue it, a model, and a Claude account if the host has several. Close the page whenever you like: the terminal keeps running, and you reopen it from this list on any device. Terminals nobody uses for 24 hours are closed.
+- **The key bar** under a terminal has Esc, Tab, the arrows, Ctrl-C, Ctrl (tap it, then a letter), Shift+Enter (a new line in Claude's input) and Paste. **A−** and **A+** change the text size. Turn the phone sideways for a wider screen.
 
 The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.
 

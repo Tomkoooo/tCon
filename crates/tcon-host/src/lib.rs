@@ -6,6 +6,7 @@
 //! - [`auth`]: bearer token, `Origin` check, failed-login rate limit.
 //! - [`events`]: file watcher → `board-changed`, agent changes → `agent`.
 //! - [`runner`]: tmux sessions for agents (start, stop, resume, tail, reaper).
+//! - [`term`], [`termws`]: terminals in tmux, attached over a WebSocket; answering agents.
 //! - [`watch`]: live terminal output of the agents whose card a client has open.
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -29,6 +30,8 @@ pub mod limits;
 pub mod projects;
 pub mod rpc;
 pub mod runner;
+pub mod term;
+pub mod termws;
 pub mod token;
 pub mod watch;
 
@@ -48,6 +51,8 @@ pub struct AppState {
     pub work: PathBuf,
     pub token: String,
     pub allow_origins: Vec<String>,
+    /// Terminals (`/api/term/ws`, `term_*`) are served; `--no-terminals` turns them off.
+    pub terminals: bool,
     pub limiter: auth::Limiter,
     pub bus: Bus,
     pub watchers: Arc<Watchers>,
@@ -66,6 +71,7 @@ pub struct Options {
     pub work: PathBuf,
     pub token: String,
     pub allow_origins: Vec<String>,
+    pub terminals: bool,
     pub tmux_socket: Option<String>,
     pub claude: String,
     pub home: PathBuf,
@@ -84,6 +90,7 @@ impl AppState {
             work,
             token: o.token,
             allow_origins: o.allow_origins,
+            terminals: o.terminals,
             limiter: auth::Limiter::default(),
             bus,
             watchers,
@@ -107,6 +114,7 @@ impl AppState {
         for p in projects::list(&self.work) {
             self.watchers.ensure(&p.root);
             self.runner.reap(&p.root);
+            self.runner.reap_terminals(&p.root, term::IDLE_REAP);
             self.limits.scan(&self.runner, &p.root);
             self.limits.resume_due(&self.runner, &p.root);
             self.pump(&p.root, false);
@@ -263,6 +271,7 @@ pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
         .route("/projects", get(list_projects))
         .route("/rpc/{cmd}", post(rpc::rpc))
         .route("/events", get(events))
+        .route("/term/ws", get(termws::ws))
         .fallback(api_not_found)
         .layer(axum::middleware::from_fn_with_state(
             st.clone(),

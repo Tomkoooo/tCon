@@ -10,7 +10,7 @@ publish = false
 # Like tcon-core: no tauri / WebKit, so it builds in a plain Linux container.
 [dependencies]
 tcon-core = { path = "../tcon-core" }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
 tower-http = { version = "0.6.11", features = ["fs"] }
 futures-util = { version = "0.3.34", default-features = false }
@@ -23,6 +23,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 dirs = "7.0.0"
 chrono = "0.4.45"
 parking_lot = "0.13.0"
+portable-pty = "0.9.0"
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

@@ -8,7 +8,7 @@ Status: **experimental**. The API follows the desktop app's Tauri commands, so t
 can reuse the same types (`src/tasks/types.ts`).
 
 ```
-tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]…
+tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals]
 tcon-host token        # print the bearer token (creates it on first use)
 ```
 
@@ -24,7 +24,7 @@ file mode 0600, created on the first `serve` or `token`):
 Authorization: Bearer <token>
 ```
 
-`EventSource` can't send headers, so `GET /api/events` also accepts `?token=<token>`.
+`EventSource` and `WebSocket` can't send headers, so `GET /api/events` and `GET /api/term/ws` also accept `?token=<token>`.
 
 - A request that carries an `Origin` header must come from the origin the page was served
   from (`http(s)://<Host>`), or from one passed with `--allow-origin` (e.g. the Vite dev server).
@@ -118,6 +118,56 @@ interface AgentInfo {
 - **watch**: for the next 20 s the host tails the agent once a second and sends `agent.output`
   events whenever the text changed. Call it again every ~10 s while the output is on screen;
   nothing is tailed once nobody renews. Use it for an open card instead of polling `agent_tail`.
+
+### Terminals
+
+Terminals are tmux sessions too, so they survive closing the page and any device can attach again.
+A terminal is named `tcon-<project>-term-<n>` (the next free number); a card's agent session
+(`tcon-<project>-<task id>`) can be attached and typed into the same way. Turn all of this off
+with `tcon-host serve --no-terminals` (`403` from every command and the socket below). Terminal
+access uses the same token and `Origin` check as the rest of the API; a separate scope for it comes
+with device pairing (T-41). A terminal nobody is attached to and nothing happened in for 24 hours is closed.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `term_open` | `root, kind?: "shell" \| "claude", resume?: string, model?: string, account?: string` | `TermInfo` |
+| `term_list` | `root` | `{ terminals: TermInfo[], accounts: string[] }` |
+| `term_close` | `root, id` | `null` |
+| `term_send` | `root, id, text?: string, keys?: string[]` | `null` |
+| `agent_prompt` | `root, id` (task id) | `{ question, options[] }` or `null` |
+| `agent_answer` | `root, id` (task id), `answer: string` | `null` |
+
+```ts
+interface TermInfo {
+  id: string;        // tmux session name
+  kind: "shell" | "claude" | "agent";
+  task: string;      // the card id for "agent", else ""
+  attached: number;  // clients attached now
+  created: number;   // unix seconds
+  activity: number;
+}
+```
+
+- **open**: `shell` starts the login shell in the project folder. `claude` starts Claude there
+  (`resume` is a Claude session id for `--resume`, `model` goes to `--model`, `account` is one of
+  the config dirs from `term_list`'s `accounts`, `""` = default); when Claude exits the terminal
+  stays as a shell. Secret-looking environment variables are never passed on.
+- **list**: the project's terminals and the running agent sessions of its cards (`kind: "agent"`).
+- **close**: kills a terminal. Agent sessions are stopped with `agent_stop`.
+- **send**: types `text` literally, then the named `keys` in order: `Enter`, `Escape`, `Tab`, `BTab`,
+  `Space`, `BSpace`, `Up`, `Down`, `Left`, `Right`, `C-c`, `C-d`, `C-l`, `C-z`. Works on terminals
+  and agent sessions.
+- **prompt / answer**: `agent_prompt` returns the numbered choice prompt (permission, question) on an
+  agent's screen right now, if any. `agent_answer` with `allow` presses Enter on the default option,
+  with `deny` presses Escape, and only while such a prompt is showing; any other text is typed into the
+  agent followed by Enter (a follow-up prompt).
+
+**`GET /api/term/ws?id=<session>&cols=<n>&rows=<n>`** attaches to a session over a WebSocket (xterm.js
+in the phone web app). `id` must be one of the host's own `tcon-…` sessions. Binary frames carry the
+raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`.
+The host closes the socket with code 1000 when the session ended. Closing the socket only detaches;
+the session keeps running. Errors before the upgrade are `400` (bad id), `403` (wrong `Origin`,
+terminals off), `404` (no such session) and `401`.
 
 Every 30 s the host checks its agents: a task with `agent: running`, `blocked` or `planning`
 whose `pane` is a `tmux:` session that no longer exists becomes `interrupted` (planners:

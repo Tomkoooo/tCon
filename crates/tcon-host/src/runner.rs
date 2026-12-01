@@ -40,7 +40,7 @@ pub struct Runner {
     pub home: PathBuf,
     pub bus: Bus,
     /// Serializes start / stop / resume / reap so they never race on one task.
-    lock: Mutex<()>,
+    pub(crate) lock: Mutex<()>,
     /// `CLAUDE_CONFIG_DIR` for agents started from now on (the active Claude account); `None` = Claude's default.
     config_dir: Mutex<Option<String>>,
 }
@@ -50,7 +50,7 @@ pub fn shq(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
@@ -81,7 +81,7 @@ pub fn session_of(root: &str, t: &Task) -> String {
         .unwrap_or_else(|| session_name(root, &t.id))
 }
 
-fn find_task(root: &str, id: &str) -> Result<Task, String> {
+pub(crate) fn find_task(root: &str, id: &str) -> Result<Task, String> {
     tasks::load(root)
         .tasks
         .into_iter()
@@ -89,7 +89,7 @@ fn find_task(root: &str, id: &str) -> Result<Task, String> {
         .ok_or_else(|| format!("no task {id}"))
 }
 
-fn is_session_id(s: &str) -> bool {
+pub(crate) fn is_session_id(s: &str) -> bool {
     uuid::Uuid::parse_str(s.trim()).is_ok()
 }
 
@@ -117,11 +117,24 @@ impl Runner {
     /// The `claude` command with the active account and the project's model:
     /// `[CLAUDE_CONFIG_DIR=<dir> ]'claude'[ --model <m>]`.
     fn claude_cmd(&self, root: &str) -> String {
-        let env = self
-            .config_dir()
+        self.claude_cmd_with(root, None, None)
+    }
+
+    /// Like [`Self::claude_cmd`], with an explicit Claude config dir (account) and model
+    /// instead of the active account and the project's model.
+    pub(crate) fn claude_cmd_with(
+        &self,
+        root: &str,
+        config_dir: Option<String>,
+        model: Option<&str>,
+    ) -> String {
+        let env = config_dir
+            .or_else(|| self.config_dir())
             .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
             .unwrap_or_default();
-        let model = tcon_core::agent::model::project_model(&self.home, root);
+        let model = model
+            .map(str::to_string)
+            .or_else(|| tcon_core::agent::model::project_model(&self.home, root));
         format!(
             "{env}{}{}",
             shq(&self.claude),
@@ -134,7 +147,7 @@ impl Runner {
         let _ = self.tmux(&["kill-session", "-t", &format!("={name}")]);
     }
 
-    fn tmux(&self, args: &[&str]) -> Result<Output, String> {
+    pub(crate) fn tmux(&self, args: &[&str]) -> Result<Output, String> {
         let mut cmd = Command::new("tmux");
         if let Some(s) = &self.tmux_socket {
             cmd.args(["-L", s]);
@@ -159,7 +172,7 @@ impl Runner {
         })
     }
 
-    fn tmux_ok(&self, args: &[&str]) -> Result<String, String> {
+    pub(crate) fn tmux_ok(&self, args: &[&str]) -> Result<String, String> {
         let out = self.tmux(args)?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -185,7 +198,7 @@ impl Runner {
             .unwrap_or(false)
     }
 
-    fn emit(&self, root: &str, id: &str, state: &str) {
+    pub(crate) fn emit(&self, root: &str, id: &str, state: &str) {
         let _ = self.bus.send(events::agent(root, id, state));
     }
 

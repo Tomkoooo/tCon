@@ -12,7 +12,7 @@ const pwaConfig = () => ({
   root: "pwa",
   plugins: [react()],
   build: { outDir: "../dist-pwa", emptyOutDir: true },
-  server: { port: 5173, proxy: { "/api": process.env.TCON_HOST_URL ?? "http://127.0.0.1:8787" } },
+  server: { port: 5173, proxy: { "/api": { target: process.env.TCON_HOST_URL ?? "http://127.0.0.1:8787", ws: true } } },
 });
 
 // https://vite.dev/config/
