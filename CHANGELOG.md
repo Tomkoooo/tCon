@@ -22,6 +22,7 @@ Each release's section becomes its GitHub release notes.
 - On `tcon-host`, planning agents now count against "Agents at a time" like work agents.
 ### Changed
 - The phone/web app has its own icon, the tCon mark with an orange "remote" badge, and is named "tCon Remote", so on a Dock, home screen or browser tab you can tell it apart from the desktop app. It also gets a maskable icon for Android home screens and a proper Apple touch icon. Installed copies pick it up after the next reload (reinstall if the old icon stays).
+- **Dashboard in the activity bar**: a Dashboard button opens the cross-project dashboard (or brings back its tab) from any project, with a badge counting the tasks that need attention (orange when one is urgent). Press **⇧⌘H** to open it from the keyboard. Right-click the button to move it among your pinned web apps or hide it; show it again from the Layout menu or Settings → Dashboard. An open dashboard tab comes back after a restart like any other tab.
 
 ## [0.4.0-alpha.3] - 2026-11-29
 

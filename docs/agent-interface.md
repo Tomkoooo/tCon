@@ -118,6 +118,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |
 | Share Board via Git | UI only: it changes what git tracks; `board_settings_set shared=true` does the same on the files |
 | Dashboard across projects (desktop tab, web home screen) | `dashboard_get` |
+| Its activity-bar button and badge | UI only: the numbers are `dashboard_get`; the button only opens the dashboard tab |
 | Claude accounts: add, log in, switch, usage | UI only: they need a browser login and the system keychain, which the registry never touches |
 | Reload Tasks | not needed: file tools always read the files |
 

@@ -10,7 +10,7 @@
 | Split terminal right / down | ⌘D / ⇧⌘D |
 | Toggle panel / sidebar | ⌃\` / ⌘B |
 | Explorer / Source Control | ⇧⌘E / ⇧⌘G |
-| Quick-add task / task board | ⇧⌘A / ⇧⌘B |
+| Quick-add task / task board / dashboard | ⇧⌘A / ⇧⌘B / ⇧⌘H |
 | Quick panel (global) | ⌥⇧Space |
 | Open URL in the browser | ⇧⌘O |
 | Refresh files and git status | ⇧⌘R |

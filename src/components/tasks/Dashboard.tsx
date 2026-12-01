@@ -1,13 +1,10 @@
 // Cross-project dashboard, opened as an editor tab ("dashboard" kind): task KPIs for every
 // project the app knows (open or recent) and a severity-sorted list of what needs attention.
 // Local only: the data is read straight from each project's .tcon/ by `tasks_dashboard` (tcon-core).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../api";
+import { useMemo } from "react";
 import { PALETTE, useWorkspace } from "../../store/workspace";
-import { useTasks } from "../../tasks/store";
-import { hasBackend, tasksApi } from "../../tasks/api";
 import { openBoard } from "../../tasks/actions";
-import { useRefresh } from "../../refresh";
+import { reloadDashboard, useDashboardOverview } from "../../tasks/dashboardFeed";
 import {
   DEFAULT_THRESHOLDS,
   WEEKS,
@@ -27,8 +24,6 @@ export const DASH_REVIEW = "dashboard.reviewDays";
 export const DASH_INBOX = "dashboard.inboxDays";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
-const base = (p: string) => trim(p).split("/").filter(Boolean).pop() ?? p;
-const RELOAD_MS = 60_000;
 
 export function useThresholds(): Thresholds {
   const [staleDays] = useSetting<number>(DASH_STALE, DEFAULT_THRESHOLDS.staleDays);
@@ -57,60 +52,8 @@ function jump(root: string, taskId: string | undefined, known: DashProject[]) {
 
 export function Dashboard() {
   const th = useThresholds();
-  const projects = useWorkspace((s) => s.projects);
-  const order = useWorkspace((s) => s.order);
-  const boards = useTasks((s) => s.boards);
-  const [recent, setRecent] = useState<string[]>([]);
-  const [ov, setOv] = useState<Overview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const known = useMemo<DashProject[]>(() => {
-    const out = new Map<string, DashProject>();
-    for (const id of order) {
-      const p = projects[id];
-      if (p) out.set(trim(p.rootPath), { root: trim(p.rootPath), name: p.name, color: p.color, open: true });
-    }
-    for (const r of recent)
-      if (!out.has(trim(r))) out.set(trim(r), { root: trim(r), name: base(r), color: null, open: false });
-    return [...out.values()];
-  }, [projects, order, recent]);
-
-  useEffect(() => {
-    if (hasBackend())
-      void api
-        .recentList(100)
-        .then((r) => setRecent(r.map((x) => x.path)))
-        .catch(() => setRecent([]));
-  }, []);
-
-  const seq = useRef(0);
-  const reload = useCallback(async () => {
-    if (!hasBackend()) return;
-    const n = ++seq.current;
-    try {
-      const d = await tasksApi.dashboard(known, th);
-      if (n === seq.current) {
-        setOv(d);
-        setError(null);
-      }
-    } catch (e) {
-      if (n === seq.current) setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [known, th]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-  useEffect(() => {
-    const t = window.setInterval(() => void reload(), RELOAD_MS);
-    return () => window.clearInterval(t);
-  }, [reload]);
-  useRefresh(null, () => void reload());
-  // Open boards are re-read by the task store as files change; follow them (debounced).
-  useEffect(() => {
-    const t = window.setTimeout(() => void reload(), 400);
-    return () => window.clearTimeout(t);
-  }, [boards, reload]);
+  const { known, ov, error } = useDashboardOverview(th);
+  const reload = () => void reloadDashboard();
 
   return (
     <div className="dash" tabIndex={-1}>
@@ -120,7 +63,7 @@ export function Dashboard() {
         <span className="dash-sub">
           {ov ? `${ov.projects.length} project${ov.projects.length === 1 ? "" : "s"} with tasks` : "Loading…"}
         </span>
-        <button className="icon-btn dash-refresh" title="Refresh" aria-label="Refresh" onClick={() => void reload()}>
+        <button className="icon-btn dash-refresh" title="Refresh" aria-label="Refresh" onClick={reload}>
           <Icon name="refresh" />
         </button>
       </header>

@@ -256,6 +256,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: "cmd+shift+p", command: "workbench.action.showCommands" },
   { key: "cmd+shift+a", command: "tasks.quickAdd" },
   { key: "cmd+shift+b", command: "tasks.openBoard" },
+  { key: "cmd+shift+h", command: "tasks.openDashboard" },
   { key: "cmd+shift+o", command: "browser.openUrl" },
 ];
 
