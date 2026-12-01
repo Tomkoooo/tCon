@@ -7,7 +7,7 @@
   "app": {
     "windows": [{ "title": "tCon Remote" }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: wss:"
     }
   },
   "bundle": { "active": false }
