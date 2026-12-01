@@ -2,10 +2,12 @@
 //   notifications.claude      "all" (needs you, done, error) | "attention" (needs you, error) | "off"
 //   notifications.whenFocused also notify for a visible session while tCon is in the background
 //   notifications.tasks       task agents: blocked, finished, queue empty
+//   notifications.kind.<kind> false: that task notification is off (src/notifyKinds.ts)
 //   notifications.inApp       in-app banner for task agents that need you (works in Focus mode)
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { findPane, isPaneVisible, useWorkspace } from "./store/workspace";
+import type { NotifyKind } from "./notifyKinds";
 import { useTheming } from "./theming/store";
 import type { ProgramStatus } from "./types";
 
@@ -13,6 +15,8 @@ export const NOTIFY_CLAUDE = "notifications.claude";
 export const NOTIFY_BACKGROUND = "notifications.whenFocused";
 export const NOTIFY_TASKS = "notifications.tasks";
 export const NOTIFY_INAPP = "notifications.inApp";
+/** `notifications.kind.<kind>`: false turns one kind of task notification off (see `notifyKinds`). */
+export const NOTIFY_KIND_PREFIX = "notifications.kind.";
 export type ClaudeNotifyMode = "all" | "attention" | "off";
 
 function setting<T>(key: string, fallback: T): T {
@@ -66,9 +70,9 @@ export async function notifyPaneStatus(paneId: string, status: ProgramStatus): P
   await desktopNotify(`${project.name} · ${status.title || pane.title} ${what}`, status.msg || project.rootPath);
 }
 
-/** Task-agent events (blocked, finished, queue stopped). */
-export async function notifyTask(title: string, body: string, paneId?: string | null): Promise<void> {
-  if (!setting(NOTIFY_TASKS, true)) return;
+/** Task-agent events (blocked, finished, queue stopped…). `kind` is a row of `notifyKinds`: the host raises the same kinds for the phone and web app. */
+export async function notifyTask(kind: NotifyKind, title: string, body: string, paneId?: string | null): Promise<void> {
+  if (!setting(NOTIFY_TASKS, true) || !setting(`${NOTIFY_KIND_PREFIX}${kind}`, true)) return;
   // An agent's terminal can be hidden (grouped, other tab, panel closed): then tCon being focused
   // doesn't mean you can see it, so notify anyway. Events without a terminal keep the old rule.
   const watching = paneId ? isPaneVisible(useWorkspace.getState(), paneId) : true;

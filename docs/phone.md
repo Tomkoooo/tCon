@@ -9,6 +9,9 @@ The phone app is a web app (a PWA) served by `tcon-host`. You need a host first:
 1. Install the Tailscale app on the phone and sign in to your tailnet. Leave it on.
 2. Open `https://<host>.<tailnet>.ts.net` in the phone's browser. Use the name from your own tailnet.
 3. Add it to the home screen: iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
+   It appears as **tCon Remote**, the tCon icon with an orange "remote" badge, so you can tell it from the desktop app.
+   On a Mac, Chrome's **Install app** and Safari's **Add to Dock** work the same way. (The icons are generated from
+   `assets/icons/pwa/tcon_remote.svg` with `npm run icons:pwa`.)
 
 ## Sign in
 
@@ -22,14 +25,37 @@ Without pairing you can paste the host token instead: run `tcon-host token` on t
 
 ## Daily use
 
-- **Projects** lists the folders on the host that have a `.tcon` board. Tap one for its board.
+- **Home** is the dashboard across all projects, the same numbers as the desktop's Dashboard tab. The tiles at the top are links: **need you** opens exactly those cards (blocked agents and cards in Review), **agents working** and **need attention** open their cards. Each project card shows its cards per column (tap a column for that board tab), its agents and **N need you** for that project. **Recent activity** lists the newest progress-log lines. On a phone the project cards stack; in a wide browser they sit in a grid. The folder icon in the header opens the plain **Projects** list.
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
 - **Needs you**: for a blocked agent, answer with **Yes**, **No** or a typed message under its last terminal lines. This needs a device paired with the Terminal scope and the desktop app running the agent.
-- **Open terminal** on a running agent opens the agent's tmux session in the web terminal. Use it to approve a prompt or type an answer.
+- **Settings** (menu) picks the theme for this device: the same themes as the desktop, or **System** to follow the phone's light/dark mode. Until you pick one, the app uses the host's desktop theme. The choice stays on this device only.
+- **Open terminal** on a running agent opens the agent's tmux session in a terminal inside the app. No extra web terminal is needed.
+- **Allow / Deny**: when an agent shows a permission or choice prompt, its card and Needs you show the question with **Allow** and **Deny** buttons. Below them a box sends an answer or a follow-up to the agent.
+- **Terminals** (the terminal icon on a board): shells and Claude sessions on the host, running in tmux. **New shell** starts a shell in the project folder. **New Claude session** starts Claude there; pick an earlier card session to continue it, a model, and a Claude account if the host has several. Close the page whenever you like: the terminal keeps running, and you reopen it from this list on any device. Terminals nobody uses for 24 hours are closed.
+- **The key bar** under a terminal has Esc, Tab, the arrows, Ctrl-C, Ctrl (tap it, then a letter), Shift+Enter (a new line in Claude's input) and Paste. **A−** and **A+** change the text size. Turn the phone sideways for a wider screen.
 
-The board updates live. A change from the desktop or an agent shows up within a second.
+The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.
+
+- **The dot in the header** says how the live connection is: green **Live**, yellow **Reconnecting…**, red **Offline since 14:02**. Tap it while it's not green to reconnect right away.
+- **Short drops don't lose anything.** After a dead spot, airplane mode or a locked phone, the app reconnects by itself and catches up on what happened meanwhile. Coming back to the app reconnects at once.
+- **Your changes show up at once.** Moving, editing or adding a card, and starting or stopping an agent, update the screen before the host answers. If the host refuses or can't be reached, the change is undone and a message says why.
+- **The last boards are kept on the phone**, so the app opens instantly on what you saw last and then updates.
+- **A running agent's card** shows its terminal output live, how long the agent has been running and its plan phase.
+
+## Notifications
+
+Get told when an agent needs you, finishes, fails, hits a usage limit, or the queue stops or empties: the same list the desktop app notifies about, with the same wording. Tapping a notification opens that card.
+
+1. Open the menu → **Notifications** → turn on **Notify me on this device**. The browser asks for permission then (never before).
+2. Pick the kinds you want and, if you like, **Quiet hours**. Each phone or browser has its own switches. Use **Send a test notification** to check.
+
+- **App open:** a banner appears (and a system notification while the app is in a background tab).
+- **App closed, phone locked:** a Web Push arrives from the host, usually within a few seconds.
+- **iPhone / iPad:** pushes only work for the app added to the Home Screen (Share → Add to Home Screen), over HTTPS (`tailscale serve`), on iOS 16.4 or later. In Safari's tab you only get in-page banners.
+- **Needs HTTPS:** browsers allow push only on secure origins. Plain `http://` over a LAN address gets in-page notifications only.
+- **Nothing arrives?** Check the site isn't blocked in the browser's notification settings, turn the switch off and on to subscribe again, and make sure the host can reach the internet (it sends pushes to Apple's, Google's or Mozilla's push service).
 
 ## Troubleshooting
 

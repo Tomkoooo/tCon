@@ -384,12 +384,22 @@ export const HELP_SECTIONS: HelpSection[] = [
         action: { label: "Open board", command: "tasks.openBoard" },
       },
       {
+        title: "Dashboard (all projects)",
+        how: "Task figures for every project and a list of what needs attention. Open it with the Dashboard button in the activity bar; its badge counts the tasks that need attention. Right-click the button to move or hide it.",
+        commands: ["tasks.openDashboard"],
+        action: { label: "Open dashboard", command: "tasks.openDashboard" },
+      },
+      {
         title: "Let Claude work on a task",
         how: "Open a task and press Start agent. The agent plans, implements, verifies, commits and moves the card.",
       },
       {
+        title: "Notifications on your phone",
+        how: "Open the phone app's menu → Notifications → Notify me on this device. You get a notification when an agent needs you, finishes, fails, hits a usage limit or the queue stops, even with the phone locked (iPhone: add the app to the Home Screen first). Tapping it opens the card.",
+      },
+      {
         title: "Agent state",
-        how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits.",
+        how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits. Once you answer an agent that needs you and it carries on, its card goes back to Working.",
       },
       {
         title: "Quick-add tokens",

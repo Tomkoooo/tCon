@@ -384,3 +384,22 @@ mod socket {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+#[test]
+fn host_tools_need_no_root_and_refuse_unsafe_remotes() {
+    for n in [
+        "projects_list",
+        "project_register",
+        "project_unregister",
+        "checkouts_list",
+        "checkouts_dispose",
+    ] {
+        assert!(find(n).is_some(), "{n}");
+        assert!(is_host_tool(n), "{n}");
+    }
+    // Refused before anything is written.
+    for bad in ["https://u:tok@github.com/o/r", "file:///etc", "/srv/x.git"] {
+        let e = file::run("project_register", &json!({ "remote": bad })).unwrap_err();
+        assert!(matches!(e, ToolError::Invalid(_)), "{bad}: {e:?}");
+    }
+}

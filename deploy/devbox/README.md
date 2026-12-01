@@ -16,6 +16,7 @@ phone / laptop --(tailnet, HTTPS)--> tailscale serve :443
 - `/` is the phone web app (add it to the home screen). Sign in with the token from `tcon-host token`.
 - `/term/` is the terminal: without arguments the shared tmux session `main`; `/term/?arg=tcon-<project>-<task>`
   attaches to an agent's session (the app's "Open terminal" button does this). `tcon-attach` refuses any other name.
+- The phone web app has its own terminals now (`tcon-host` serves them over a WebSocket, backed by tmux), so it no longer links to `/term/`. ttyd stays as an optional extra for a plain browser; without it nothing in the phone app breaks.
 - Without a `tcon-host` binary the box behaves as before: ttyd on `/`.
 
 ## What is in the image

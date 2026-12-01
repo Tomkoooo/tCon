@@ -34,6 +34,7 @@ import { planPrompt, resumePrompt, workPrompt } from "./prompts";
 import { taskStreamKey } from "./landingLogic";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
+import { unblockStep } from "./unblock";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 import { installToolBridge } from "./toolBridge";
@@ -108,6 +109,8 @@ export function agentView(task: Task, pane: PaneStatus | undefined, alive: boole
     label: agentWords(agent).label,
     title: title ?? agentWords(agent).title,
   });
+  // The user answered and Claude carries on, but the file may still say blocked (T-92).
+  if (a === "blocked" && alive && pane?.state === "working") return w("working", "running");
   if (a === "blocked") return w("blocked");
   if (a === "failed" || (alive && pane?.state === "error" && a === "running")) return w("failed", "failed");
   if (a === "queued") return w("queued");
@@ -763,11 +766,11 @@ function checkDrained(root: string, state: BoardState) {
     stopping.delete(root);
     const text = `Queue stopped — ${waiting} waiting`;
     useTasks.getState().setNotice(`${name}: ${text}. Resume it from the board header.`);
-    void notifyTask(`${name} · ${text}`, "The running agents have finished.");
+    void notifyTask("queueStopped", `${name} · ${text}`, "The running agents have finished.");
   }
   if (busy > 0 || waiting > 0) hadWork.add(root);
   else if (hadWork.delete(root) && !state.board.settings.paused) {
-    void notifyTask(`${name} · run queue finished`, "Every queued task has been worked on.");
+    void notifyTask("queueDrained", `${name} · run queue finished`, "Every queued task has been worked on.");
   }
 }
 
@@ -974,6 +977,7 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
     holdNotified.add(root);
     const when = check.resetAt ? formatReset(check.resetAt) : null;
     void notifyTask(
+      "usageReserve",
       `${name} · usage reserve`,
       `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`,
     );
@@ -1202,7 +1206,11 @@ async function reapDeadAgents(root: string) {
           paneId: "",
           log: `Claude kept exiting with an error (${MAX_RETRIES} retries) — giving up`,
         });
-        void notifyTask(`${projectForRoot(root)?.name ?? root} · ${t.id} failed`, "Claude kept exiting with an error.");
+        void notifyTask(
+          "agentFailed",
+          `${projectForRoot(root)?.name ?? root} · ${t.id} failed`,
+          "Claude kept exiting with an error.",
+        );
       } else {
         await useTasks.getState().update(root, t.id, {
           agent: "interrupted",
@@ -1279,6 +1287,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
     const name = projectForRoot(root)?.name ?? root;
     if (outcome.kind !== "switched" && outcome.kind !== "move") {
       void notifyTask(
+        "usageLimit",
         `${name} · usage limit`,
         `${t.id} paused${when ? ` until ${when}` : ""}.${outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`,
       );
@@ -1297,7 +1306,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
   const found = findPane(useWorkspace.getState(), paneId);
   const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, window: limitWin });
   if (found && (outcome.kind === "off" || outcome.kind === "foreign"))
-    void notifyTask(`${found[0].name} · Claude usage limit`, message);
+    void notifyTask("usageLimit", `${found[0].name} · Claude usage limit`, message);
 }
 
 /** Continue agents paused by a usage limit (after the reset, or on another account). */
@@ -1359,10 +1368,16 @@ function notifyTransitions(root: string, prev: BoardState, next: BoardState) {
   for (const t of next.tasks) {
     const was = before.get(t.id);
     if (was === undefined || was === t.agent) continue;
-    if (t.agent === "blocked") void notifyTask(`${name} · ${t.id} needs you`, t.title, t.paneId);
-    else if (t.agent === "failed") void notifyTask(`${name} · ${t.id} failed`, t.title);
+    if (t.agent === "blocked") void notifyTask("agentBlocked", `${name} · ${t.id} needs you`, t.title, t.paneId);
+    else if (t.agent === "failed") void notifyTask("agentFailed", `${name} · ${t.id} failed`, t.title);
+    else if (t.agent === "interrupted")
+      void notifyTask(
+        "agentInterrupted",
+        `${name} · ${t.id} was interrupted`,
+        `${t.title} — resume it from the board.`,
+      );
     else if (t.agent === "done" && (was === "running" || was === "blocked"))
-      void notifyTask(`${name} · ${t.id} is ready for review`, t.title);
+      void notifyTask("agentFinished", `${name} · ${t.id} is ready for review`, t.title);
   }
 }
 
@@ -1377,6 +1392,51 @@ function schedulePlan(root: string, ids: string[]) {
     void planTasks(root, [...cur.ids]);
   }, 2500);
   planBuffer.set(root, cur);
+}
+
+/** Blocked agents whose pane was seen waiting for the user, keyed `root|id`, and pending unblocks. */
+const seenWaiting = new Set<string>();
+const unblockTimers = new Map<string, number>();
+
+/** Set `agent: running` again once a blocked agent's pane works on after the user answered. */
+function checkUnblock() {
+  const statuses = useWorkspace.getState().statuses;
+  const live = new Set<string>();
+  for (const [root, b] of Object.entries(useTasks.getState().boards)) {
+    for (const t of b?.state?.tasks ?? []) {
+      const key = `${root}|${t.id}`;
+      const pane = livePane(t);
+      const step = unblockStep(t.agent, !!pane, pane ? statuses[pane]?.state : undefined, seenWaiting.has(key));
+      if (step === "forget") continue;
+      live.add(key);
+      if (step === "seen") {
+        seenWaiting.add(key);
+        window.clearTimeout(unblockTimers.get(key));
+        unblockTimers.delete(key);
+      } else if (step === "unblock" && !unblockTimers.has(key)) {
+        unblockTimers.set(
+          key,
+          window.setTimeout(() => {
+            unblockTimers.delete(key);
+            const cur = taskById(root, t.id);
+            const p = cur && livePane(cur);
+            if (!cur || cur.agent !== "blocked" || !p || useWorkspace.getState().statuses[p]?.state !== "working")
+              return;
+            seenWaiting.delete(key);
+            void useTasks
+              .getState()
+              .update(root, t.id, { agent: "running", log: "Unblocked — continuing after your answer" });
+          }, 1500),
+        );
+      }
+    }
+  }
+  for (const key of [...seenWaiting]) if (!live.has(key)) seenWaiting.delete(key);
+  for (const [key, timer] of unblockTimers)
+    if (!live.has(key)) {
+      window.clearTimeout(timer);
+      unblockTimers.delete(key);
+    }
 }
 
 let runtimeInstalled = false;
@@ -1465,6 +1525,14 @@ export function installAgentRuntime(): () => void {
     void onAccountSwitch(was);
   });
 
+  // A blocked agent working again after the user's answer gets unblocked.
+  const offUnblockWs = useWorkspace.subscribe((s, prev) => {
+    if (s.statuses !== prev.statuses) checkUnblock();
+  });
+  const offUnblockTasks = useTasks.subscribe((s, prev) => {
+    if (s.boards !== prev.boards) checkUnblock();
+  });
+
   // New usage readings (or a reset) can lift or start a hold.
   const offUsage = useAccounts.subscribe((s, prev) => {
     if (s.usage === prev.usage && s.activeId === prev.activeId) return;
@@ -1481,6 +1549,10 @@ export function installAgentRuntime(): () => void {
     offLoad();
     offWs();
     offAcct();
+    offUnblockWs();
+    offUnblockTasks();
+    for (const t of unblockTimers.values()) window.clearTimeout(t);
+    unblockTimers.clear();
     void offLimit.then((f) => f());
     window.clearTimeout(timer);
   };

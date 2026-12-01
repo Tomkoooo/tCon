@@ -9,11 +9,13 @@
 //! - [`review`]: the review agent (integrate, verify, land).
 //! - [`plans`]: the streams of approved plans.
 //! - [`pump`]: starts what the scheduler allows, through a launcher (tmux on the host).
+//! - [`memory`]: the memory guard that keeps small hosts from starting agents into swap.
 //! - [`usage`]: holds the queue while the usage reserve is exceeded.
 //! - [`schedule`]: which queued tasks start now (run modes, dependencies, file conflicts, streams).
 pub mod accounts;
 pub mod budget;
 pub mod limit_machine;
+pub mod memory;
 pub mod model;
 pub mod plans;
 pub mod prompt;

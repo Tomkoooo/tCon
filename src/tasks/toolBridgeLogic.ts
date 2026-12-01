@@ -25,6 +25,8 @@ export interface ToolDeps {
   approvePlan(root: string, id: string): Promise<boolean>;
   skillStatus(): Promise<unknown>;
   skillUpdate(): Promise<string>;
+  /** A desktop notification, to check that they arrive. */
+  notifyTest(): Promise<void>;
 }
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -38,6 +40,10 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
   const root = trim(str(args.root));
   if (tool === "skill_status") return d.skillStatus();
   if (tool === "skill_update") return { result: await d.skillUpdate() };
+  if (tool === "notify_test") {
+    await d.notifyTest();
+    return { sent: true };
+  }
   if (!d.hasProject(root)) throw new Error(`${root} isn't open as a project in tCon: open it, then retry`);
   await d.load(root);
   const known = new Map((d.tasks(root) ?? []).map((t) => [t.id, t]));

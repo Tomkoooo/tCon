@@ -22,3 +22,5 @@
 .pk-status { padding: 4px var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--fg-dim); display: flex; gap: var(--sp-1); align-items: center; }
 .pk-status kbd { font-family: inherit; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-s); }
 .pk-link { background: none; border: 0; padding: 0; color: var(--accent); font-size: inherit; cursor: pointer; }
+.pk-key { margin-left: auto; font-family: inherit; font-size: var(--fs-xs); color: var(--fg-dim); padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-s); flex-shrink: 0; }
+.pk-key-none { margin-left: auto; }

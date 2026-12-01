@@ -3,12 +3,24 @@ import {
   NOTIFY_BACKGROUND,
   NOTIFY_CLAUDE,
   NOTIFY_INAPP,
+  NOTIFY_KIND_PREFIX,
   NOTIFY_TASKS,
   desktopNotify,
   type ClaudeNotifyMode,
 } from "../notify";
+import { notifyKinds } from "../notifyKinds";
 import { SettingRow, SettingsSection, useSetting } from "./settingsKit";
 import { Segmented, Toggle } from "./ui";
+
+function KindRow({ kind, label }: { kind: string; label: string }) {
+  const key = `${NOTIFY_KIND_PREFIX}${kind}`;
+  const [on, setOn] = useSetting<boolean>(key, true);
+  return (
+    <SettingRow label={label} settingKey={key} keywords="notification task agent kind">
+      <Toggle checked={on} onChange={setOn} />
+    </SettingRow>
+  );
+}
 
 export function NotificationsSection() {
   const [mode, setMode] = useSetting<string>(NOTIFY_CLAUDE, "all");
@@ -53,6 +65,7 @@ export function NotificationsSection() {
       >
         <Toggle checked={tasks} onChange={setTasks} />
       </SettingRow>
+      {tasks && notifyKinds.map((k) => <KindRow key={k.kind} kind={k.kind} label={k.label} />)}
       <SettingRow
         label="In-app banner when an agent needs you"
         settingKey={NOTIFY_INAPP}

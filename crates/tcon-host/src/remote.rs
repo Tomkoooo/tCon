@@ -445,12 +445,49 @@ impl Drop for ClientGuard {
 /// Scope a device needs for an rpc command; `None` = not reachable by devices at all.
 pub fn scope_for(cmd: &str) -> Option<Scope> {
     Some(match cmd {
-        "tasks_load" | "agent_status" => Scope::View,
-        "tasks_init" | "task_create" | "task_update" | "task_move" | "task_delete"
-        | "task_bulk" | "tasks_set_queue" | "agent_start" | "agent_stop" | "agent_resume"
-        | "queue_pump" => Scope::Tasks,
-        // Raw terminal text, and board settings that hold shell commands (worktree setup).
-        "agent_tail" | "tasks_save_settings" => Scope::Terminal,
+        "tasks_load"
+        | "agent_status"
+        | "dashboard_get"
+        | "host_info"
+        | "checkout_status"
+        | "sync_manifest"
+        | "sync_status"
+        | "projects_match"
+        | "notify_settings_get"
+        | "push_public_key" => Scope::View,
+        "tasks_init"
+        | "task_create"
+        | "task_update"
+        | "task_move"
+        | "task_delete"
+        | "task_bulk"
+        | "tasks_set_queue"
+        | "agent_start"
+        | "agent_stop"
+        | "agent_resume"
+        | "queue_pump"
+        | "sync_pull"
+        | "sync_push"
+        | "checkout_dispose"
+        | "notify_settings_set"
+        | "notify_test"
+        | "push_subscribe"
+        | "push_unsubscribe" => Scope::Tasks,
+        // Raw terminal text, typing into a terminal or an agent, and board settings that hold
+        // shell commands (worktree setup). Registering a project clones a repository and
+        // updating the host replaces its program: both run code on the host.
+        "agent_tail"
+        | "agent_watch"
+        | "agent_answer"
+        | "agent_prompt"
+        | "term_open"
+        | "term_close"
+        | "term_list"
+        | "term_send"
+        | "tasks_save_settings"
+        | "project_register"
+        | "project_unregister"
+        | "host_update" => Scope::Terminal,
         _ => return None,
     })
 }

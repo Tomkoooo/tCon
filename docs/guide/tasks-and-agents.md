@@ -10,6 +10,7 @@ Tasks are Markdown files in `.tcon/tasks/`, kept out of git by default. Columns:
 
 - **⇧⌘A** quick-adds a task. **⌥⇧Space** opens the quick panel from any app, even when tCon is in the menu bar.
 - **⇧⌘B** opens the board. Drag cards between columns.
+- **⇧⌘H** or the **Dashboard** button in the activity bar opens the dashboard: task figures for every project and what needs attention. The button's badge counts those tasks. Right-click it to move it among your pinned web apps or hide it (show it again from the **Layout** menu or **Settings → Dashboard**).
 - In a title, `#label` sets a label and `!high` (or `!urgent`, `!medium`, `!low`) sets the priority.
 - Select several cards with ⌘-click, ⇧-click for a range or ⌘A for a column. The bar at the bottom acts on all of them.
 

@@ -3,6 +3,7 @@
 // buttons, so the UI stays the only owner of the run queue and the agent terminals.
 import { invoke, listen } from "../transport";
 import { useIntegration } from "../integration/store";
+import { desktopNotify } from "../notify";
 import {
   enqueue,
   projectForRoot,
@@ -43,6 +44,7 @@ function realDeps(): ToolDeps {
       return useIntegration.getState().skills;
     },
     skillUpdate: async () => (await useIntegration.getState().updateAll(true)) || "Everything is up to date.",
+    notifyTest: () => desktopNotify("tCon test notification", "Notifications from this app work."),
   };
 }
 

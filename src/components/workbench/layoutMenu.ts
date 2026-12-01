@@ -1,6 +1,8 @@
 import type { MenuItem } from "../ContextMenu";
 import { hasEditors, useWorkspace } from "../../store/workspace";
 import type { PanelPosition } from "../../types";
+import { useTheming } from "../../theming/store";
+import { DASH_BAR_SETTING } from "../../browser/barOrder";
 
 const POSITIONS: [PanelPosition, string][] = [
   ["bottom", "Bottom"],
@@ -39,6 +41,15 @@ export function layoutMenuItems(projectId: string): MenuItem[] {
       checked: p.sidebarOpen,
       hint: "⌘B",
       action: () => st.updateProject(projectId, { sidebarOpen: !p.sidebarOpen }),
+    },
+    {
+      label: "Show Dashboard in Activity Bar",
+      checked: useTheming.getState().settings[DASH_BAR_SETTING] !== false,
+      hint: "⇧⌘H",
+      action: () => {
+        const t = useTheming.getState();
+        void t.setSetting(DASH_BAR_SETTING, t.settings[DASH_BAR_SETTING] === false);
+      },
     },
   ];
 }

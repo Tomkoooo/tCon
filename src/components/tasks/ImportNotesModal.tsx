@@ -1,6 +1,7 @@
 // "Tasks: Import Notes…": paste meeting notes / memos; a Claude session splits them into Inbox
 // tasks, for the active project or distributed over the open projects' boards.
 import { AND, shq } from "../../shellSyntax";
+import { useShallow } from "zustand/react/shallow";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { projectModel } from "../../claudeModel";
@@ -34,7 +35,7 @@ export function buildImportPrompt(opts: {
 }
 
 export function ImportNotesModal({ onClose }: { onClose(): void }) {
-  const projects = useWorkspace((s) => s.order.map((id) => s.projects[id]).filter(Boolean));
+  const projects = useWorkspace(useShallow((s) => s.order.map((id) => s.projects[id]).filter(Boolean)));
   const activeId = useWorkspace((s) => s.activeProjectId);
   const [text, setText] = useState("");
   const [target, setTarget] = useState<"active" | "spread">("active");
