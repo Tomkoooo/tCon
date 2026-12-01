@@ -84,6 +84,7 @@ section h3, .sect { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-l); c
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 .banner { position: sticky; top: 0; z-index: 9; padding: var(--sp-2) var(--sp-4); background: var(--warn); color: var(--bg); text-align: center; font-size: var(--fs-m); }
+.banner-update { display: block; width: 100%; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-fg); font: inherit; }
 .toasts { position: fixed; left: var(--sp-3); right: var(--sp-3); bottom: calc(88px + var(--safe-bottom)); z-index: 20; display: flex; flex-direction: column; gap: var(--sp-2); pointer-events: none; }
 .toast { pointer-events: auto; min-height: var(--touch); padding: var(--sp-3); border: 0; border-radius: var(--radius-l); background: var(--bg-3); color: var(--fg); text-align: left; box-shadow: var(--shadow-modal); }
 .toast.bad { background: var(--danger); color: var(--accent-fg); }

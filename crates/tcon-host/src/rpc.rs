@@ -34,6 +34,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
     ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
+    ("host_info", host_info),
+    ("host_update", crate::selfupdate::host_update),
 ];
 
 pub async fn rpc(
@@ -264,4 +266,9 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+/// Versions and update state (the same as `GET /api/info`).
+fn host_info(st: &AppState, _: Value) -> Result<Value, ApiError> {
+    Ok(st.info())
 }

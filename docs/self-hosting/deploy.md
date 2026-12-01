@@ -85,3 +85,7 @@ Then check from inside: `docker exec <container> curl -u test:test -sI http://12
 Remove the test container and image when done.
 
 Details of the image: [`deploy/devbox/README.md`](../../deploy/devbox/README.md).
+
+## Without Docker: a Mac or a small VM
+
+Docker is optional. On a Mac, or a Linux VM (for example a small Proxmox VM) with `tmux`, `git` and the Claude CLI, run the installer from [`deploy/host`](../../deploy/host): `install-macos.sh` sets up a LaunchAgent, `install-linux.sh` a systemd user service with lingering. Both download the release binary and the phone app (no build on the VM), enable [automatic updates](updating.md#automatic-updates) and leave the host listening on `127.0.0.1:8787` for Tailscale Serve. Log in to Claude and GitHub as in [First login](#first-login), then check it as in [Check it works](#check-it-works). The terminal at `/term` comes with the container only.

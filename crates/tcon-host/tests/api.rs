@@ -39,6 +39,8 @@ fn env(claude: &str, socket: Option<String>) -> Env {
         tmux_socket: socket,
         claude: claude.into(),
         home: dir.join("home"),
+        web: None,
+        update: None,
     })
     .unwrap();
     let proj = proj.canonicalize().unwrap().to_string_lossy().into_owned();

@@ -3,7 +3,8 @@ import { Board, Card, Needs, Projects } from "./screens";
 import { useHostUi } from "./host";
 import { useRoute } from "./route";
 import { startEvents, usePwa } from "./store";
-import { ConnBanner, Toasts } from "./ui";
+import { ConnBanner, Toasts, UpdateBanner } from "./ui";
+import { startUpdateWatch } from "./update";
 import { TokenSetup } from "./Token";
 
 export default function App() {
@@ -12,6 +13,7 @@ export default function App() {
   useEffect(() => {
     if (needToken) return;
     startEvents();
+    startUpdateWatch();
     void usePwa.getState().loadAll();
   }, [needToken]);
 
@@ -19,6 +21,7 @@ export default function App() {
   return (
     <div className="shell">
       <ConnBanner />
+      <UpdateBanner />
       {route.page === "projects" && <Projects />}
       {route.page === "needs" && <Needs />}
       {route.page === "board" && <Board key={route.root} root={route.root} />}

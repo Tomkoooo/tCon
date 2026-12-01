@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **The host and the phone app update themselves.** Releases now include `tcon-host` for Linux (x86_64, arm64) and macOS and the phone app, with checksums. `tcon-host serve --auto-update notify|apply` (default `notify`) checks every 6 hours; with `apply` it installs inside `--update-window` (say `03:00-05:00`) once no agent is working, keeps the old version, and restarts, while agents keep running in tmux. `tcon-host update --check|--apply|--rollback` does it by hand, and the host API has `host_info`, `host_update` and `GET /api/info`. The installed phone app notices a newer version on the host and reloads itself (or offers a **New version** banner while you are typing). New `deploy/host` installers set the host up on a Mac or a Linux VM without Docker.
+
 ### Changed
 - **The phone app feels live.** Changes from other devices and agents appear within a second without reloading, and after a dead spot, airplane mode or a locked phone the app catches up on what it missed by itself. Moving, editing and adding cards and starting or stopping agents show on screen at once and are undone with a message if the host refuses. A dot in the header shows the connection (live, reconnecting, offline since …), the last boards open instantly from the phone's cache, and a running agent's card streams its output and shows how long it has been running.
 - `tcon-host`: events now carry ids and the host replays missed ones when a client reconnects with `Last-Event-ID` or `?since=` (or sends `resync`); new `agent_watch` command and `agent.output` event for live agent output.

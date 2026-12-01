@@ -76,6 +76,17 @@ with the same task and agent operations.
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
 
+## Host-only operations
+
+`tcon-host` (the headless server, [host API](host-api.md)) is not the desktop app, so these are not registry tools. Agents on the host reach them through the `tcon-host` command, and remote clients through the host's RPC (`POST /api/rpc/<command>`):
+
+| Operation | Command line | Host RPC | Does |
+| --- | --- | --- | --- |
+| Version and update state | `tcon-host --version`, `tcon-host update --check` | `host_info`, `GET /api/info` | running version, web app version, latest release, update state |
+| Update or roll back the host | `tcon-host update --apply` / `--rollback` | `host_update` `{action: check\|apply\|rollback}` | download, verify and swap the binary and phone app; the host restarts, agents keep running in tmux |
+
+Why not registry tools: the registry runs in the desktop app (`tcon` CLI, MCP, socket), which updates through its own updater. The host updater only exists on a host. `host.update_available` and `host.updated` events announce it. See [Update](self-hosting/updating.md).
+
 ## Feature inventory (UI → registry)
 
 Every board, queue and agent action in the interface, and where it stands.

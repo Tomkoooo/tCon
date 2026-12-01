@@ -47,6 +47,24 @@ Non-2xx responses have a JSON body `{"error": "message"}`.
 | 404 | Unknown command or path |
 | 429 | Too many failed logins |
 
+## `GET /api/info`
+
+Versions and update state (also the RPC command `host_info`).
+
+```json
+{
+  "version": "0.5.0",          // this host
+  "webVersion": "0.5.0",       // the phone app it serves now (null without --web)
+  "latest": "0.5.1",           // newest release seen by the last check
+  "updateAvailable": true,
+  "updateState": "available",  // idle | up-to-date | available | applying | updated | error | unavailable
+  "notes": "…", "checkedAt": "2026-12-01T…", "error": null,
+  "autoUpdate": "notify", "updateWindow": null, "previous": "0.4.0", "canUpdate": true
+}
+```
+
+`updated` means the new files are installed and the host is about to restart. The phone app compares `webVersion` with the version stamped into the page and reloads itself when they differ.
+
 ## `GET /api/projects`
 
 The folders directly under the work folder that contain a `.tcon` folder.
@@ -76,6 +94,15 @@ Only the commands below exist; anything else gives `404`.
 | `task_bulk` | `root, ops: BulkOp[]` | `{ state: BoardState, failed: [id, error][] }` |
 | `tasks_set_queue` | `root, queue: string[], batch?: string[] \| null` | `Board` |
 | `tasks_save_settings` | `root, settings: BoardSettings` | `Board` |
+
+### Host updates
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `host_info` | none | the `GET /api/info` object |
+| `host_update` | `action?: "check" \| "apply" \| "rollback"` (default `check`) | the `GET /api/info` object |
+
+`apply` downloads the release assets, checks their sha256 against `host-latest.json` and that the binary reports the expected version, swaps the binary and the web app, then restarts the host about 1.5 s later (exit code 75; the supervisor starts the new version). It sends `host.updated` first. `rollback` restores the previous version the same way. Both refuse while another update is in progress. See [Update](self-hosting/updating.md).
 
 ### Agents
 
@@ -154,6 +181,8 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 | `agent.started`, `agent.exited`, `agent.limited`, `agent.resumed`, `agent.interrupted` | `{ "root", "id", … }`: agent terminal and usage-limit changes |
 | `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
 | `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
+| `host.update_available` | `{ "version", "current" }`: a newer release exists (once per version; with `--auto-update apply` only after it could not be installed for 24 h) |
+| `host.updated` | `{ "from", "to" }`: an update or rollback was installed; the host restarts in a moment |
 | `resync` | `{}`: the host can't replay what this client missed; reload everything (`/api/projects` + `tasks_load`) |
 
 **Resuming.** Every event except `agent.output` and `resync` has an `id:` (increasing; a new
@@ -171,4 +200,4 @@ file get `index.html` (single-page app fallback). Static files need no token.
 
 ### Phone web app
 
-`npm run build:pwa` builds the phone app (`pwa/`, `src/pwa/`) into `dist-pwa/`; `tcon-host serve --web dist-pwa` serves it. `npm run dev:pwa` runs it with Vite and proxies `/api` to `http://127.0.0.1:8787` (`TCON_HOST_URL` overrides; start the host with `--allow-origin http://localhost:5173`). The service worker caches the app shell only, never `/api/*` or `/term/*`.
+`npm run build:pwa` builds the phone app (`pwa/`, `src/pwa/`) into `dist-pwa/`; `tcon-host serve --web dist-pwa` serves it. `npm run dev:pwa` runs it with Vite and proxies `/api` to `http://127.0.0.1:8787` (`TCON_HOST_URL` overrides; start the host with `--allow-origin http://localhost:5173`). The service worker caches the app shell only, never `/api/*` or `/term/*`. The build stamps its version (`package.json`) into `sw.js` (cache name `tcon-shell-<version>`), `index.html` (`<meta name="tcon-version">`) and `version.json`; the host reports that file as `webVersion`.

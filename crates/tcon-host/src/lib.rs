@@ -29,7 +29,9 @@ pub mod limits;
 pub mod projects;
 pub mod rpc;
 pub mod runner;
+pub mod selfupdate;
 pub mod token;
+pub mod update;
 pub mod watch;
 
 use error::ApiError;
@@ -60,6 +62,11 @@ pub struct AppState {
     tried_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     pump_lock: parking_lot::Mutex<()>,
     review: tcon_core::agent::review::ReviewDriver,
+    /// The served phone app (`--web`); its `version.json` is reported by `/api/info`.
+    pub web: Option<PathBuf>,
+    /// Self-update setup; None when this host can't update itself (see `update`).
+    pub update: Option<update::Config>,
+    pub update_state: parking_lot::Mutex<update::UpdateState>,
 }
 
 pub struct Options {
@@ -69,6 +76,8 @@ pub struct Options {
     pub tmux_socket: Option<String>,
     pub claude: String,
     pub home: PathBuf,
+    pub web: Option<PathBuf>,
+    pub update: Option<update::Config>,
 }
 
 impl AppState {
@@ -94,6 +103,12 @@ impl AppState {
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
             review: Default::default(),
+            web: o.web,
+            update: o.update,
+            update_state: parking_lot::Mutex::new(update::UpdateState {
+                state: "idle".into(),
+                ..Default::default()
+            }),
         }))
     }
 
@@ -191,6 +206,11 @@ impl AppState {
     }
 }
 
+/// `GET /api/info`: this host's version, the web app it serves and the update state.
+async fn info(State(st): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    Json(st.info())
+}
+
 async fn list_projects(State(st): State<Arc<AppState>>) -> Json<Vec<projects::Project>> {
     Json(projects::list(&st.work))
 }
@@ -260,6 +280,7 @@ async fn api_not_found() -> ApiError {
 /// The HTTP app: `/api/*` behind the guard, and the web app from `web` (SPA fallback).
 pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
     let api = Router::new()
+        .route("/info", get(info))
         .route("/projects", get(list_projects))
         .route("/rpc/{cmd}", post(rpc::rpc))
         .route("/events", get(events))
