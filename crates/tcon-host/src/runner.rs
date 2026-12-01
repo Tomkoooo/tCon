@@ -43,6 +43,48 @@ pub struct Runner {
     lock: Mutex<()>,
     /// `CLAUDE_CONFIG_DIR` for agents started from now on (the active Claude account); `None` = Claude's default.
     config_dir: Mutex<Option<String>>,
+    /// Host-wide `--max-heavy-jobs`: wins over every board's `heavyJobs`. `None` = use the board's.
+    max_heavy_jobs: Mutex<Option<u32>>,
+}
+
+/// `nice -n 10 ` (on Linux `ionice -c3 nice -n 10 `), so the host API and terminals stay
+/// responsive while agents and their builds run. Empty where `nice` is missing.
+fn low_priority_prefix() -> &'static str {
+    use std::sync::OnceLock;
+    static P: OnceLock<&'static str> = OnceLock::new();
+    P.get_or_init(|| {
+        let has = |b: &str| tcon_core::process::which(b).is_some();
+        if !has("nice") {
+            ""
+        } else if cfg!(target_os = "linux") && has("ionice") {
+            "ionice -c3 nice -n 10 "
+        } else {
+            "nice -n 10 "
+        }
+    })
+}
+
+/// The environment a small host gives agents (`heavyJobs` > 0): the job limit and task for
+/// `tcon job`, build parallelism and a Node heap that fit the machine, and the low-priority
+/// prefix. Inline `VAR=value ` assignments for the shell line that starts Claude.
+pub fn small_host_env(limit: u32, task: &str, cpus: usize, total_mb: u64, nice: &str) -> String {
+    let limit = limit.max(1) as usize;
+    // Heavy jobs run `limit` at a time: share the CPUs between them, and half the RAM.
+    let jobs = (cpus / limit).max(1);
+    let mut env = format!(
+        "{}={limit} {}={} CARGO_BUILD_JOBS={jobs} MAKEFLAGS=-j{jobs} ",
+        tcon_core::jobs::ENV_LIMIT,
+        tcon_core::jobs::ENV_TASK,
+        shq(task),
+    );
+    if total_mb > 0 {
+        let heap = (total_mb / 2 / limit as u64).clamp(1024, 4096);
+        env.push_str(&format!(
+            "NODE_OPTIONS=\"${{NODE_OPTIONS:+$NODE_OPTIONS }}--max-old-space-size={heap}\" "
+        ));
+    }
+    env.push_str(nice);
+    env
 }
 
 /// Single-quote for `sh`.
@@ -103,6 +145,7 @@ impl Runner {
             bus,
             lock: Mutex::new(()),
             config_dir: Mutex::new(None),
+            max_heavy_jobs: Mutex::new(None),
         }
     }
 
@@ -114,16 +157,37 @@ impl Runner {
         *self.config_dir.lock() = dir;
     }
 
+    pub fn set_max_heavy_jobs(&self, n: Option<u32>) {
+        *self.max_heavy_jobs.lock() = n;
+    }
+
+    /// Heavy jobs allowed at once for `root`: the host's `--max-heavy-jobs`, else the board's
+    /// `heavyJobs` (0 = no limit).
+    pub fn heavy_limit(&self, root: &str) -> u32 {
+        (*self.max_heavy_jobs.lock())
+            .unwrap_or_else(|| tasks::load(root).board.settings.heavy_jobs)
+            .min(tcon_core::jobs::MAX_SLOTS as u32)
+    }
+
     /// The `claude` command with the active account and the project's model:
-    /// `[CLAUDE_CONFIG_DIR=<dir> ]'claude'[ --model <m>]`.
-    fn claude_cmd(&self, root: &str) -> String {
+    /// `[CLAUDE_CONFIG_DIR=<dir> ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
+    /// With a heavy-job limit the agent also gets the small-host environment (see [`small_host_env`]).
+    fn claude_cmd(&self, root: &str, id: &str) -> String {
         let env = self
             .config_dir()
             .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
             .unwrap_or_default();
+        let limit = self.heavy_limit(root);
+        let small = if limit > 0 {
+            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let total = tcon_core::agent::memory::read().map_or(0, |m| m.total_mb);
+            small_host_env(limit, id, cpus, total, low_priority_prefix())
+        } else {
+            String::new()
+        };
         let model = tcon_core::agent::model::project_model(&self.home, root);
         format!(
-            "{env}{}{}",
+            "{env}{small}{}{}",
             shq(&self.claude),
             tcon_core::agent::model::model_flag(model.as_deref())
         )
@@ -293,7 +357,7 @@ impl Runner {
         let command = format!(
             "{} && {}{} {}",
             prep.join(" && "),
-            self.claude_cmd(root),
+            self.claude_cmd(root, id),
             session_flag,
             shq(&prompt)
         );
@@ -385,7 +449,7 @@ impl Runner {
         let command = format!(
             "{} && {} --session-id {session} {}",
             prep.join(" && "),
-            self.claude_cmd(root),
+            self.claude_cmd(root, &first.id),
             shq(&prompt)
         );
         self.spawn(&name, &wt.path, &command)?;
@@ -458,7 +522,7 @@ impl Runner {
         let command = format!(
             "cd {} && {} --session-id {session} {}",
             shq(cwd),
-            self.claude_cmd(root),
+            self.claude_cmd(root, id),
             shq(prompt)
         );
         self.spawn(&name, cwd, &command)?;
@@ -577,7 +641,7 @@ impl Runner {
         let command = format!(
             "cd {} && {} --resume {} {}",
             shq(&cwd),
-            self.claude_cmd(root),
+            self.claude_cmd(root, id),
             session,
             shq(&prompt)
         );
@@ -748,6 +812,10 @@ impl AgentLauncher for Runner {
     fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<(), String> {
         Runner::start_stream(self, root, stream).map(|_| ())
     }
+
+    fn memory(&self) -> Option<tcon_core::agent::memory::MemInfo> {
+        tcon_core::agent::memory::read()
+    }
 }
 
 /// The review agent's git and terminal work, on the tmux runner.
@@ -808,5 +876,39 @@ mod tests {
             "tcon-my_proj_x-T-12"
         );
         assert_eq!(shq("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn small_host_env_limits_jobs_memory_and_priority() {
+        let e = small_host_env(1, "T-95", 2, 4096, "nice -n 10 ");
+        assert!(
+            e.starts_with("TCON_HEAVY_JOBS=1 TCON_TASK='T-95' CARGO_BUILD_JOBS=2 MAKEFLAGS=-j2 ")
+        );
+        assert!(e.contains("--max-old-space-size=2048"), "{e}");
+        assert!(e.ends_with("nice -n 10 "));
+        // Two heavy jobs share the CPUs and the memory.
+        let e = small_host_env(2, "T-1", 4, 8192, "");
+        assert!(e.contains("CARGO_BUILD_JOBS=2") && e.contains("--max-old-space-size=2048"));
+        // Unknown RAM: no heap flag; never 0 build jobs.
+        let e = small_host_env(4, "T-1", 2, 0, "");
+        assert!(e.contains("CARGO_BUILD_JOBS=1") && !e.contains("NODE_OPTIONS"));
+    }
+
+    #[test]
+    fn heavy_limit_prefers_the_host_flag_over_the_board() {
+        let r = Runner::new(None, "claude".into(), PathBuf::new(), crate::events::bus());
+        let d = std::env::temp_dir().join(format!("tcon-heavy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let root = d.to_string_lossy().into_owned();
+        tasks::init(&root).unwrap();
+        let mut s = tasks::load(&root).board.settings;
+        s.heavy_jobs = 3;
+        tasks::save_settings(&root, s).unwrap();
+        assert_eq!(r.heavy_limit(&root), 3);
+        r.set_max_heavy_jobs(Some(1));
+        assert_eq!(r.heavy_limit(&root), 1);
+        r.set_max_heavy_jobs(Some(0));
+        assert_eq!(r.heavy_limit(&root), 0, "0 on the host = no limit anywhere");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

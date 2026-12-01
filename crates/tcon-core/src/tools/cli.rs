@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "agent",
     "settings",
     "worktrees",
+    "job",
     "skill",
     "tools",
     "doctor",
@@ -44,6 +45,8 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
   tcon settings get | set KEY=VALUE...
   tcon worktrees list [--sizes] | clean --confirm clean
+  tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
+  tcon job status                          who holds the slots and who waits
   tcon skill status | update
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
@@ -256,6 +259,7 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("confirm", json!(opt("confirm").unwrap_or_default()));
             "worktrees_clean"
         }
+        ["job" | "jobs"] | ["job" | "jobs", "status"] => "jobs_status",
         ["skill"] | ["skill", "status"] => "skill_status",
         ["skill", "update"] => "skill_update",
         _ => return Err(format!("unknown command: tcon {}", w.join(" "))),
@@ -327,6 +331,32 @@ fn human(tool: &str, v: &Value) -> String {
                 if run.is_empty() { "  none".into() } else { run }
             )
         }
+        "jobs_status" => {
+            let list = |k: &str, f: &dyn Fn(&Value) -> String| -> String {
+                v[k].as_array()
+                    .map(|a| a.iter().map(f).collect::<Vec<_>>().join("\n"))
+                    .unwrap_or_default()
+            };
+            let job = |j: &Value| format!("  {}", j["label"].as_str().unwrap_or(""));
+            let run = list("running", &|j| match j["task"].as_str().unwrap_or("") {
+                "" => job(j),
+                t => format!("  {t}: {}", j["label"].as_str().unwrap_or("")),
+            });
+            let wait = list("waiting", &|j| job(j));
+            format!(
+                "Heavy-job slots: {}\nRunning:\n{}\nWaiting:\n{}",
+                match v["limit"].as_u64() {
+                    Some(0) | None => "no limit".to_string(),
+                    Some(n) => n.to_string(),
+                },
+                if run.is_empty() { "  none".into() } else { run },
+                if wait.is_empty() {
+                    "  none".into()
+                } else {
+                    wait
+                },
+            )
+        }
         _ => serde_json::to_string_pretty(v).unwrap_or_default(),
     }
 }
@@ -351,6 +381,11 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
     if args.iter().any(|a| a == "--version" || a == "-V") {
         let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
         return 0;
+    }
+    // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
+    if first == "job" && args.get(1).is_some_and(|a| a != "status") {
+        let home = dirs::home_dir().unwrap_or_default();
+        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
     }
     match first {
         "mcp" => {
@@ -429,6 +464,7 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
             .or_else(|| super::project_root(cwd));
         match root {
             Some(r) => a["root"] = json!(r),
+            None if tool == "jobs_status" => {} // machine-wide: no project needed
             None => {
                 let _ = writeln!(
                     err,

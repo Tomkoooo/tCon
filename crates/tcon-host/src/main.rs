@@ -9,8 +9,11 @@ const USAGE: &str = "tCon headless host (experimental)
 Usage:
   tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]...
                   [--tmux-socket <name>] [--claude <bin>] [--token-file <path>]
+                  [--max-heavy-jobs <n>]
   tcon-host token [--token-file <path>]
 
+--max-heavy-jobs N runs at most N heavy jobs (builds, tests; `tcon job -- <cmd>`) at a time on this
+machine for every board, overriding their `heavyJobs` setting. Use 1 on a small VM; 0 = no limit.
 --work defaults to $TCON_WORK, then /work. The bearer token lives in ~/.tcon/host-token.
 API: docs/host-api.md in the tCon repository.";
 
@@ -23,6 +26,7 @@ struct Args {
     tmux_socket: Option<String>,
     claude: String,
     token_file: PathBuf,
+    max_heavy_jobs: Option<u32>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -39,6 +43,7 @@ fn parse_args() -> Result<Args, String> {
         tmux_socket: None,
         claude: "claude".into(),
         token_file: token::default_path(),
+        max_heavy_jobs: None,
     };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -49,6 +54,13 @@ fn parse_args() -> Result<Args, String> {
             "--allow-origin" => a.allow_origins.push(val()?),
             "--tmux-socket" => a.tmux_socket = Some(val()?),
             "--claude" => a.claude = val()?,
+            "--max-heavy-jobs" => {
+                a.max_heavy_jobs = Some(
+                    val()?
+                        .parse()
+                        .map_err(|_| "--max-heavy-jobs must be a number".to_string())?,
+                )
+            }
             "--token-file" => a.token_file = PathBuf::from(val()?),
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown option: {other}")),
@@ -101,6 +113,7 @@ fn main() {
         home,
     })
     .unwrap_or_else(|e| fail(&e));
+    st.runner.set_max_heavy_jobs(args.max_heavy_jobs);
 
     let rt = tokio::runtime::Runtime::new().unwrap_or_else(|e| fail(&e.to_string()));
     rt.block_on(async move {

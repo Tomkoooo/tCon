@@ -68,7 +68,26 @@ const ACTIVE: [&str; 7] = [
     "failed",
 ];
 
+/// Machine-wide, so `root` is optional: with it the board's `heavyJobs` is the limit shown.
+fn jobs_status(args: &Value) -> Result<Value, ToolError> {
+    let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+    let st = crate::jobs::status(&crate::jobs::lock_dir(&home));
+    let mut v = serde_json::to_value(st).map_err(|e| fail(e.to_string()))?;
+    let board = root_of(args)
+        .map(|r| tasks::load(&r).board.settings.heavy_jobs)
+        .unwrap_or(0);
+    v["limit"] = json!(crate::jobs::effective_limit(
+        None,
+        std::env::var(crate::jobs::ENV_LIMIT).ok().as_deref(),
+        board
+    ));
+    Ok(v)
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
+    if name == "jobs_status" {
+        return jobs_status(args);
+    }
     let root = root_of(args)?;
     match name {
         "tasks_list" => {

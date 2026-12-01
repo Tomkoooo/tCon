@@ -426,6 +426,13 @@ pub fn registry() -> Vec<Tool> {
         ),
         clean,
         tool(
+            "jobs_status",
+            "Heavy jobs (builds, tests, installs run with `tcon job --`): who holds a slot on this machine and who waits.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "skill_status",
             "Version of the tcon-tasks skill in every Claude account.",
             Read,

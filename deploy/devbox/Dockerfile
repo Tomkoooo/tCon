@@ -87,6 +87,8 @@ RUN curl -fsSL https://claude.ai/install.sh | bash
 
 # tcon-host and the web app. A copy in the home volume (~/bin/tcon-host, ~/share/tcon-web) wins over these.
 COPY --from=host /src/target/release/tcon-host /usr/local/bin/tcon-host
+# `tcon` (tasks, queue, `tcon job -- <cmd>`) for agents on the host.
+COPY --from=host /src/target/release/tcon /usr/local/bin/tcon
 COPY --from=web /src/dist-pwa /usr/local/share/tcon-web
 
 COPY --chown=tcon:tcon entrypoint.sh cleanup.sh tcon-attach /usr/local/share/tcon-devbox/

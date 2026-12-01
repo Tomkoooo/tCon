@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- Small-host mode: `tcon job -- <command>` runs builds, tests and installs one at a time across all agents and projects on a machine (board setting "Heavy jobs at a time", host flag `tcon-host serve --max-heavy-jobs N`). Agents on a limited host start with low CPU priority and a smaller build and Node memory footprint, and the queue starts no new agent while little memory is free ("Memory guard"). `tcon job status` shows who holds a slot and who waits. The host ships a `tcon` command for its agents.
+
+### Changed
+- On `tcon-host`, planning agents now count against "Agents at a time" like work agents.
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed
