@@ -196,7 +196,11 @@ export const COMMANDS: Command[] = [
   { id: "search.quickOpen", title: "Go to File…", run: () => useSearchUI.getState().show("files") },
   { id: "search.findInFiles", title: "Search: Find in Files", run: () => useSearchUI.getState().show("text") },
   { id: "search.switchProject", title: "Switch Project…", run: () => useSearchUI.getState().show("projects") },
-  { id: "workbench.action.showCommands", title: "Show All Commands", run: () => useSearchUI.getState().show("commands") },
+  {
+    id: "workbench.action.showCommands",
+    title: "Show All Commands",
+    run: () => useSearchUI.getState().show("commands"),
+  },
   { id: "tasks.importNotes", title: "Tasks: Import Notes…", run: () => useTasks.getState().setImportOpen(true) },
   { id: "tasks.planInbox", title: "Tasks: Plan Inbox with Claude", run: () => void planInbox() },
   { id: "tasks.stopAfterCurrent", title: "Tasks: Stop Queue After Current Tasks", run: stopQueueAfterCurrent },

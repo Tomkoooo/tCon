@@ -15,7 +15,12 @@ export type UnblockStep = "track" | "seen" | "unblock" | "forget";
  * - `unblock`: the pane was seen waiting and is now working again: set `agent: running`.
  * - `track`: nothing to do yet (e.g. the agent wrote `blocked` but is still mid-turn).
  */
-export function unblockStep(agent: string, paneAlive: boolean, paneState: string | undefined, seenWaiting: boolean): UnblockStep {
+export function unblockStep(
+  agent: string,
+  paneAlive: boolean,
+  paneState: string | undefined,
+  seenWaiting: boolean,
+): UnblockStep {
   if (agent !== "blocked" || !paneAlive) return "forget";
   if (paneState && WAITING.has(paneState)) return "seen";
   if (paneState === "working" && seenWaiting) return "unblock";
