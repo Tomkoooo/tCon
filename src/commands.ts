@@ -254,6 +254,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: "cmd+o", command: "search.switchProject" },
   { key: "cmd+shift+a", command: "tasks.quickAdd" },
   { key: "cmd+shift+b", command: "tasks.openBoard" },
+  { key: "cmd+shift+h", command: "tasks.openDashboard" },
   { key: "cmd+shift+o", command: "browser.openUrl" },
 ];
 

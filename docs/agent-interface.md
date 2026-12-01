@@ -97,7 +97,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Land / merge / pull request of a finished task, review agent start | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |
 | Share Board via Git | UI only: it changes what git tracks; `board_settings_set shared=true` does the same on the files |
-| Dashboard across projects | UI only: read it with `tasks_list` per project |
+| Dashboard across projects, its activity-bar button and badge | UI only: read it with `tasks_list` per project; the button only opens the dashboard tab |
 | Claude accounts: add, log in, switch, usage | UI only: they need a browser login and the system keychain, which the registry never touches |
 | Reload Tasks | not needed: file tools always read the files |
 

@@ -27,6 +27,8 @@ Choose the engine in **Settings → Browser**. If tCon Chrome does not start, se
 
 Pin a page such as Adminer, pgweb or Grafana to the activity bar: browser tab → **More → Pin to Sidebar…**.
 
+The tCon dashboard is not a web page, so it is not pinned here: it has its own **Dashboard** button in the activity bar, which you can move among your pins (see [Tasks and agents](tasks-and-agents.md)).
+
 ## Use it with Claude
 
 The Browser view's **Use with Claude** helper shows the `chrome-devtools-mcp` setup for the tCon Chrome profile.

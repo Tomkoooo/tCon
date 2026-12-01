@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Dashboard in the activity bar**: a Dashboard button opens the cross-project dashboard (or brings back its tab) from any project, with a badge counting the tasks that need attention (orange when one is urgent). Press **⇧⌘H** to open it from the keyboard. Right-click the button to move it among your pinned web apps or hide it; show it again from the Layout menu or Settings → Dashboard. An open dashboard tab comes back after a restart like any other tab.
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed

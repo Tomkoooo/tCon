@@ -384,6 +384,12 @@ export const HELP_SECTIONS: HelpSection[] = [
         action: { label: "Open board", command: "tasks.openBoard" },
       },
       {
+        title: "Dashboard (all projects)",
+        how: "Task figures for every project and a list of what needs attention. Open it with the Dashboard button in the activity bar; its badge counts the tasks that need attention. Right-click the button to move or hide it.",
+        commands: ["tasks.openDashboard"],
+        action: { label: "Open dashboard", command: "tasks.openDashboard" },
+      },
+      {
         title: "Let Claude work on a task",
         how: "Open a task and press Start agent. The agent plans, implements, verifies, commits and moves the card.",
       },
