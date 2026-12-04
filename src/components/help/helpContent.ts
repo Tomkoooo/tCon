@@ -186,6 +186,15 @@ export const HELP_SECTIONS: HelpSection[] = [
         commands: ["terminal.clear", "tcon.close"],
       },
       {
+        title: "Links and file paths",
+        how: "Links Claude prints open in your browser. File paths are underlined: ⌘-click opens the file in the editor (at its line), also files in Claude's temp folder and paths broken over several lines.",
+      },
+      {
+        title: "Find in a terminal",
+        how: "⌘F in a terminal searches its scrollback: ↵ next, ⇧↵ previous, Esc closes. ⌘P goes to a file, ⇧⌘F finds in all files.",
+        commands: ["terminal.find", "search.quickOpen", "search.findInFiles"],
+      },
+      {
         title: "Terminal look",
         how: "Font, size, line height, cursor and scrollback are in Settings → Terminal.",
         action: { label: "Terminal settings", settings: "terminal" },

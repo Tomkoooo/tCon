@@ -1,0 +1,11 @@
+/* Find in terminal (FindBar.tsx) */
+.term-find {
+  position: absolute; top: var(--sp-2); right: var(--sp-4); z-index: 5;
+  display: flex; align-items: center; gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-menu);
+}
+.term-find input { width: 14em; }
+.term-find-count { min-width: 5.5em; font-size: var(--fs-s); color: var(--fg-dim); text-align: right; }
+.term-find .icon-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }

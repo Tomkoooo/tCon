@@ -24,6 +24,7 @@ import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actio
 import { checkForUpdates } from "./updater";
 import { useIntegration } from "./integration/store";
 import { pinActivePage } from "./browser/pins";
+import { openTermFind } from "./terminal/FindBar";
 
 export interface Keybinding {
   key: string;
@@ -132,6 +133,14 @@ export const COMMANDS: Command[] = [
     id: "terminal.splitDown",
     title: "Split Terminal Down",
     run: withProject((id) => ws().addTerminal(id, { claude: false, split: "column" })),
+  },
+  {
+    id: "terminal.find",
+    title: "Terminal: Find",
+    run: () => {
+      const p = proj();
+      if (p?.focusedPaneId) openTermFind(p.focusedPaneId);
+    },
   },
   {
     id: "terminal.clear",
@@ -251,6 +260,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: "cmd+d", command: "terminal.splitRight", when: "!editorFocus" },
   { key: "cmd+shift+d", command: "terminal.splitDown", when: "!editorFocus" },
   { key: "cmd+k", command: "terminal.clear", when: "!editorFocus" },
+  { key: "cmd+f", command: "terminal.find", when: "terminalFocus" },
   { key: "cmd+w", command: "tcon.close" },
   { key: "cmd+\\", command: "workbench.action.splitEditor", when: "editorFocus" },
   { key: "ctrl+`", command: "workbench.action.togglePanel" },

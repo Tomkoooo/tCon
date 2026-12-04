@@ -121,6 +121,9 @@ export const api = {
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),
+  /** Which absolute paths exist (and may be opened); one answer per path. */
+  fsResolvePaths: (paths: string[]) =>
+    invoke<({ path: string; isDir: boolean } | null)[]>("fs_resolve_paths", { paths }),
   fsWriteText: (path: string, content: string) => invoke<void>("fs_write_text", { path, content }),
   fsCreateProjectDir: (path: string, gitInit: boolean) => invoke<void>("fs_create_project_dir", { path, gitInit }),
   fsWatch: (root: string) => invoke<void>("fs_watch", { root }),

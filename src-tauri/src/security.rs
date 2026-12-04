@@ -15,7 +15,7 @@ fn e2s(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn home() -> Result<PathBuf, String> {
+pub(crate) fn home() -> Result<PathBuf, String> {
     dirs::home_dir().ok_or_else(|| "no home dir".to_string())
 }
 

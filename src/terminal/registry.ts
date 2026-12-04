@@ -5,6 +5,7 @@ import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { SearchAddon } from "@xterm/addon-search";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../api";
@@ -12,11 +13,13 @@ import type { Pane } from "../types";
 import { useWorkspace } from "../store/workspace";
 import { pathsForTerminal } from "./quotePath";
 import { isShiftEnter } from "./keys";
+import { filePathLinks, osc8Handler } from "./links";
 interface Entry {
   term: Terminal;
   fit: FitAddon;
   host: HTMLDivElement;
   webgl?: WebglAddon;
+  search: SearchAddon;
   observer?: ResizeObserver;
   spawned: boolean;
   lastSize: string;
@@ -95,10 +98,15 @@ class TerminalRegistry {
       macOptionIsMeta: false, // keep Option for special characters (e.g. Hungarian layout)
       macOptionClickForcesSelection: true,
       theme: terminalTheme(),
+      // OSC 8 links (Claude Code's URLs and files): open them ourselves, without a prompt.
+      linkHandler: osc8Handler(pane.id),
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.loadAddon(new WebLinksAddon((_e, uri) => void openUrl(uri)));
+    const search = new SearchAddon();
+    term.loadAddon(search);
+    term.registerLinkProvider(filePathLinks(term, pane.id));
 
     const host = document.createElement("div");
     host.className = "term-host";
@@ -152,7 +160,7 @@ class TerminalRegistry {
     term.onTitleChange((title) => useWorkspace.getState().setPaneTitle(pane.id, title));
     term.onBell(() => useWorkspace.getState().markActivity(pane.id));
 
-    entry = { term, fit, host, spawned: false, lastSize: "" };
+    entry = { term, fit, host, search, spawned: false, lastSize: "" };
     this.entries.set(pane.id, entry);
     this.spawn(pane, env, entry);
     return entry;
@@ -245,6 +253,11 @@ class TerminalRegistry {
     if (!e) return false;
     e.term.paste(text);
     return true;
+  }
+
+  /** The pane's search addon (find bar). */
+  search(paneId: string): SearchAddon | null {
+    return this.entries.get(paneId)?.search ?? null;
   }
 
   clear(paneId: string) {

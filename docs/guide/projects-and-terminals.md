@@ -19,9 +19,18 @@ Add `KEY=value` lines under **Environment variables**. They apply to new termina
 | New Claude terminal | **⇧⌘C** |
 | Split right / down | **⌘D** / **⇧⌘D** |
 | Show or hide the panel | **⌃\`** |
+| Find in the terminal | **⌘F** (↵ next, ⇧↵ previous, Esc closes) |
 
 Dock the panel at the bottom, top, left or right with the **Layout** button at the bottom of the activity bar.
 Font, size, line height, cursor and scrollback are in **Settings → Terminal**.
+
+**Links and file paths.** Links Claude prints open in your browser with one click. File paths in a terminal are
+underlined: **⌘-click** opens the file in the editor (at `:line:col` when it has one), a folder in Finder. This also works
+for files outside the project, such as the ones Claude writes to its temp folder, and for long paths Claude broke over
+several lines: click any part. Credential folders (`~/.ssh`, Claude's account folders) never open. In a project on a
+remote host, only web links open.
+
+**Search.** **⌘P** goes to a file by name, **⇧⌘F** finds text in all files, **⌘F** finds in the open file or terminal.
 
 ## Editor
 

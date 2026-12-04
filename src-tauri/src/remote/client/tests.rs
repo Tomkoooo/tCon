@@ -156,6 +156,7 @@ const LOCAL_COMMANDS: &[&str] = &[
     "integration_install_mcp",
     "app_icon_preview",
     "clipboard_file_paths",
+    "fs_resolve_paths",
     "board_sync_set",
     "board_sync_status",
     "board_sync_now",
