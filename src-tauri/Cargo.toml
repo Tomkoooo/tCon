@@ -57,7 +57,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 getrandom = "0.3"
 chacha20poly1305 = "0.10"
-argon2 = "0.5"
+argon2 = "0.6"
 # Native drag out of the file tree into Finder and other apps (src/fs_ops.rs).
 drag = "2.1"
 # Explorer "Move to Trash" (T-100): the OS trash, so a delete can be put back.
