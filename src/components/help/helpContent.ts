@@ -468,6 +468,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.",
         commands: ["tcon.updateClaudeIntegration"],
       },
+      {
+        title: "Board sync with a host",
+        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts.",
+      },
     ],
   },
   {

@@ -6,6 +6,7 @@ import { ClaudeMark, Icon } from "./icons";
 import { AgentStatusItem } from "./tasks/AgentStatus";
 import { integrationNeedsAttention, useIntegration } from "../integration/store";
 import { RemoteChip } from "./RemoteChip";
+import { BoardSyncChip } from "../sync/BoardSyncChip";
 import "../remote/hosts.css";
 import { STATE_LABEL, useHostOf } from "../remote/hosts";
 import { splitRemotePath } from "../remote/paths";
@@ -79,6 +80,7 @@ export function StatusBar() {
         </>
       )}
       <span className="spacer" />
+      <BoardSyncChip />
       <RemoteChip />
       {integrationAttn && (
         <button

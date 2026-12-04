@@ -1,0 +1,6 @@
+/* Settings → Sync → Board sync with a host (HostSyncSettings.tsx) */
+.sync-host-form { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.sync-host-form input { flex: 1 1 14em; min-width: 0; }
+.sync-projects { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; }
+.sync-project { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.sync-project-name { font-weight: 500; }

@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Live board sync with a host.** Settings → Sync → Board sync with a host connects this tCon to a `tcon-host` (address and token are checked first). From then on the boards of your open projects sync by themselves: a change here reaches the host and the phone app within seconds, and changes made by the host's agents show up here right away. The status bar shows whether the boards are in sync, syncing, offline or have conflicts, and the settings list each project with **Sync now**. Turn it off with **Live sync**.
+
 ### Changed
 - **Board sync works over HTTPS.** `tcon sync connect` now takes the host's `https://` address, the same one the phone app opens (for example Tailscale Serve's), so no extra plain-HTTP port is needed. `http://` addresses keep working.
 

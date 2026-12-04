@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { SettingRow, SettingsSection } from "./settingsKit";
+import { HostSyncGroup } from "../sync/HostSyncSettings";
 
 export function SyncSection() {
   const [pass, setPass] = useState("");
@@ -42,7 +43,7 @@ export function SyncSection() {
     <SettingsSection
       id="sync"
       title="Sync"
-      description="Move settings, keybindings, your project list and profile names to another device as an encrypted text. No server or account. Claude sessions, credentials, profile environment values and terminals are never included."
+      description="Keep task boards in step with a tCon host, and move settings, keybindings, your project list and profile names to another device as an encrypted text. Claude sessions, credentials, profile environment values and terminals are never included."
     >
       <SettingRow
         label="Passphrase"
@@ -121,6 +122,7 @@ export function SyncSection() {
           ))}
         </SettingRow>
       )}
+      <HostSyncGroup />
     </SettingsSection>
   );
 }

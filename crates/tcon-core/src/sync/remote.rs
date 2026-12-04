@@ -2,7 +2,7 @@
 //! `https://` (for example Tailscale Serve's address, the same one the phone app uses) or plain
 //! `http://` (a tailnet address or a local proxy). TLS is rustls with the bundled web roots.
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -37,6 +37,15 @@ pub fn load_config() -> Option<HostConfig> {
     let t = std::fs::read_to_string(config_path()?).ok()?;
     let c: HostConfig = serde_json::from_str(&t).ok()?;
     (!c.url.is_empty() && !c.token.is_empty()).then_some(c)
+}
+
+/// Forget the host (deletes `~/.tcon/sync-host.json`; env vars are not touched).
+pub fn remove_config() -> Result<(), String> {
+    let p = config_path().ok_or("no home folder")?;
+    match std::fs::remove_file(&p) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
 }
 
 pub fn save_config(c: &HostConfig) -> Result<(), String> {
@@ -112,6 +121,33 @@ impl HttpHost {
         Ok(v)
     }
 
+    /// Follow the host's live events (`GET /api/events`, Server-Sent Events). `since` resumes
+    /// after an event id. Reads time out after 45 s: the host sends a keep-alive every 15 s, so a
+    /// timeout means the connection is gone.
+    pub fn events(&self, since: Option<&str>) -> Result<EventStream, String> {
+        let base = normalize_url(&self.cfg.url)?;
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(TIMEOUT)
+            .timeout_read(Duration::from_secs(45))
+            .redirects(0)
+            .build();
+        let mut req = agent
+            .get(&format!("{base}/api/events"))
+            .set("Authorization", &format!("Bearer {}", self.cfg.token))
+            .set("Accept", "text/event-stream");
+        if let Some(id) = since {
+            req = req.set("Last-Event-ID", id);
+        }
+        match req.call() {
+            Ok(r) => Ok(EventStream {
+                reader: Box::new(BufReader::new(r.into_reader())),
+                parser: SseParser::default(),
+            }),
+            Err(ureq::Error::Status(code, _)) => Err(format!("host answered {code}")),
+            Err(ureq::Error::Transport(t)) => Err(format!("host unreachable ({base}): {t}")),
+        }
+    }
+
     /// The host's projects with their git remotes.
     pub fn projects_match(
         &self,
@@ -159,6 +195,79 @@ impl Remote for HttpRemote<'_> {
     }
 }
 
+/// One Server-Sent Event.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SseEvent {
+    pub id: Option<String>,
+    /// `message` when the event has no `event:` line.
+    pub event: String,
+    pub data: String,
+}
+
+/// Turns SSE lines into events (an event ends at a blank line; `:` lines are comments).
+#[derive(Default)]
+pub struct SseParser {
+    cur: SseEvent,
+    has: bool,
+}
+
+impl SseParser {
+    pub fn line(&mut self, line: &str) -> Option<SseEvent> {
+        let line = line.trim_end_matches(['\r', '\n']);
+        if line.is_empty() {
+            if !self.has {
+                return None;
+            }
+            self.has = false;
+            let mut e = std::mem::take(&mut self.cur);
+            if e.event.is_empty() {
+                e.event = "message".into();
+            }
+            return Some(e);
+        }
+        if line.starts_with(':') {
+            return None;
+        }
+        let (field, value) = match line.split_once(':') {
+            Some((f, v)) => (f, v.strip_prefix(' ').unwrap_or(v)),
+            None => (line, ""),
+        };
+        match field {
+            "event" => self.cur.event = value.to_string(),
+            "data" => {
+                if !self.cur.data.is_empty() {
+                    self.cur.data.push('\n');
+                }
+                self.cur.data.push_str(value);
+            }
+            "id" => self.cur.id = Some(value.to_string()),
+            _ => return None,
+        }
+        self.has = true;
+        None
+    }
+}
+
+/// A live connection to the host's events.
+pub struct EventStream {
+    reader: Box<dyn BufRead + Send>,
+    parser: SseParser,
+}
+
+impl EventStream {
+    /// The next line's outcome: `Ok(Some(event))` when an event is complete, `Ok(None)` for any
+    /// other line (keep-alives included, so callers get a chance to stop), `Err` when the
+    /// connection ended.
+    pub fn read(&mut self) -> Result<Option<SseEvent>, String> {
+        let mut line = String::new();
+        match self.reader.read_line(&mut line) {
+            Ok(0) => Err("the host closed the event stream".into()),
+            Ok(_) => Ok(self.parser.line(&line)),
+            Err(e) => Err(format!("host read failed: {e}")),
+        }
+    }
+}
+
 /// Run one full sync for a project against the configured host: find the project on the host
 /// (by remote, remembered afterwards), sync, and record the outcome (offline included).
 pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, String> {
@@ -171,7 +280,21 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
     let outcome = (|| {
         if st.host_root.is_empty() || st.host_url != cfg.url {
             let me = super::matching::local_ref(root);
-            let found = host.projects_match(&me, by_name)?;
+            // A project matched before (e.g. by name) keeps its host folder when only the
+            // address changed (http:// → https://).
+            let known = st.host_root.clone();
+            let found = host.projects_match(&me, by_name || !known.is_empty())?;
+            let found: Vec<ProjectRef> =
+                if !known.is_empty() && found.iter().any(|p| p.root == known) {
+                    found.into_iter().filter(|p| p.root == known).collect()
+                } else if by_name {
+                    found
+                } else {
+                    found
+                        .into_iter()
+                        .filter(|p| p.remote.is_some() && p.remote == me.remote)
+                        .collect()
+                };
             match found.as_slice() {
                 [one] => {
                     st.host_root = one.root.clone();
@@ -233,6 +356,40 @@ mod tests {
         assert!(normalize_url("ftp://box").is_err());
         assert!(normalize_url("https://").is_err());
         assert!(normalize_url("https://user:pw@box").is_err());
+    }
+
+    #[test]
+    fn sse_lines_make_events() {
+        let mut p = SseParser::default();
+        let mut got = Vec::new();
+        for l in [
+            ": keep-alive\n",
+            "\n",
+            "id: 7\n",
+            "event: board-changed\n",
+            "data: {\"root\":\"/w/x\"}\r\n",
+            "\n",
+            "data: a\n",
+            "data:b\n",
+            "\n",
+        ] {
+            got.extend(p.line(l));
+        }
+        assert_eq!(
+            got,
+            vec![
+                SseEvent {
+                    id: Some("7".into()),
+                    event: "board-changed".into(),
+                    data: "{\"root\":\"/w/x\"}".into()
+                },
+                SseEvent {
+                    id: None,
+                    event: "message".into(),
+                    data: "a\nb".into()
+                }
+            ]
+        );
     }
 
     #[test]
