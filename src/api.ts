@@ -122,6 +122,12 @@ export const api = {
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),
+  /** Explorer: create an empty file or a folder in `dir`; never overwrites. Returns the new path. */
+  fsCreate: (dir: string, name: string, isDir: boolean) => invoke<string>("fs_create", { dir, name, isDir }),
+  /** Explorer: rename in place; refuses a name that exists. Returns the new path. */
+  fsRename: (path: string, newName: string) => invoke<string>("fs_rename", { path, newName }),
+  /** Explorer: move to the OS Trash, one result per item. */
+  fsTrash: (paths: string[]) => invoke<{ done: string[]; errors: string[] }>("fs_trash", { paths }),
   /** A file's bytes for the image and PDF viewers (refused over 50 MB: `tooLarge`). */
   fsReadBytes: (path: string) => invoke<FileBytes>("fs_read_bytes", { path }),
   /** Which absolute paths exist (and may be opened); one answer per path. */

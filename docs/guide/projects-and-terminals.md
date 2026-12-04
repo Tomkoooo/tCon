@@ -35,6 +35,12 @@ remote host, only web links open.
 ## Editor
 
 - Click a file in the Explorer (**⇧⌘E**) for a preview tab. Double-click or edit it to keep it open.
+- Select several Explorer rows with **⌘-click** (one more) or **⇧-click** (a range). Right-click for **New File**,
+  **New Folder**, **Rename** (**F2**), **Duplicate**, **Move to Trash** (**⌘⌫**, recoverable from the Trash),
+  **Copy Path**, **Copy Relative Path** and **Reveal in Finder**; they act on the whole selection.
+- Drag rows onto a folder to move them (hold ⌥ to copy), onto a terminal to paste their paths (Claude then reads
+  the files), or out of the window into Finder, Mail or another app. Files dropped from Finder onto a terminal paste
+  their paths too.
 - Split the editor into up to four groups.
 - Markdown files have edit, split and preview modes.
 - Images (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open in a viewer with Fit, 100% and zoom (also ⌘-scroll), on a

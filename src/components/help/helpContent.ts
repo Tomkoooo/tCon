@@ -302,6 +302,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         action: { label: "Show Explorer", command: "workbench.view.explorer" },
       },
       {
+        title: "Select and act on files",
+        how: "⌘-click adds a row to the selection, ⇧-click selects a range. Right-click for New File, New Folder, Rename (F2), Duplicate, Move to Trash (⌘⌫), Copy Path and Reveal in Finder.",
+      },
+      {
         title: "Move files",
         how: "Drag a file or folder onto a folder in the Explorer to move it (hold ⌥ to copy). Pause over a closed folder to open it. Undo is in the notice at the bottom.",
       },
@@ -311,7 +315,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Drag files out",
-        how: "Drag an Explorer row out of the tCon window into Finder or another app. Drop it on a terminal to paste its path.",
+        how: "Drag Explorer rows (the whole selection) out of the tCon window into Finder, Mail or another app. Drop them on a terminal to paste their paths, so Claude reads the files.",
       },
       {
         title: "Split the editor",

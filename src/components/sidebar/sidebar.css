@@ -412,3 +412,9 @@ body.sb-dragging, body.sb-dragging .sb-row { cursor: grabbing; user-select: none
   padding: 0 var(--sp-1);
 }
 .sb-notice-btn:hover { text-decoration: underline; }
+
+/* Explorer inline name field (TreeNameInput.tsx) */
+.sb-name-input {
+  flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--input-bg, var(--bg));
+  border: 1px solid var(--accent); border-radius: var(--radius); padding: 0 var(--sp-1); outline: none;
+}

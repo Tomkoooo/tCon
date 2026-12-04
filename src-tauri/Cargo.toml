@@ -60,6 +60,8 @@ chacha20poly1305 = "0.10"
 argon2 = "0.5"
 # Native drag out of the file tree into Finder and other apps (src/fs_ops.rs).
 drag = "2.1"
+# Explorer "Move to Trash" (T-100): the OS trash, so a delete can be put back.
+trash = "5.4"
 
 # Runtime app icon (src/appicon.rs): window icons from PNG off macOS, the Dock icon via AppKit on macOS.
 [target.'cfg(not(target_os = "macos"))'.dependencies]
