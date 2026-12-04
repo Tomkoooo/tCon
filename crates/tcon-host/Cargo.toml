@@ -29,7 +29,7 @@ ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
 p256 = { version = "0.14", features = ["ecdsa", "ecdh"] }
 hkdf = "0.12"
 aes-gcm = "0.10"
-sha2 = "0.10"
+sha2 = "0.11"
 base64 = "0.22"
 ureq = { version = "2", default-features = false, features = ["tls"] }
 portable-pty = "0.9.0"
