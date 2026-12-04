@@ -1,6 +1,6 @@
 [package]
 name = "tcon-core"
-version = "0.4.0-alpha.4"
+version = "0.4.0-alpha.5"
 description = "tCon's Tauri-free core: task board, Claude sessions, terminal-output parsing"
 edition = "2024"
 license = "MIT"
@@ -20,6 +20,8 @@ base64 = "0.23.1"
 portable-pty = "0.9.0"
 anyhow = "1.0.105"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+# The sync client (https to the host); same crate and TLS setup as tcon-host.
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dev-dependencies]
 uuid = { version = "1.29.3", features = ["v4", "serde"] }

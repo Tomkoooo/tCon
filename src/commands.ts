@@ -24,6 +24,7 @@ import { openDevServer, promptOpenUrl, toggleBrowserView } from "./browser/actio
 import { checkForUpdates } from "./updater";
 import { useIntegration } from "./integration/store";
 import { pinActivePage } from "./browser/pins";
+import { openTermFind } from "./terminal/FindBar";
 
 export interface Keybinding {
   key: string;
@@ -132,6 +133,14 @@ export const COMMANDS: Command[] = [
     id: "terminal.splitDown",
     title: "Split Terminal Down",
     run: withProject((id) => ws().addTerminal(id, { claude: false, split: "column" })),
+  },
+  {
+    id: "terminal.find",
+    title: "Terminal: Find",
+    run: () => {
+      const p = proj();
+      if (p?.focusedPaneId) openTermFind(p.focusedPaneId);
+    },
   },
   {
     id: "terminal.clear",
@@ -251,6 +260,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: "cmd+d", command: "terminal.splitRight", when: "!editorFocus" },
   { key: "cmd+shift+d", command: "terminal.splitDown", when: "!editorFocus" },
   { key: "cmd+k", command: "terminal.clear", when: "!editorFocus" },
+  { key: "cmd+f", command: "terminal.find", when: "terminalFocus" },
   { key: "cmd+w", command: "tcon.close" },
   { key: "cmd+\\", command: "workbench.action.splitEditor", when: "editorFocus" },
   { key: "ctrl+`", command: "workbench.action.togglePanel" },
@@ -410,7 +420,11 @@ function evalWhen(expr: string | undefined, ctx: Record<string, boolean>): boole
 export function whenContext(): Record<string, boolean> {
   const p = proj();
   const editorFocus = !!p && p.focusArea === "editor" && hasEditors(p);
-  return { editorFocus, terminalFocus: !!p && !editorFocus, projectOpen: !!p };
+  // ⌘F and other terminal keys only while a terminal really has the focus (not in Settings,
+  // the task board or a sidebar field).
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  const inTerminal = !!active?.closest?.("[data-pane-id]");
+  return { editorFocus, terminalFocus: !!p && !editorFocus && inTerminal, projectOpen: !!p };
 }
 
 /** Find the command bound to a key event, or null. */

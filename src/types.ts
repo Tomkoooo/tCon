@@ -23,6 +23,8 @@ export interface PaneStatus {
   at: number;
   /** when the pane entered "blocked" (unchanged while it stays blocked); lets alerts fire once per prompt */
   blockedAt?: number;
+  /** set by tCon after you answered a prompt, until Claude sends its next status (T-99) */
+  assumed?: boolean;
 }
 
 export interface Pane {
@@ -253,6 +255,15 @@ export interface FileContent {
   isBinary: boolean;
   tooLarge: boolean;
   size: number;
+}
+
+/** A file's bytes for the image and PDF viewers (`fs_read_bytes`). */
+export interface FileBytes {
+  /** Empty when `tooLarge`. */
+  base64: string;
+  size: number;
+  tooLarge: boolean;
+  mime: string;
 }
 
 /** Emitted as "fs-changed" by fs_watch. */

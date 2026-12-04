@@ -4,6 +4,7 @@ import { useWorkspace } from "../store/workspace";
 import type { Pane, PaneStatus } from "../types";
 import { StatusDot } from "./StatusDot";
 import { ClaudeMark, Icon } from "./icons";
+import { FindBar, useTermFind } from "../terminal/FindBar";
 
 interface Props {
   projectId: string;
@@ -22,6 +23,7 @@ export function TerminalPane({ projectId, pane, status, focused, showHeader, acc
   const closePane = useWorkspace((s) => s.closePane);
   const restartPane = useWorkspace((s) => s.restartPane);
   const addTerminal = useWorkspace((s) => s.addTerminal);
+  const finding = useTermFind((s) => s.paneId === pane.id);
 
   useEffect(() => {
     const el = ref.current;
@@ -89,6 +91,7 @@ export function TerminalPane({ projectId, pane, status, focused, showHeader, acc
         </div>
       )}
       <div className="term-container" ref={ref} />
+      {finding && <FindBar paneId={pane.id} />}
       {pane.exited && (
         <div className="pane-exited">
           <span>Process exited{pane.exitCode != null ? ` (${pane.exitCode})` : ""}</span>

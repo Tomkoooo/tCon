@@ -7,6 +7,23 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.5] - 2026-12-04
+
+### Added
+- **Live board sync with a host.** Settings → Sync → Board sync with a host connects this tCon to a `tcon-host` (address and token are checked first). From then on the boards of your open projects sync by themselves: a change here reaches the host and the phone app within seconds, and changes made by the host's agents show up here right away. The status bar shows whether the boards are in sync, syncing, offline or have conflicts, and the settings list each project with **Sync now**. Turn it off with **Live sync**.
+- **Clickable file paths in terminals.** ⌘-click a path Claude prints to open it in the editor (at its line), also files in Claude's temp folder and long paths broken over several lines.
+- **Select several files in the Explorer and act on them.** ⌘-click and ⇧-click select, and the right-click menu has New File, New Folder, Rename (F2), Duplicate, Move to Trash (⌘⌫), Copy Path, Copy Relative Path and Reveal in Finder. Dragging a selected row drags the whole selection into a folder, onto a terminal or out to other apps.
+- **Images and PDFs open in the editor.** Images show in a viewer with fit and zoom, PDFs page by page with selectable text, and SVG files get a preview next to their text. Other binary files show their size and type with Reveal in Finder instead of "not shown".
+- **Find in a terminal** with ⌘F (next, previous, match case, regular expressions).
+
+### Changed
+- **Board sync works over HTTPS.** `tcon sync connect` now takes the host's `https://` address, the same one the phone app opens (for example Tailscale Serve's), so no extra plain-HTTP port is needed. `http://` addresses keep working.
+
+### Fixed
+- Terminals in the phone app no longer swap places when two were opened in the same second.
+- **Links from Claude open.** Clicking a link Claude printed asked "are you sure" and then did nothing; web links now open in your browser right away.
+- **Agent cards no longer stay on "Needs you" or "Blocked" after you answer.** Answering a permission prompt or a question in the agent's terminal (Enter, or a number on a permission prompt) clears "Needs you" right away, and a card the agent marked Blocked goes back to running as soon as Claude reports it is working again, even when its reply is short. Failed and usage-limited agents you continue by hand in their terminal show as running again; the queue's usage-limit pause still lasts until the reset.
+
 ## [0.4.0-alpha.4] - 2026-12-01
 
 ### Added
@@ -193,7 +210,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.5...HEAD
+[0.4.0-alpha.5]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...v0.4.0-alpha.5
 [0.4.0-alpha.4]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...v0.4.0-alpha.4
 [0.4.0-alpha.3]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...v0.4.0-alpha.3
 [0.4.0-alpha.2]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.1...v0.4.0-alpha.2

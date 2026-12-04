@@ -1,4 +1,6 @@
 //! Small file helpers shared by the desktop app and headless hosts.
+pub mod bytes;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};

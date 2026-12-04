@@ -2,7 +2,6 @@ import { useRefresh } from "../../refresh";
 import { applyReveal, onRevealRequest } from "./reveal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { listen } from "../../transport";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { basicSetup } from "codemirror";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
@@ -12,14 +11,18 @@ import { syntaxHighlighting } from "@codemirror/language";
 import { themedHighlightStyle } from "../../theming/syntax";
 import MarkdownIt from "markdown-it";
 import { api } from "../../api";
-import type { FsChangedEvent } from "../../types";
 import { useWorkspace } from "../../store/workspace";
 import { useIsDark } from "../../theme";
-import { FileIcon } from "../FileIcon";
-import { Icon } from "../icons";
 import { editorSavers } from "./editorActions";
 import { isMarkdownPath, languageFor } from "./languages";
 import "./editor.css";
+import { Breadcrumb } from "./Breadcrumb";
+import { useFsChanged } from "./useFsChanged";
+import { mediaKindOf } from "./mediaKind";
+import { ImageViewer } from "./ImageViewer";
+import { PdfViewer } from "./PdfViewer";
+import { BinaryInfo } from "./BinaryInfo";
+import { SvgPreview } from "./SvgPreview";
 
 export interface EditorPaneProps {
   tabId: string;
@@ -36,33 +39,10 @@ export function EditorPane(props: EditorPaneProps) {
     );
   }
   // Keyed by path: a path change fully remounts (and destroys the old EditorView).
+  const media = mediaKindOf(props.path);
+  if (media === "image") return <ImageViewer key={props.path} path={props.path} root={props.root} />;
+  if (media === "pdf") return <PdfViewer key={props.path} path={props.path} root={props.root} />;
   return <FileEditor key={props.path} tabId={props.tabId} path={props.path} root={props.root} />;
-}
-
-/** VS Code-style breadcrumb: path relative to the project root. */
-function Breadcrumb({ path, root, children }: { path: string; root: string; children?: React.ReactNode }) {
-  const rel =
-    path === root
-      ? root.slice(root.lastIndexOf("/") + 1)
-      : path.startsWith(root + "/")
-        ? path.slice(root.length + 1)
-        : path;
-  const parts = rel.split("/").filter(Boolean);
-  return (
-    <div className="ed-header">
-      <div className="ed-crumbs" title={path}>
-        {parts.map((part, i) => (
-          <span key={i} className="ed-crumb">
-            {i === parts.length - 1 && <FileIcon name={part} size={14} />}
-            <span className={i === parts.length - 1 ? "ed-crumb-last" : undefined}>{part}</span>
-            {i < parts.length - 1 && <Icon name="chevronRight" size={12} className="ed-crumb-sep" />}
-          </span>
-        ))}
-      </div>
-      <span className="ed-spacer" />
-      {children}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -115,28 +95,6 @@ const themeFor = (dark: boolean): Extension => [colorTheme(dark), syntaxHighligh
 
 const md = new MarkdownIt({ html: false, linkify: true, typographer: false });
 
-/** Subscribe to "fs-changed"; handler gets the payload. Safe outside Tauri. */
-function useFsChanged(handler: (ev: FsChangedEvent) => void) {
-  const ref = useRef(handler);
-  ref.current = handler;
-  useEffect(() => {
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    listen<FsChangedEvent>("fs-changed", (ev) => ref.current(ev.payload))
-      .then((u) => {
-        if (disposed) u();
-        else unlisten = u;
-      })
-      .catch(() => {
-        /* not running inside Tauri */
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
-}
-
 /* ------------------------------------------------------------- file editor */
 
 type LoadState =
@@ -150,6 +108,9 @@ type MdMode = "edit" | "split" | "preview";
 
 function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: string }) {
   const isMd = isMarkdownPath(path);
+  // SVG is text: edit it, with an image preview next to it (T-101).
+  const isSvg = mediaKindOf(path) === "svg";
+  const hasPreview = isMd || isSvg;
   const dark = useIsDark();
   const setEditorDirty = useWorkspace((s) => s.setEditorDirty);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
@@ -243,7 +204,7 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
               if (!u.docChanged) return;
               const saved = savedDocRef.current;
               setDirty(saved ? !u.state.doc.eq(saved) : true);
-              if (isMd) {
+              if (hasPreview) {
                 clearTimeout(previewTimer.current);
                 previewTimer.current = setTimeout(() => setPreviewSrc(u.state.doc.toString()), 150);
               }
@@ -270,7 +231,7 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       viewRef.current = null;
       savedDocRef.current = null;
     };
-  }, [path, isMd]);
+  }, [path, hasPreview]);
 
   // "Open at line" requests for this file (search results) while it's already open.
   useEffect(() => onRevealRequest((p) => p === path && applyReveal(path, viewRef.current)), [path]);
@@ -310,9 +271,9 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       savedDocRef.current = view.state.doc;
       setDirty(false);
       setDiskChanged(false);
-      if (isMd) setPreviewSrc(content);
+      if (hasPreview) setPreviewSrc(content);
     },
-    [path, isMd],
+    [path, hasPreview],
   );
 
   useFsChanged((ev) => {
@@ -338,14 +299,14 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
   };
 
   const ready = load.kind === "ready";
-  const showEditor = !isMd || mdMode !== "preview";
-  const showPreview = isMd && mdMode !== "edit";
+  const showEditor = !hasPreview || mdMode !== "preview";
+  const showPreview = hasPreview && mdMode !== "edit";
 
   return (
     <div className="ed-root">
       <Breadcrumb path={path} root={root}>
-        {isMd && ready && (
-          <div className="ed-seg" role="group" aria-label="Markdown view mode">
+        {hasPreview && ready && (
+          <div className="ed-seg" role="group" aria-label={isSvg ? "SVG view mode" : "Markdown view mode"}>
             {(["edit", "split", "preview"] as const).map((m) => (
               <button
                 key={m}
@@ -385,13 +346,14 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       <div className="ed-body">
         {load.kind === "loading" && <div className="ed-message">Loading…</div>}
         {load.kind === "error" && <div className="ed-message ed-message-error">{load.message}</div>}
-        {load.kind === "binary" && <div className="ed-message">Binary file ({formatSize(load.size)}) — not shown.</div>}
+        {load.kind === "binary" && <BinaryInfo path={path} size={load.size} />}
         {load.kind === "tooLarge" && (
           <div className="ed-message">File is too large to open ({formatSize(load.size)}).</div>
         )}
         <div className={`ed-split${ready ? "" : " ed-hidden"}`}>
           <div ref={hostRef} className={`ed-cm${showEditor ? "" : " ed-hidden"}`} />
-          {showPreview && (
+          {showPreview && isSvg && <SvgPreview source={previewSrc} />}
+          {showPreview && !isSvg && (
             <div className="ed-preview" onClick={onPreviewClick} dangerouslySetInnerHTML={{ __html: html }} />
           )}
         </div>

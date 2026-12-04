@@ -19,15 +19,34 @@ Add `KEY=value` lines under **Environment variables**. They apply to new termina
 | New Claude terminal | **⇧⌘C** |
 | Split right / down | **⌘D** / **⇧⌘D** |
 | Show or hide the panel | **⌃\`** |
+| Find in the terminal | **⌘F** (↵ next, ⇧↵ previous, Esc closes) |
 
 Dock the panel at the bottom, top, left or right with the **Layout** button at the bottom of the activity bar.
 Font, size, line height, cursor and scrollback are in **Settings → Terminal**.
 
+**Links and file paths.** Links Claude prints open in your browser with one click. File paths in a terminal are
+underlined: **⌘-click** opens the file in the editor (at `:line:col` when it has one), a folder in Finder. This also works
+for files outside the project, such as the ones Claude writes to its temp folder, and for long paths Claude broke over
+several lines: click any part. Credential folders (`~/.ssh`, Claude's account folders) never open. In a project on a
+remote host, only web links open.
+
+**Search.** **⌘P** goes to a file by name, **⇧⌘F** finds text in all files, **⌘F** finds in the open file or terminal.
+
 ## Editor
 
 - Click a file in the Explorer (**⇧⌘E**) for a preview tab. Double-click or edit it to keep it open.
+- Select several Explorer rows with **⌘-click** (one more) or **⇧-click** (a range). Right-click for **New File**,
+  **New Folder**, **Rename** (**F2**), **Duplicate**, **Move to Trash** (**⌘⌫**, recoverable from the Trash),
+  **Copy Path**, **Copy Relative Path** and **Reveal in Finder**; they act on the whole selection.
+- Drag rows onto a folder to move them (hold ⌥ to copy), onto a terminal to paste their paths (Claude then reads
+  the files), or out of the window into Finder, Mail or another app. Files dropped from Finder onto a terminal paste
+  their paths too.
 - Split the editor into up to four groups.
 - Markdown files have edit, split and preview modes.
+- Images (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open in a viewer with Fit, 100% and zoom (also ⌘-scroll), on a
+  checkerboard so transparency shows. PDFs open page by page; text can be selected and copied. SVG files have edit,
+  split and preview modes. Other binary files show their size and type, with **Reveal in Finder** and **Copy path**.
+  Files over 50 MB are not shown. Viewers reload when the file changes on disk.
 - When another program changes an open file, tCon reloads it, or asks first if you have unsaved edits.
 
 ## If something is wrong

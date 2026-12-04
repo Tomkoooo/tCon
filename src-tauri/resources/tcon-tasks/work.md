@@ -20,7 +20,7 @@ If you need input from the user (unclear requirement, risky/destructive change, 
 - Set `agent: blocked` and keep `status: in-progress`.
 - Log `Blocked — <your question>` and also add the question under `## Plan`.
 - Ask the question in the conversation and wait.
-- As soon as the user answers, before doing anything else, set `agent: running` and log `Unblocked — <answer>`, then continue. (tCon also does this when your session starts working again, but don't rely on it.)
+- As soon as the user answers, before doing anything else, set `agent: running` and log `Unblocked — <answer>`, then continue. (tCon also does this when your session starts working again after the answer, and returns a `failed` or `limited` card to `running` when the user continues you by hand in your terminal, but don't rely on it.)
 
 ## Failure
 

@@ -186,6 +186,15 @@ export const HELP_SECTIONS: HelpSection[] = [
         commands: ["terminal.clear", "tcon.close"],
       },
       {
+        title: "Links and file paths",
+        how: "Links Claude prints open in your browser. File paths are underlined: ⌘-click opens the file in the editor (at its line), also files in Claude's temp folder and paths broken over several lines.",
+      },
+      {
+        title: "Find in a terminal",
+        how: "⌘F in a terminal searches its scrollback: ↵ next, ⇧↵ previous, Esc closes. ⌘P goes to a file, ⇧⌘F finds in all files.",
+        commands: ["terminal.find", "search.quickOpen", "search.findInFiles"],
+      },
+      {
         title: "Terminal look",
         how: "Font, size, line height, cursor and scrollback are in Settings → Terminal.",
         action: { label: "Terminal settings", settings: "terminal" },
@@ -293,6 +302,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         action: { label: "Show Explorer", command: "workbench.view.explorer" },
       },
       {
+        title: "Select and act on files",
+        how: "⌘-click adds a row to the selection, ⇧-click selects a range. Right-click for New File, New Folder, Rename (F2), Duplicate, Move to Trash (⌘⌫), Copy Path and Reveal in Finder.",
+      },
+      {
         title: "Move files",
         how: "Drag a file or folder onto a folder in the Explorer to move it (hold ⌥ to copy). Pause over a closed folder to open it. Undo is in the notice at the bottom.",
       },
@@ -302,7 +315,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Drag files out",
-        how: "Drag an Explorer row out of the tCon window into Finder or another app. Drop it on a terminal to paste its path.",
+        how: "Drag Explorer rows (the whole selection) out of the tCon window into Finder, Mail or another app. Drop them on a terminal to paste their paths, so Claude reads the files.",
       },
       {
         title: "Split the editor",
@@ -315,6 +328,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         commands: ["workbench.action.nextTab", "workbench.action.previousTab"],
       },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },
+      {
+        title: "Images and PDFs",
+        how: "Images and PDFs open in a viewer: Fit or zoom (⌘-scroll), PDF pages with selectable text. SVG files have edit, split and preview modes. Other binary files show their size and type with Reveal in Finder.",
+      },
       {
         title: "Outside changes",
         how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.",
@@ -467,6 +484,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         title: "Use tasks from any Claude session",
         how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.",
         commands: ["tcon.updateClaudeIntegration"],
+      },
+      {
+        title: "Board sync with a host",
+        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts.",
       },
     ],
   },

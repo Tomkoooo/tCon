@@ -21,7 +21,7 @@ Tasks are Markdown files in `.tcon/tasks/`, kept out of git by default. Columns:
 3. It reads the task, writes a plan, implements, runs your checks, commits, and moves the card to Review.
 4. Read the plan, progress log, verification and commits on the card. Move it to Done when you are happy.
 
-The card shows the agent state: working, needs you, blocked or failed.
+The card shows the agent state: working, needs you, blocked or failed. Answering the agent in its terminal clears "needs you" right away, and a blocked, failed or usage-limited card goes back to working once the agent continues after your answer.
 When the agent is blocked it asks a question. Answer in its terminal.
 
 To get a plan first, use **Plan with Claude**. A planning agent writes a plan with the files it will touch and its dependencies,

@@ -159,6 +159,8 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `skill_status` | `skill_status` |
 | Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
 | `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
+| Live sync: Connect / Disconnect a host (Settings → Sync) | UI/CLI only: takes the host token, which must not pass through an agent tool (`tcon sync connect`) |
+| Live sync: open projects and the `sync.live` setting | UI only: the window reports them itself; agents sync with `sync_now` and read the state with `sync_status` |
 | `skill_sync` | `skill_update` |
 | `skill_install_repo` | UI only: copies the skill into a project's `.claude/skills` for cloud sessions |
 | `task_worktree_list` | `worktrees_list` |

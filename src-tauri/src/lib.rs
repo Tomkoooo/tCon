@@ -2,13 +2,17 @@ mod agent_engine;
 mod agent_worktree;
 mod appicon;
 mod background;
+mod board_sync;
 mod browser;
 mod cli;
 mod clipboard;
 mod db;
 mod events;
 mod fs;
+mod fs_manage;
+mod fs_media;
 mod fs_ops;
+mod fs_paths;
 mod git;
 mod net;
 mod overview;
@@ -237,6 +241,8 @@ pub fn run() {
             app.manage(remote::client::ClientState::new(app.handle().clone()));
             app.set_menu(build_menu(app.handle())?)?;
             background::setup(app.handle())?;
+            // Live board sync with a tcon-host (T-104).
+            app.manage(board_sync::BoardSync::start(app.handle().clone()));
             // `tcon` CLI / MCP socket (kept for the app's lifetime).
             app.manage(tool_bridge::start(app.handle().clone()));
             // Custom menu items (tCon Help, Check for Updates…) are forwarded to the frontend as "menu-command".
@@ -269,6 +275,16 @@ pub fn run() {
                 clipboard::clipboard_file_paths,
                 search::project_files,
                 search::project_search,
+                fs_paths::fs_resolve_paths,
+                fs_media::fs_read_bytes,
+                fs_manage::fs_create,
+                fs_manage::fs_rename,
+                fs_manage::fs_trash,
+                board_sync::board_sync_set,
+                board_sync::board_sync_status,
+                board_sync::board_sync_now,
+                board_sync::board_sync_connect,
+                board_sync::board_sync_disconnect,
                 sync::sync_export,
                 sync::sync_clone_project,
                 sync::sync_import,

@@ -5,11 +5,16 @@ import { listen } from "../../transport";
 import { api } from "../../api";
 import type { FsChangedEvent, FsEntry, GitStatus } from "../../types";
 import { buildDecorIndex, lookupDecor, parentDir, trimSlash } from "./gitDecor";
-import { announce, noticeFor, onTreeNotice, treeTargetAt } from "./treeDnd";
+import { announce, onTreeNotice } from "./treeDnd";
 import type { TreeNotice } from "./treeDnd";
-import { pasteIntoPane } from "../../terminal/fileDrop";
-import { pathsForTerminal } from "../../terminal/quotePath";
 import { FileIcon } from "../FileIcon";
+import { useContextMenu } from "../ContextMenu";
+import { EMPTY, clickSelect, targetsFor } from "./treeSelection";
+import type { Selection } from "./treeSelection";
+import { treeMenu, trash } from "./treeActions";
+import type { TreeEdit } from "./treeActions";
+import { TreeNameInput } from "./TreeNameInput";
+import { useTreeDrag } from "./useTreeDrag";
 import { Icon } from "../icons";
 import "./sidebar.css";
 
@@ -26,8 +31,6 @@ interface Row {
 }
 
 const ROW_INDENT = 10;
-const DRAG_THRESHOLD = 5;
-const HOVER_EXPAND_MS = 600;
 
 export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps) {
   const root = trimSlash(rawRoot);
@@ -36,12 +39,19 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
   const [expandedByRoot, setExpandedByRoot] = useState<Record<string, string[]>>({});
   const [children, setChildren] = useState<Map<string, FsEntry[]>>(() => new Map());
   const [errors, setErrors] = useState<Map<string, string>>(() => new Map());
+  // `selected` is the keyboard cursor; `sel` the (multi-)selection actions and drags act on.
   const [selected, setSelected] = useState<string | null>(null);
+  const [sel, setSel] = useState<Selection>(EMPTY);
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  const [edit, setEdit] = useState<TreeEdit | null>(null);
+  const menu = useContextMenu();
+  const selectOne = useCallback((path: string) => {
+    setSelected(path);
+    setSel({ paths: [path], anchor: path });
+  }, []);
   const listRef = useRef<HTMLDivElement>(null);
   const [notice, setNotice] = useState<TreeNotice | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  // A drag that just ended must not also count as a click on the row it ended on.
-  const suppressClick = useRef(false);
 
   const expanded = useMemo(() => new Set(expandedByRoot[root] ?? []), [expandedByRoot, root]);
   const expandedRef = useRef(expanded);
@@ -193,11 +203,11 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
 
   const activate = useCallback(
     (entry: FsEntry, preview = true) => {
-      setSelected(entry.path);
+      selectOne(entry.path);
       if (entry.isDir) setExpanded(entry.path, !expanded.has(entry.path));
       else onOpenFile(entry.path, preview);
     },
-    [expanded, onOpenFile, setExpanded],
+    [expanded, onOpenFile, setExpanded, selectOne],
   );
 
   // Moves, copies and imports report here (the native drop handler lives outside this component).
@@ -208,144 +218,7 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
     return () => clearTimeout(t);
   }, [notice]);
 
-  // Drag a row: onto a folder = move (Option = copy), onto a terminal = paste its path, out of the
-  // window = native OS drag (Finder, other apps). Pointer events instead of HTML5 drag and drop,
-  // so it behaves the same whatever the native drag-drop handler does with the webview.
-  const startDrag = useCallback(
-    (e: React.PointerEvent, entry: FsEntry) => {
-      if (e.button !== 0) return;
-      const src = entry.path;
-      const start = { x: e.clientX, y: e.clientY };
-      let active = false;
-      let hl: HTMLElement | null = null;
-      let hoverDir: string | null = null;
-      let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-      let ghost: HTMLElement | null = null;
-
-      const valid = (dir: string, copy: boolean) =>
-        dir !== src && !dir.startsWith(`${src}/`) && (copy || parentDir(src) !== dir);
-      const highlight = (el: HTMLElement | null) => {
-        if (hl === el) return;
-        hl?.classList.remove("file-drop");
-        hl = el;
-        hl?.classList.add("file-drop");
-      };
-      const cleanup = () => {
-        clearTimeout(hoverTimer);
-        highlight(null);
-        ghost?.remove();
-        window.removeEventListener("pointermove", onMove, true);
-        window.removeEventListener("pointerup", onUp, true);
-        window.removeEventListener("keydown", onKey, true);
-        document.documentElement.removeEventListener("pointerleave", onLeave);
-        document.body.classList.remove("sb-dragging");
-        setDragging(null);
-      };
-      const nativeOut = () => {
-        cleanup();
-        api.fsDragOut([src]).catch((err) => announce({ text: String(err), error: true }));
-      };
-      const onLeave = () => {
-        if (active) nativeOut();
-      };
-      const onKey = (ev: KeyboardEvent) => {
-        if (ev.key === "Escape") {
-          ev.stopPropagation();
-          cleanup();
-        }
-      };
-      const onMove = (ev: PointerEvent) => {
-        if (!active) {
-          if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_THRESHOLD) return;
-          active = true;
-          setDragging(src);
-          document.body.classList.add("sb-dragging");
-          ghost = document.createElement("div");
-          ghost.className = "sb-drag-ghost";
-          ghost.textContent = entry.name;
-          document.body.appendChild(ghost);
-        }
-        if (ghost) {
-          ghost.style.left = `${ev.clientX + 12}px`;
-          ghost.style.top = `${ev.clientY + 12}px`;
-        }
-        if (
-          ev.clientX <= 0 ||
-          ev.clientY <= 0 ||
-          ev.clientX >= window.innerWidth - 1 ||
-          ev.clientY >= window.innerHeight - 1
-        ) {
-          nativeOut();
-          return;
-        }
-        const under = document.elementFromPoint(ev.clientX, ev.clientY);
-        const pane = under?.closest<HTMLElement>("[data-pane-id]");
-        if (pane) {
-          highlight(pane);
-          hoverDir = null;
-          clearTimeout(hoverTimer);
-          return;
-        }
-        const t = treeTargetAt(under);
-        if (!t || !valid(t.dir, ev.altKey)) {
-          highlight(null);
-          hoverDir = null;
-          clearTimeout(hoverTimer);
-          return;
-        }
-        highlight(t.el);
-        if (hoverDir !== t.dir) {
-          hoverDir = t.dir;
-          clearTimeout(hoverTimer);
-          if (t.dir !== root && !expandedRef.current.has(t.dir)) {
-            hoverTimer = setTimeout(() => setExpanded(t.dir, true), HOVER_EXPAND_MS);
-          }
-        }
-      };
-      const onUp = (ev: PointerEvent) => {
-        if (!active) return cleanup();
-        suppressClick.current = true;
-        setTimeout(() => {
-          suppressClick.current = false;
-        }, 0);
-        const under = document.elementFromPoint(ev.clientX, ev.clientY);
-        const pane = under?.closest<HTMLElement>("[data-pane-id]");
-        const t = treeTargetAt(under);
-        cleanup();
-        if (pane?.dataset.paneId) {
-          pasteIntoPane(pane.dataset.paneId, pathsForTerminal([src]));
-          return;
-        }
-        if (!t || !valid(t.dir, ev.altKey)) return;
-        const copy = ev.altKey;
-        const op = copy ? api.fsCopy([src], t.dir) : api.fsMove([src], t.dir);
-        op.then((r) => {
-          const undo =
-            !copy && r.done.length
-              ? () => {
-                  api
-                    .fsUndoMove(r.done)
-                    .then((u) =>
-                      announce(
-                        u.errors.length ? { text: `Undo: ${u.errors[0]}`, error: true } : { text: "Move undone" },
-                      ),
-                    )
-                    .catch((err) => announce({ text: String(err), error: true }))
-                    .finally(() => refreshWorkspace(root));
-                }
-              : undefined;
-          const n = noticeFor(copy ? "Copied" : "Moved", r, undo);
-          if (n) announce(n);
-          refreshWorkspace(root);
-        }).catch((err) => announce({ text: String(err), error: true }));
-      };
-      window.addEventListener("pointermove", onMove, true);
-      window.addEventListener("pointerup", onUp, true);
-      window.addEventListener("keydown", onKey, true);
-      document.documentElement.addEventListener("pointerleave", onLeave);
-    },
-    [root, setExpanded],
-  );
+  const { startDrag, dragging, suppressClick } = useTreeDrag(root, selRef, expandedRef, setExpanded);
 
   const collapseAll = () => setExpandedByRoot((prev) => ({ ...prev, [root]: [] }));
   const refresh = () => refreshWorkspace(root);
@@ -364,17 +237,27 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        setSelected(rows[Math.min(rows.length - 1, idx + 1)].entry.path);
+        selectOne(rows[Math.min(rows.length - 1, idx + 1)].entry.path);
         break;
       case "ArrowUp":
         e.preventDefault();
-        setSelected(rows[Math.max(0, idx - 1)].entry.path);
+        selectOne(rows[Math.max(0, idx - 1)].entry.path);
+        break;
+      case "F2":
+        e.preventDefault();
+        if (cur) setEdit({ kind: "rename", path: cur.entry.path });
+        break;
+      case "Backspace":
+      case "Delete":
+        if (!cur || (e.key === "Backspace" && !e.metaKey)) break;
+        e.preventDefault();
+        trash(root, targetsFor(sel, cur.entry.path));
         break;
       case "ArrowRight":
         e.preventDefault();
         if (cur?.entry.isDir) {
           if (!expanded.has(cur.entry.path)) setExpanded(cur.entry.path, true);
-          else if (rows[idx + 1]?.depth === cur.depth + 1) setSelected(rows[idx + 1].entry.path);
+          else if (rows[idx + 1]?.depth === cur.depth + 1) selectOne(rows[idx + 1].entry.path);
         }
         break;
       case "ArrowLeft":
@@ -383,7 +266,7 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
         if (cur.entry.isDir && expanded.has(cur.entry.path)) setExpanded(cur.entry.path, false);
         else {
           const parent = parentDir(cur.entry.path);
-          if (parent !== root) setSelected(parent);
+          if (parent !== root) selectOne(parent);
         }
         break;
       case "Enter":
@@ -392,6 +275,53 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
         break;
     }
   };
+
+  const openMenu = (e: React.MouseEvent, entry: FsEntry | null) => {
+    let cur = sel;
+    if (entry && !sel.paths.includes(entry.path)) {
+      cur = { paths: [entry.path], anchor: entry.path };
+      setSel(cur);
+      setSelected(entry.path);
+    }
+    menu.open(
+      e,
+      treeMenu({
+        root,
+        path: entry?.path ?? null,
+        isDir: entry?.isDir ?? true,
+        targets: entry ? targetsFor(cur, entry.path) : [],
+        edit: (ed) => {
+          if (ed.kind === "new" && ed.dir !== root) setExpanded(ed.dir, true);
+          setEdit(ed);
+        },
+      }),
+    );
+  };
+
+  const commitEdit = (name: string) => {
+    const ed = edit;
+    setEdit(null);
+    if (!ed) return;
+    const op = ed.kind === "new" ? api.fsCreate(ed.dir, name, ed.isDir) : api.fsRename(ed.path, name);
+    op.then((path) => {
+      selectOne(path);
+      if (ed.kind === "new" && !ed.isDir) onOpenFile(path, false);
+      refreshWorkspace(root);
+    }).catch((err) => announce({ text: String(err), error: true }));
+    listRef.current?.focus();
+  };
+  const cancelEdit = () => {
+    setEdit(null);
+    listRef.current?.focus();
+  };
+  const newRow = (depth: number) =>
+    edit?.kind === "new" ? (
+      <div className="sb-row" style={{ paddingLeft: 6 + depth * ROW_INDENT }}>
+        <span className="sb-twisty" />
+        <FileIcon name="" dir={edit.isDir} />
+        <TreeNameInput initial="" onCommit={commitEdit} onCancel={cancelEdit} />
+      </div>
+    ) : null;
 
   const rootError = errors.get(root);
 
@@ -416,7 +346,15 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
           <Icon name="collapse" />
         </button>
       </div>
-      <div className="sb-scroll sb-tree-list" ref={listRef} tabIndex={0} onKeyDown={onKeyDown} data-tree-dir={root}>
+      <div
+        className="sb-scroll sb-tree-list"
+        ref={listRef}
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        data-tree-dir={root}
+        onContextMenu={(e) => openMenu(e, null)}
+      >
+        {edit?.kind === "new" && edit.dir === root && newRow(0)}
         {rootError && <div className="sb-empty sb-error">{rootError}</div>}
         {!rootError && !children.has(root) && <div className="sb-empty">Loading…</div>}
         {!rootError && children.get(root)?.length === 0 && <div className="sb-empty">Empty folder</div>}
@@ -428,30 +366,45 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
           return (
             <div key={entry.path}>
               <div
-                className={`sb-row${selected === entry.path ? " sb-selected" : ""}${dragging === entry.path ? " sb-dragged" : ""}${d ? ` sb-git-${d.kind}` : ""}`}
+                className={`sb-row${sel.paths.includes(entry.path) ? " sb-selected" : ""}${dragging === entry.path ? " sb-dragged" : ""}${d ? ` sb-git-${d.kind}` : ""}`}
                 data-path={entry.path}
                 data-tree-dir={entry.isDir ? entry.path : parentDir(entry.path)}
                 data-tree-file={entry.isDir ? undefined : "1"}
                 onPointerDown={(e) => startDrag(e, entry)}
                 style={{ paddingLeft: 6 + depth * ROW_INDENT }}
                 title={entry.path}
-                onClick={() => {
-                  if (!suppressClick.current) activate(entry);
+                onClick={(e) => {
+                  if (suppressClick.current) return;
+                  if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                    const visible = rows.map((r) => r.entry.path);
+                    setSel((cur) =>
+                      clickSelect(cur, entry.path, visible, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey }),
+                    );
+                    setSelected(entry.path);
+                    return;
+                  }
+                  activate(entry);
                 }}
+                onContextMenu={(e) => openMenu(e, entry)}
                 onDoubleClick={() => !entry.isDir && onOpenFile(entry.path, false)}
               >
                 <span className="sb-twisty">
                   {entry.isDir && <Icon name="chevronRight" size={14} className={isOpen ? "sb-open" : ""} />}
                 </span>
                 <FileIcon name={entry.name} dir={entry.isDir} open={isOpen} />
-                <span
-                  className={`sb-name${entry.name.startsWith(".") ? " sb-dim" : ""}${entry.isSymlink ? " sb-symlink" : ""}`}
-                >
-                  {entry.name}
-                </span>
+                {edit?.kind === "rename" && edit.path === entry.path ? (
+                  <TreeNameInput initial={entry.name} onCommit={commitEdit} onCancel={cancelEdit} />
+                ) : (
+                  <span
+                    className={`sb-name${entry.name.startsWith(".") ? " sb-dim" : ""}${entry.isSymlink ? " sb-symlink" : ""}`}
+                  >
+                    {entry.name}
+                  </span>
+                )}
                 {d && <span className="sb-badge">{d.letter}</span>}
                 {hasChanges && <span className="sb-dot" title="Contains changes" />}
               </div>
+              {edit?.kind === "new" && edit.dir === entry.path && newRow(depth + 1)}
               {err && (
                 <div className="sb-row sb-error" style={{ paddingLeft: 6 + (depth + 1) * ROW_INDENT + 14 }}>
                   {err}
@@ -461,6 +414,7 @@ export function FileTree({ root: rawRoot, gitStatus, onOpenFile }: FileTreeProps
           );
         })}
       </div>
+      {menu.element}
       {notice && (
         <div className={`sb-notice${notice.error ? " sb-error" : ""}`} role="status">
           <span className="sb-notice-text">{notice.text}</span>

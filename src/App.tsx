@@ -18,6 +18,7 @@ import { StatusBar } from "./components/StatusBar";
 import { TasksHost } from "./components/tasks/TasksHost";
 import { useBackgroundBridge } from "./background/bridge";
 import { useRemoteBridge } from "./remote/bridge";
+import { useBoardSyncBridge } from "./sync/live";
 import { useHostsBridge } from "./remote/hosts";
 import { useTheming } from "./theming/store";
 import { COMMAND_MAP, effectiveBindings, resolveKey } from "./commands";
@@ -130,6 +131,7 @@ export default function App() {
   useDockBadge();
   useBackgroundBridge();
   useRemoteBridge();
+  useBoardSyncBridge();
   useHostsBridge();
   useShortcuts();
   useEffect(startUpdateChecks, []);

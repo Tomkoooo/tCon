@@ -1,0 +1,52 @@
+/* Image and PDF viewers, binary info (ImageViewer.tsx, PdfViewer.tsx, BinaryInfo.tsx) */
+.media-stage {
+  flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: center;
+  padding: var(--sp-4); background: var(--editor-bg, var(--bg));
+}
+.media-stage.fit { align-items: center; }
+.media-stage.fit .media-img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.media-img { image-rendering: auto; box-shadow: var(--shadow); }
+.checker {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, var(--bg-3) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--bg-3) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--bg-3) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--bg-3) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+.pdf-stage { flex-direction: column; align-items: center; gap: var(--sp-3); }
+.pdf-page { position: relative; flex: none; background: var(--bg-2); box-shadow: var(--shadow); }
+.pdf-page canvas { display: block; }
+
+/* pdf.js text layer (from pdfjs-dist/web/pdf_viewer.css, trimmed): transparent text over the canvas */
+.pdf-page .textLayer {
+  position: absolute; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-align: initial;
+  letter-spacing: normal; word-spacing: normal; text-size-adjust: none; -webkit-text-size-adjust: none;
+  forced-color-adjust: none; transform-origin: 0 0; z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-page .textLayer :is(span, br) {
+  color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text;
+}
+.pdf-page .textLayer > :not(.markedContent),
+.pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-page .textLayer .markedContent { display: contents; }
+.pdf-page .textLayer ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+
+.media-info {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--sp-5); text-align: center;
+}
+.media-info-name { font-size: var(--fs-l); font-weight: 600; word-break: break-all; }
+.media-info-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }

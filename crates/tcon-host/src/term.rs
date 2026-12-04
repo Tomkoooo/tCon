@@ -108,7 +108,12 @@ impl Runner {
             })
             .cloned()
             .collect();
-        out.sort_by_key(|t| t.created);
+        // Creation time is in whole seconds: terminals opened in the same second keep their
+        // number order (term-1 before term-2), not the hash map's.
+        out.sort_by_key(|t| {
+            let n: u64 = t.id[prefix.len()..].parse().unwrap_or(u64::MAX);
+            (t.created, n)
+        });
         for task in tasks::load(root).tasks {
             if let Some(mut t) = all.get(&session_of(root, &task)).cloned() {
                 t.kind = "agent".into();

@@ -35,13 +35,15 @@ A local tCon and a `tcon-host` keep the same task boards without manual copying,
 
 ```bash
 export TCON_SYNC_TOKEN=…            # the host's token (~/.tcon/host-token on the host)
-tcon sync connect http://host:8787  # once; saved in ~/.tcon/sync-host.json (mode 0600)
+tcon sync connect https://<host>.<tailnet>.ts.net  # once; saved in ~/.tcon/sync-host.json (mode 0600)
 cd my-project && tcon sync now      # pull, merge, renumber, push
 tcon sync                           # in-sync | pending | conflicts | offline
 ```
 
-The URL is plain `http://` (a tailnet address or a local proxy): the core has no TLS stack. The token is saved in
-`~/.tcon/sync-host.json`; the desktop app will keep it in the OS keychain once the settings UI exists.
+Use the host's `https://` address, the same one the phone app opens (for example Tailscale Serve's
+`https://<machine>.<tailnet>.ts.net`). Plain `http://` (a tailnet IP and port) works too. The certificate must be one a
+browser trusts; credentials in the URL are refused. The token is saved in
+`~/.tcon/sync-host.json` (mode 0600).
 
 **What travels:** `.tcon/tasks/T-*.md`, `.tcon/plans/*.md`, `.tcon/reviews/*.md` and `.tcon/board.json`. Nothing else: the
 same allowlist runs on the sender, on the host (it refuses other paths) and on the receiver. A card's `pane`,
@@ -68,5 +70,21 @@ skipped until you renumber it by hand.
 reaches the host. `tcon sync` shows `offline` with the time it started failing. Deleted tasks are not propagated (a file
 missing on one side is copied back), so delete on both sides.
 
-**Not built yet:** the desktop's per-project sync chip, background sync on change/reconnect, the conflict buttons on the
-card and keychain storage for the token.
+### Live sync in the desktop app
+
+Settings → Sync → **Board sync with a host**: enter the host's address and token and press Connect (tCon checks both
+against the host first). From then on the desktop keeps the boards of the projects open in the window in step with the
+host by itself, so the host and the phone app see your local work live, and you see the host's agents live:
+
+- A change under `.tcon/` here (only the synced paths above) syncs that project about 1.5 s later.
+- The host's `board-changed` events (`/api/events`, kept open) sync the project right away.
+- After a reconnect, and every 5 minutes as a safety net (every minute while the event stream is down), every project
+  syncs. Offline projects are retried every 30 s.
+
+The status bar shows **Synced**, **Syncing…**, **Sync pending**, **Host offline** or **Sync conflicts**; the Sync
+settings list every project's state and have **Sync now**. A project the host doesn't have shows `not-on-host`: clone it
+on the host, or for a project without a git remote run `tcon sync now --by-name` once (live sync then follows the stored
+match). Turn it off with **Live sync** (`sync.live: false`); `tcon sync now` still works. The desktop and the `tcon` CLI
+share `~/.tcon/sync-host.json`, so connecting in one connects the other.
+
+**Not built yet:** conflict buttons on the card (use `tcon sync resolve`) and keychain storage for the token.

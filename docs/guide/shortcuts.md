@@ -13,6 +13,8 @@
 | Quick-add task / task board / dashboard | ⇧⌘A / ⇧⌘B / ⇧⌘H |
 | Quick panel (global) | ⌥⇧Space |
 | Open URL in the browser | ⇧⌘O |
+| Go to file / find in files | ⌘P / ⇧⌘F |
+| Find in a terminal / in an open file | ⌘F |
 | Refresh files and git status | ⇧⌘R |
 | Help / Settings | F1 / ⌘, |
 
