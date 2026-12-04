@@ -19,7 +19,7 @@ import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
 import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
 import { isRemotePath } from "../remote/paths";
-import { answerEffect, noteInputAt } from "../terminal/promptAnswer";
+import { answerEffect, isTerminalReply, noteInputAt } from "../terminal/promptAnswer";
 
 export const PALETTE = [
   "#6aa7ff",
@@ -909,6 +909,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     noteUserInput(paneId, data) {
+      if (isTerminalReply(data)) return; // xterm's own answers, not your keys
       noteInputAt(paneId);
       const was = get().statuses[paneId];
       if (was?.state !== "blocked") return;

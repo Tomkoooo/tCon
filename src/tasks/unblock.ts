@@ -34,11 +34,14 @@ export function unblockStep(
   paneState: string | undefined,
   memo: UnblockMemo | undefined,
   lastInput: number,
+  /** The pane state is tCon's guess from your keystroke, not a status Claude sent. */
+  assumed = false,
 ): UnblockStep {
   if (!STUCK.has(agent) || !paneAlive) return "forget";
   // A failed or limited agent only continues because you typed to it.
   const answered = !!memo && (agent === "blocked" || lastInput > memo.seenAt);
-  if (paneState === "working") return memo && answered ? "unblock" : "track";
+  // An Enter may only have answered one of several questions: wait for Claude's own status.
+  if (paneState === "working") return memo && answered && !assumed ? "unblock" : "track";
   if (paneState && WAITING.has(paneState)) return memo?.workedSince && answered ? "unblock" : "seen";
   return "track";
 }

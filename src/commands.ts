@@ -420,7 +420,11 @@ function evalWhen(expr: string | undefined, ctx: Record<string, boolean>): boole
 export function whenContext(): Record<string, boolean> {
   const p = proj();
   const editorFocus = !!p && p.focusArea === "editor" && hasEditors(p);
-  return { editorFocus, terminalFocus: !!p && !editorFocus, projectOpen: !!p };
+  // ⌘F and other terminal keys only while a terminal really has the focus (not in Settings,
+  // the task board or a sidebar field).
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  const inTerminal = !!active?.closest?.("[data-pane-id]");
+  return { editorFocus, terminalFocus: !!p && !editorFocus && inTerminal, projectOpen: !!p };
 }
 
 /** Find the command bound to a key event, or null. */

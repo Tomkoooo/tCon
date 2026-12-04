@@ -18,6 +18,11 @@ test("working again after waiting unblocks", () => {
   assert.equal(unblockStep("blocked", true, "working", seen(), 0), "unblock");
 });
 
+test("a working state tCon only assumed from your Enter does not unblock (multi-question prompts)", () => {
+  assert.equal(unblockStep("blocked", true, "working", seen(), 0, true), "track");
+  assert.equal(unblockStep("blocked", true, "working", seen(), 0, false), "unblock");
+});
+
 test("worked after the wait, then idle again before the check: still unblocks", () => {
   assert.equal(unblockStep("blocked", true, "idle", seen(true), 0), "unblock");
   assert.equal(unblockStep("blocked", true, "idle", seen(false), 0), "seen");

@@ -84,7 +84,9 @@ impl HttpHost {
     pub fn new(cfg: HostConfig) -> Self {
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(TIMEOUT)
-            .timeout(TIMEOUT)
+            // Per read/write, not for the whole request: a big pull on a slow link may take longer.
+            .timeout_read(TIMEOUT)
+            .timeout_write(TIMEOUT)
             .redirects(0)
             .build();
         Self { cfg, agent }
@@ -270,11 +272,61 @@ impl EventStream {
 
 /// Run one full sync for a project against the configured host: find the project on the host
 /// (by remote, remembered afterwards), sync, and record the outcome (offline included).
+/// `.tcon/sync.lock`, removed on drop. A lock older than two minutes is left over from a crash.
+struct SyncLock(std::path::PathBuf);
+
+impl SyncLock {
+    fn acquire(root: &Path) -> Result<Self, String> {
+        let dir = root.join(".tcon");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = dir.join("sync.lock");
+        let start = std::time::Instant::now();
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    let _ = write!(f, "{}", std::process::id());
+                    return Ok(Self(path));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let stale = std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_some_and(|age| age > Duration::from_secs(120));
+                    if stale {
+                        let _ = std::fs::remove_file(&path);
+                        continue;
+                    }
+                    if start.elapsed() > Duration::from_secs(60) {
+                        return Err("another sync of this project is still running".into());
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+                Err(e) => return Err(format!("{}: {e}", path.display())),
+            }
+        }
+    }
+}
+
+impl Drop for SyncLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, String> {
     use super::engine::{load_state, save_state, sync_project};
     let cfg = load_config().ok_or(
         "no host configured: run `tcon sync connect <https://host>` (token via TCON_SYNC_TOKEN)",
     )?;
+    // One sync per project at a time: the desktop's live sync, `tcon sync now` from an agent and
+    // the MCP tool all load, renumber and save the same state.
+    let _lock = SyncLock::acquire(root)?;
     let host = HttpHost::new(cfg.clone());
     let mut st = load_state(root);
     let outcome = (|| {
@@ -342,6 +394,29 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sync_lock_serializes_and_cleans_up() {
+        let root = std::env::temp_dir().join(format!("tcon-sync-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let first = SyncLock::acquire(&root).unwrap();
+        let lock = root.join(".tcon/sync.lock");
+        assert!(lock.exists());
+        let r2 = root.clone();
+        let waiter = std::thread::spawn(move || {
+            let t = std::time::Instant::now();
+            let _second = SyncLock::acquire(&r2).unwrap();
+            t.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        drop(first);
+        assert!(
+            waiter.join().unwrap() >= Duration::from_millis(400),
+            "second sync waited"
+        );
+        assert!(!lock.exists(), "lock removed on drop");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn url_checks() {

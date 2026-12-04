@@ -308,6 +308,8 @@ impl BoardSync {
         let mut backoff = Duration::from_secs(2);
         let mut last_id: Option<String> = None;
         let mut last_url = String::new();
+        // The last catch-up round; a stream that drops at once must not sync everything every 2 s.
+        let mut last_full: Option<Instant> = None;
         loop {
             let cfg = match remote::load_config() {
                 Some(c) if self.enabled() => c,
@@ -328,9 +330,12 @@ impl BoardSync {
                         sh.connected = true;
                         sh.error.clear();
                     }
-                    backoff = Duration::from_secs(2);
-                    // Catch up on what changed while we were away.
-                    self.mark_all(Duration::ZERO);
+                    let up = Instant::now();
+                    // Catch up on what changed while we were away (not again within 30 s).
+                    if last_full.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+                        last_full = Some(up);
+                        self.mark_all(Duration::ZERO);
+                    }
                     self.emit();
                     while self.enabled() && self.generation.load(Ordering::Relaxed) == generation {
                         match stream.read() {
@@ -349,6 +354,11 @@ impl BoardSync {
                     }
                     self.shared.lock().connected = false;
                     self.emit();
+                    // Only a stream that stayed up a while counts as healthy (a proxy that closes
+                    // event streams at once keeps backing off instead of reconnecting every 2 s).
+                    if up.elapsed() >= Duration::from_secs(30) {
+                        backoff = Duration::from_secs(2);
+                    }
                 }
                 Err(e) => {
                     let mut sh = self.shared.lock();

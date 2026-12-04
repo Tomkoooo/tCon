@@ -19,6 +19,16 @@ export function answerEffect(kind: string | null | undefined, data: string): Ans
   return null;
 }
 
+/**
+ * Bytes xterm sends by itself, not keys you pressed: focus in/out reports, device attribute and
+ * cursor position replies, OSC/DCS answers (colors, terminal name).
+ */
+export function isTerminalReply(data: string): boolean {
+  if (data.startsWith("\x1b]") || data.startsWith("\x1bP")) return true;
+  if (!data.startsWith("\x1b[")) return false;
+  return /^(?:I|O|[?>]?[\d;]*c|\??\d+;\d+R|\?[\d;]*\$y|\d+;\d+;\d+t)$/.test(data.slice(2));
+}
+
 /** When you last typed into each pane (not throttled, unlike `markActivity`). */
 const lastInput = new Map<string, number>();
 

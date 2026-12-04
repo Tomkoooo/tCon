@@ -1399,15 +1399,6 @@ function schedulePlan(root: string, ids: string[]) {
 const unblockMemo = new Map<string, UnblockMemo>();
 const unblockTimers = new Map<string, number>();
 
-/** A limited card continued by hand: lift the queue pause tCon set for the limit (like resumeLimited). */
-async function releaseLimitPause(root: string) {
-  const st = useTasks.getState().boards[root]?.state;
-  if (st?.tasks.some((t) => t.agent === "limited")) return; // others still wait for the reset
-  window.clearTimeout(limitTimers.get(root));
-  limitTimers.delete(root);
-  if (limitPaused.delete(root)) await resumeQueue(root);
-}
-
 /** Return stuck cards (blocked, failed, limited) to running once their agent continues (T-99). */
 function checkUnblock() {
   const statuses = useWorkspace.getState().statuses;
@@ -1423,6 +1414,7 @@ function checkUnblock() {
         pane ? statuses[pane]?.state : undefined,
         memo,
         pane ? lastInputAt(pane) : 0,
+        pane ? !!statuses[pane]?.assumed : false,
       );
       if (step === "forget") continue;
       live.add(key);
@@ -1432,25 +1424,27 @@ function checkUnblock() {
         memo.workedSince = true;
         if (unblockTimers.has(key)) continue;
         // A short wait lets the agent's own `agent: running` write win; after it, the card only
-        // has to be stuck still (the turn may be over already).
+        // has to be stuck still (the turn may be over already), unchanged since (no new `blocked`
+        // write) and its pane not waiting on a new question.
+        const updatedAt = t.updated;
         unblockTimers.set(
           key,
           window.setTimeout(() => {
             unblockTimers.delete(key);
             const cur = taskById(root, t.id);
-            if (!cur || !STUCK.has(cur.agent) || !livePane(cur)) return;
+            const pane = cur ? livePane(cur) : null;
+            if (!cur || !pane || !STUCK.has(cur.agent) || cur.updated !== updatedAt) return;
+            if (useWorkspace.getState().statuses[pane]?.state === "blocked") return;
             unblockMemo.delete(key);
-            const was = cur.agent;
-            void useTasks
-              .getState()
-              .update(root, t.id, {
-                agent: "running",
-                log:
-                  was === "blocked"
-                    ? "Unblocked — continuing after your answer"
-                    : "Resumed — you continued the agent by hand",
-              })
-              .then(() => (was === "limited" ? releaseLimitPause(root) : undefined));
+            // A limited card continued by hand leaves the queue paused until the reset: the
+            // limit may still be in effect for the other agents.
+            void useTasks.getState().update(root, t.id, {
+              agent: "running",
+              log:
+                cur.agent === "blocked"
+                  ? "Unblocked — continuing after your answer"
+                  : "Resumed — you continued the agent by hand",
+            });
           }, 1000),
         );
       }

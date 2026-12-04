@@ -22,10 +22,14 @@ export function summarize(snap: BoardSyncSnapshot | null): {
 } {
   if (!snap || !snap.configured || !snap.enabled) return { state: "off", projects: [] };
   const ps = snap.projects.filter((p) => p.state !== "not-on-host");
+  // Nothing open is on the host: nothing is in sync either.
+  if (!ps.length) return { state: "off", projects: [] };
   const has = (s: string) => ps.filter((p) => p.state === s);
   for (const s of ["conflicts", "error", "offline", "syncing", "pending"] as const) {
     if (has(s).length) return { state: s, projects: has(s) };
   }
+  // Not synced yet: show it as on the way, not as "Synced".
+  if (has("waiting").length) return { state: "syncing", projects: has("waiting") };
   return { state: "in-sync", projects: ps };
 }
 
