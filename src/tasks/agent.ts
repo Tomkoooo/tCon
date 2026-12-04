@@ -34,7 +34,8 @@ import { planPrompt, resumePrompt, workPrompt } from "./prompts";
 import { taskStreamKey } from "./landingLogic";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
-import { unblockStep } from "./unblock";
+import { STUCK, unblockStep, type UnblockMemo } from "./unblock";
+import { lastInputAt } from "../terminal/promptAnswer";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 import { installToolBridge } from "./toolBridge";
@@ -1395,10 +1396,19 @@ function schedulePlan(root: string, ids: string[]) {
 }
 
 /** Blocked agents whose pane was seen waiting for the user, keyed `root|id`, and pending unblocks. */
-const seenWaiting = new Set<string>();
+const unblockMemo = new Map<string, UnblockMemo>();
 const unblockTimers = new Map<string, number>();
 
-/** Set `agent: running` again once a blocked agent's pane works on after the user answered. */
+/** A limited card continued by hand: lift the queue pause tCon set for the limit (like resumeLimited). */
+async function releaseLimitPause(root: string) {
+  const st = useTasks.getState().boards[root]?.state;
+  if (st?.tasks.some((t) => t.agent === "limited")) return; // others still wait for the reset
+  window.clearTimeout(limitTimers.get(root));
+  limitTimers.delete(root);
+  if (limitPaused.delete(root)) await resumeQueue(root);
+}
+
+/** Return stuck cards (blocked, failed, limited) to running once their agent continues (T-99). */
 function checkUnblock() {
   const statuses = useWorkspace.getState().statuses;
   const live = new Set<string>();
@@ -1406,32 +1416,47 @@ function checkUnblock() {
     for (const t of b?.state?.tasks ?? []) {
       const key = `${root}|${t.id}`;
       const pane = livePane(t);
-      const step = unblockStep(t.agent, !!pane, pane ? statuses[pane]?.state : undefined, seenWaiting.has(key));
+      const memo = unblockMemo.get(key);
+      const step = unblockStep(
+        t.agent,
+        !!pane,
+        pane ? statuses[pane]?.state : undefined,
+        memo,
+        pane ? lastInputAt(pane) : 0,
+      );
       if (step === "forget") continue;
       live.add(key);
       if (step === "seen") {
-        seenWaiting.add(key);
-        window.clearTimeout(unblockTimers.get(key));
-        unblockTimers.delete(key);
-      } else if (step === "unblock" && !unblockTimers.has(key)) {
+        if (!memo) unblockMemo.set(key, { seenAt: Date.now(), workedSince: false });
+      } else if (step === "unblock" && memo) {
+        memo.workedSince = true;
+        if (unblockTimers.has(key)) continue;
+        // A short wait lets the agent's own `agent: running` write win; after it, the card only
+        // has to be stuck still (the turn may be over already).
         unblockTimers.set(
           key,
           window.setTimeout(() => {
             unblockTimers.delete(key);
             const cur = taskById(root, t.id);
-            const p = cur && livePane(cur);
-            if (!cur || cur.agent !== "blocked" || !p || useWorkspace.getState().statuses[p]?.state !== "working")
-              return;
-            seenWaiting.delete(key);
+            if (!cur || !STUCK.has(cur.agent) || !livePane(cur)) return;
+            unblockMemo.delete(key);
+            const was = cur.agent;
             void useTasks
               .getState()
-              .update(root, t.id, { agent: "running", log: "Unblocked — continuing after your answer" });
-          }, 1500),
+              .update(root, t.id, {
+                agent: "running",
+                log:
+                  was === "blocked"
+                    ? "Unblocked — continuing after your answer"
+                    : "Resumed — you continued the agent by hand",
+              })
+              .then(() => (was === "limited" ? releaseLimitPause(root) : undefined));
+          }, 1000),
         );
       }
     }
   }
-  for (const key of [...seenWaiting]) if (!live.has(key)) seenWaiting.delete(key);
+  for (const key of [...unblockMemo.keys()]) if (!live.has(key)) unblockMemo.delete(key);
   for (const [key, timer] of unblockTimers)
     if (!live.has(key)) {
       window.clearTimeout(timer);

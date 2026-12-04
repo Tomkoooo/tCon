@@ -23,6 +23,8 @@ export interface PaneStatus {
   at: number;
   /** when the pane entered "blocked" (unchanged while it stays blocked); lets alerts fire once per prompt */
   blockedAt?: number;
+  /** set by tCon after you answered a prompt, until Claude sends its next status (T-99) */
+  assumed?: boolean;
 }
 
 export interface Pane {

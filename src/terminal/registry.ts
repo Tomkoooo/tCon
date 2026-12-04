@@ -146,6 +146,8 @@ class TerminalRegistry {
     term.onData((data) => {
       void api.ptyWrite(pane.id, data);
       useWorkspace.getState().markActivity(pane.id);
+      // Your keystrokes only (not tCon's own writes): an answer ends "Needs you".
+      useWorkspace.getState().noteUserInput(pane.id, data);
     });
     term.onTitleChange((title) => useWorkspace.getState().setPaneTitle(pane.id, title));
     term.onBell(() => useWorkspace.getState().markActivity(pane.id));

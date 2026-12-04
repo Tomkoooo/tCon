@@ -13,6 +13,9 @@ Each release's section becomes its GitHub release notes.
 ### Changed
 - **Board sync works over HTTPS.** `tcon sync connect` now takes the host's `https://` address, the same one the phone app opens (for example Tailscale Serve's), so no extra plain-HTTP port is needed. `http://` addresses keep working.
 
+### Fixed
+- **Agent cards no longer stay on "Needs you" or "Blocked" after you answer.** Answering a permission prompt or a question in the agent's terminal (Enter, or a number on a permission prompt) clears "Needs you" right away, and a card the agent marked Blocked goes back to running as soon as the agent works again, even when its reply is short. Failed and usage-limited agents you continue by hand in their terminal show as running again, and a usage-limit pause of the queue lifts with them.
+
 ## [0.4.0-alpha.4] - 2026-12-01
 
 ### Added

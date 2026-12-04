@@ -19,6 +19,7 @@ import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
 import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
 import { isRemotePath } from "../remote/paths";
+import { answerEffect, noteInputAt } from "../terminal/promptAnswer";
 
 export const PALETTE = [
   "#6aa7ff",
@@ -150,6 +151,8 @@ interface WorkspaceState {
 
   // runtime events
   markActivity(paneId: string): void;
+  /** You typed into a pane: an answer to a prompt it is blocked on ends "Needs you" (T-99). */
+  noteUserInput(paneId: string, data: string): void;
   setPaneTitle(paneId: string, title: string): void;
   /** Record the Claude session a pane runs (for resume). */
   setPaneSession(paneId: string, sessionId: string): void;
@@ -902,6 +905,28 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         ...p,
         lastInteracted: Math.max(p.lastInteracted, now),
         panes: { ...p.panes, [paneId]: { ...pane, lastActivity: now } },
+      }));
+    },
+
+    noteUserInput(paneId, data) {
+      noteInputAt(paneId);
+      const was = get().statuses[paneId];
+      if (was?.state !== "blocked") return;
+      const effect = answerEffect(was.kind, data);
+      if (!effect) return;
+      set((prev) => ({
+        statuses: {
+          ...prev.statuses,
+          [paneId]: {
+            ...was,
+            state: effect,
+            kind: null,
+            msg: null,
+            at: Date.now(),
+            blockedAt: undefined,
+            assumed: true,
+          },
+        },
       }));
     },
 
