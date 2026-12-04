@@ -258,6 +258,15 @@ export interface FileContent {
 }
 
 /** Emitted as "fs-changed" by fs_watch. */
+/** A file's bytes for the image and PDF viewers (`fs_read_bytes`). */
+export interface FileBytes {
+  /** Empty when `tooLarge`. */
+  base64: string;
+  size: number;
+  tooLarge: boolean;
+  mime: string;
+}
+
 export interface FsChangedEvent {
   root: string;
   paths: string[];

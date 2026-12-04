@@ -3,6 +3,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "./transport";
 import type {
   AccountAudit,
+  FileBytes,
   AccountLinks,
   AuthStatus,
   FileContent,
@@ -121,6 +122,8 @@ export const api = {
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),
+  /** A file's bytes for the image and PDF viewers (refused over 50 MB: `tooLarge`). */
+  fsReadBytes: (path: string) => invoke<FileBytes>("fs_read_bytes", { path }),
   /** Which absolute paths exist (and may be opened); one answer per path. */
   fsResolvePaths: (paths: string[]) =>
     invoke<({ path: string; isDir: boolean } | null)[]>("fs_resolve_paths", { paths }),

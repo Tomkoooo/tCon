@@ -37,6 +37,10 @@ remote host, only web links open.
 - Click a file in the Explorer (**⇧⌘E**) for a preview tab. Double-click or edit it to keep it open.
 - Split the editor into up to four groups.
 - Markdown files have edit, split and preview modes.
+- Images (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open in a viewer with Fit, 100% and zoom (also ⌘-scroll), on a
+  checkerboard so transparency shows. PDFs open page by page; text can be selected and copied. SVG files have edit,
+  split and preview modes. Other binary files show their size and type, with **Reveal in Finder** and **Copy path**.
+  Files over 50 MB are not shown. Viewers reload when the file changes on disk.
 - When another program changes an open file, tCon reloads it, or asks first if you have unsaved edits.
 
 ## If something is wrong

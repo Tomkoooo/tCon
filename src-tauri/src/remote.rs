@@ -26,6 +26,7 @@ use serde_json::Value;
 pub const REMOTE_COMMANDS: &[&str] = &[
     "fs_list_dir",
     "fs_read_text",
+    "fs_read_bytes",
     "project_files",
     "project_search",
     "git_status",
@@ -164,6 +165,10 @@ pub async fn dispatch(cmd: &str, args: Value) -> Result<Value, String> {
         "fs_read_text" => {
             let a: PathArg = arg(&args)?;
             out(fs::fs_read_text(a.path).await)
+        }
+        "fs_read_bytes" => {
+            let a: PathArg = arg(&args)?;
+            out(crate::fs_media::fs_read_bytes(a.path).await)
         }
         "fs_write_text" => {
             let a: WriteArgs = arg(&args)?;

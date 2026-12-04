@@ -327,6 +327,7 @@ fn every_command_is_routed() {
         "agent_start",
         "queue_pump",
         "fs_read_text",
+        "fs_read_bytes",
         "fs_write_text",
         "git_status",
     ] {

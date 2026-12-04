@@ -9,6 +9,7 @@ mod clipboard;
 mod db;
 mod events;
 mod fs;
+mod fs_media;
 mod fs_ops;
 mod fs_paths;
 mod git;
@@ -274,6 +275,7 @@ pub fn run() {
                 search::project_files,
                 search::project_search,
                 fs_paths::fs_resolve_paths,
+                fs_media::fs_read_bytes,
                 board_sync::board_sync_set,
                 board_sync::board_sync_status,
                 board_sync::board_sync_now,

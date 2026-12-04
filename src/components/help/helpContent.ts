@@ -325,6 +325,10 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },
       {
+        title: "Images and PDFs",
+        how: "Images and PDFs open in a viewer: Fit or zoom (⌘-scroll), PDF pages with selectable text. SVG files have edit, split and preview modes. Other binary files show their size and type with Reveal in Finder.",
+      },
+      {
         title: "Outside changes",
         how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.",
         commands: ["tcon.refresh"],
