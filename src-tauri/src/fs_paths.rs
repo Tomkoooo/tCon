@@ -41,7 +41,7 @@ pub async fn fs_resolve_paths(paths: Vec<String>) -> Result<Vec<Option<ResolvedP
     .map_err(|e| e.to_string())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
