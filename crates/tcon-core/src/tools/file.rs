@@ -386,7 +386,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
         }
         "projects_match" => {
             let cfg = crate::sync::remote::load_config().ok_or_else(|| {
-                fail("no host configured: run `tcon sync connect <http://host:port>`".into())
+                fail("no host configured: run `tcon sync connect <https://host>`".into())
             })?;
             let me = crate::sync::matching::local_ref(Path::new(&root));
             let found = crate::sync::remote::HttpHost::new(cfg)

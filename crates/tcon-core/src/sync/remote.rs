@@ -1,9 +1,8 @@
-//! The client side of the host API: `POST /api/rpc/<command>` with a bearer token, over plain
-//! HTTP (the host sits on a tailnet or behind a reverse proxy; for https use the proxy's
-//! plain-http side or a tunnel). No TLS stack in the core on purpose.
+//! The client side of the host API: `POST /api/rpc/<command>` with a bearer token, over
+//! `https://` (for example Tailscale Serve's address, the same one the phone app uses) or plain
+//! `http://` (a tailnet address or a local proxy). TLS is rustls with the bundled web roots.
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -53,57 +52,55 @@ pub fn save_config(c: &HostConfig) -> Result<(), String> {
     Ok(())
 }
 
-/// `http://host:port[/prefix]` → `(host:port, prefix)`.
-fn split_url(url: &str) -> Result<(String, String), String> {
-    let rest = url
-        .trim()
-        .strip_prefix("http://")
-        .ok_or("the sync URL must start with http:// (use your tailnet address)")?;
-    let (hostport, prefix) = match rest.find('/') {
-        Some(i) => (&rest[..i], rest[i..].trim_end_matches('/')),
-        None => (rest, ""),
-    };
-    let hostport = if hostport.contains(':') {
-        hostport.to_string()
-    } else {
-        format!("{hostport}:80")
-    };
-    Ok((hostport, prefix.to_string()))
+/// Check a host URL and return it without a trailing slash: `http(s)://host[:port][/prefix]`.
+pub fn normalize_url(url: &str) -> Result<String, String> {
+    let u = url.trim().trim_end_matches('/');
+    let rest = u
+        .strip_prefix("https://")
+        .or_else(|| u.strip_prefix("http://"))
+        .ok_or("the host URL must start with https:// or http://")?;
+    let host = rest.split('/').next().unwrap_or("");
+    if host.is_empty() || host.contains('@') || u.contains(char::is_whitespace) {
+        return Err("the host URL needs a host name and no user name or password in it".into());
+    }
+    Ok(u.to_string())
 }
 
 pub struct HttpHost {
     cfg: HostConfig,
+    agent: ureq::Agent,
 }
 
 impl HttpHost {
     pub fn new(cfg: HostConfig) -> Self {
-        Self { cfg }
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(TIMEOUT)
+            .timeout(TIMEOUT)
+            .redirects(0)
+            .build();
+        Self { cfg, agent }
     }
 
     pub fn rpc(&self, cmd: &str, args: &Value) -> Result<Value, String> {
-        let (hostport, prefix) = split_url(&self.cfg.url)?;
-        let addr = hostport
-            .to_socket_addrs()
-            .map_err(|e| format!("cannot resolve {hostport}: {e}"))?
-            .next()
-            .ok_or_else(|| format!("cannot resolve {hostport}"))?;
-        let mut s = TcpStream::connect_timeout(&addr, TIMEOUT)
-            .map_err(|e| format!("host unreachable ({hostport}): {e}"))?;
-        s.set_read_timeout(Some(TIMEOUT)).ok();
-        s.set_write_timeout(Some(TIMEOUT)).ok();
-        let body = args.to_string();
-        let req = format!(
-            "POST {prefix}/api/rpc/{cmd} HTTP/1.1\r\nHost: {hostport}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            self.cfg.token,
-            body.len()
-        );
-        s.write_all(req.as_bytes())
-            .map_err(|e| format!("host unreachable: {e}"))?;
-        let mut raw = Vec::new();
-        s.take(MAX_RESPONSE as u64)
-            .read_to_end(&mut raw)
+        let base = normalize_url(&self.cfg.url)?;
+        let res = self
+            .agent
+            .post(&format!("{base}/api/rpc/{cmd}"))
+            .set("Authorization", &format!("Bearer {}", self.cfg.token))
+            .set("Content-Type", "application/json")
+            .send_string(&args.to_string());
+        let (status, resp) = match res {
+            Ok(r) => (r.status(), r),
+            Err(ureq::Error::Status(code, r)) => (code, r),
+            Err(ureq::Error::Transport(t)) => {
+                return Err(format!("host unreachable ({base}): {t}"));
+            }
+        };
+        let mut body = Vec::new();
+        resp.into_reader()
+            .take(MAX_RESPONSE as u64)
+            .read_to_end(&mut body)
             .map_err(|e| format!("host read failed: {e}"))?;
-        let (status, body) = parse_response(&raw)?;
         let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
         if !(200..300).contains(&status) {
             let msg = v["error"]
@@ -162,49 +159,12 @@ impl Remote for HttpRemote<'_> {
     }
 }
 
-fn parse_response(raw: &[u8]) -> Result<(u16, Vec<u8>), String> {
-    let split = raw
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .ok_or("bad answer from the host")?;
-    let head = String::from_utf8_lossy(&raw[..split]).to_string();
-    let body = &raw[split + 4..];
-    let status: u16 = head
-        .split_whitespace()
-        .nth(1)
-        .and_then(|s| s.parse().ok())
-        .ok_or("bad answer from the host")?;
-    let chunked = head.lines().any(|l| {
-        l.to_ascii_lowercase().starts_with("transfer-encoding:")
-            && l.to_ascii_lowercase().contains("chunked")
-    });
-    if !chunked {
-        return Ok((status, body.to_vec()));
-    }
-    let mut out = Vec::new();
-    let mut rest = body;
-    while let Some(nl) = rest.windows(2).position(|w| w == b"\r\n") {
-        let size = usize::from_str_radix(String::from_utf8_lossy(&rest[..nl]).trim(), 16)
-            .map_err(|_| "bad chunk in the host answer")?;
-        if size == 0 {
-            break;
-        }
-        let start = nl + 2;
-        if rest.len() < start + size {
-            return Err("truncated host answer".into());
-        }
-        out.extend_from_slice(&rest[start..start + size]);
-        rest = rest.get(start + size + 2..).unwrap_or(&[]);
-    }
-    Ok((status, out))
-}
-
 /// Run one full sync for a project against the configured host: find the project on the host
 /// (by remote, remembered afterwards), sync, and record the outcome (offline included).
 pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, String> {
     use super::engine::{load_state, save_state, sync_project};
     let cfg = load_config().ok_or(
-        "no host configured: run `tcon sync connect <http://host:port>` (token via TCON_SYNC_TOKEN)",
+        "no host configured: run `tcon sync connect <https://host>` (token via TCON_SYNC_TOKEN)",
     )?;
     let host = HttpHost::new(cfg.clone());
     let mut st = load_state(root);
@@ -261,23 +221,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn url_split() {
+    fn url_checks() {
         assert_eq!(
-            split_url("http://box:8787").unwrap(),
-            ("box:8787".into(), "".into())
+            normalize_url("https://box.tail.ts.net/").unwrap(),
+            "https://box.tail.ts.net"
         );
         assert_eq!(
-            split_url("http://box/tcon/").unwrap(),
-            ("box:80".into(), "/tcon".into())
+            normalize_url(" http://box:8787/tcon/ ").unwrap(),
+            "http://box:8787/tcon"
         );
-        assert!(split_url("https://box").is_err());
+        assert!(normalize_url("ftp://box").is_err());
+        assert!(normalize_url("https://").is_err());
+        assert!(normalize_url("https://user:pw@box").is_err());
     }
 
     #[test]
-    fn parses_plain_and_chunked() {
-        let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
-        assert_eq!(parse_response(plain).unwrap(), (200, b"{}".to_vec()));
-        let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n[1,\r\n2\r\n2]\r\n0\r\n\r\n";
-        assert_eq!(parse_response(chunked).unwrap().1, b"[1,2]".to_vec());
+    fn unreachable_host_reads_as_offline() {
+        let h = HttpHost::new(HostConfig {
+            url: "http://127.0.0.1:9".into(),
+            token: "t".into(),
+        });
+        let e = h.rpc("sync_manifest", &json!({})).unwrap_err();
+        assert!(e.contains("unreachable"), "{e}");
     }
 }

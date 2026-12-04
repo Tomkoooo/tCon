@@ -35,12 +35,14 @@ A local tCon and a `tcon-host` keep the same task boards without manual copying,
 
 ```bash
 export TCON_SYNC_TOKEN=…            # the host's token (~/.tcon/host-token on the host)
-tcon sync connect http://host:8787  # once; saved in ~/.tcon/sync-host.json (mode 0600)
+tcon sync connect https://host.tailnet.ts.net  # once; saved in ~/.tcon/sync-host.json (mode 0600)
 cd my-project && tcon sync now      # pull, merge, renumber, push
 tcon sync                           # in-sync | pending | conflicts | offline
 ```
 
-The URL is plain `http://` (a tailnet address or a local proxy): the core has no TLS stack. The token is saved in
+Use the host's `https://` address, the same one the phone app opens (for example Tailscale Serve's
+`https://<machine>.<tailnet>.ts.net`). Plain `http://` (a tailnet IP and port) works too. The certificate must be one a
+browser trusts; credentials in the URL are refused. The token is saved in
 `~/.tcon/sync-host.json`; the desktop app will keep it in the OS keychain once the settings UI exists.
 
 **What travels:** `.tcon/tasks/T-*.md`, `.tcon/plans/*.md`, `.tcon/reviews/*.md` and `.tcon/board.json`. Nothing else: the

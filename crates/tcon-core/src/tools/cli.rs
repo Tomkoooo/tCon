@@ -56,7 +56,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
   tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
   tcon skill status | update
-  tcon sync connect HTTP_URL               set the host (token: TCON_SYNC_TOKEN or the first line of stdin)
+  tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
@@ -517,7 +517,10 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         }
         "sync" if p.pos.get(1).map(String::as_str) == Some("connect") => {
             let Some(url) = p.pos.get(2) else {
-                let _ = writeln!(err, "tcon: missing host URL (http://host:port)");
+                let _ = writeln!(
+                    err,
+                    "tcon: missing host URL (https://host or http://host:port)"
+                );
                 return 2;
             };
             let token = std::env::var("TCON_SYNC_TOKEN").ok().or_else(|| {
@@ -526,15 +529,19 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
                 Some(l.trim().to_string())
             });
             let token = token.unwrap_or_default();
-            if token.is_empty() || !url.starts_with("http://") {
-                let _ = writeln!(
-                    err,
-                    "tcon: need an http:// URL and a token (TCON_SYNC_TOKEN or stdin)"
-                );
+            let url = match crate::sync::remote::normalize_url(url) {
+                Ok(u) => u,
+                Err(e) => {
+                    let _ = writeln!(err, "tcon: {e}");
+                    return 2;
+                }
+            };
+            if token.is_empty() {
+                let _ = writeln!(err, "tcon: need a token (TCON_SYNC_TOKEN or stdin)");
                 return 2;
             }
             return match crate::sync::remote::save_config(&crate::sync::remote::HostConfig {
-                url: url.trim_end_matches('/').to_string(),
+                url,
                 token,
             }) {
                 Ok(()) => {
