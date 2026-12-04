@@ -20,7 +20,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Fixed
 - **Links from Claude open.** Clicking a link Claude printed asked "are you sure" and then did nothing; web links now open in your browser right away.
-- **Agent cards no longer stay on "Needs you" or "Blocked" after you answer.** Answering a permission prompt or a question in the agent's terminal (Enter, or a number on a permission prompt) clears "Needs you" right away, and a card the agent marked Blocked goes back to running as soon as the agent works again, even when its reply is short. Failed and usage-limited agents you continue by hand in their terminal show as running again, and a usage-limit pause of the queue lifts with them.
+- **Agent cards no longer stay on "Needs you" or "Blocked" after you answer.** Answering a permission prompt or a question in the agent's terminal (Enter, or a number on a permission prompt) clears "Needs you" right away, and a card the agent marked Blocked goes back to running as soon as Claude reports it is working again, even when its reply is short. Failed and usage-limited agents you continue by hand in their terminal show as running again; the queue's usage-limit pause still lasts until the reset.
 
 ## [0.4.0-alpha.4] - 2026-12-01
 
