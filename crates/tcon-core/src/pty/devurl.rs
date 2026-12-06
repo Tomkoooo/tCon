@@ -69,9 +69,12 @@ pub fn find_dev_urls(text: &str) -> Vec<String> {
     while let Some(off) = text[i..].find("://") {
         let at = i + off;
         i = at + 3;
+        // The scheme starts after the last non-letter; that char may be multibyte ("⧉http://…").
         let scheme_start = text[..at]
-            .rfind(|c: char| !c.is_ascii_alphabetic())
-            .map(|p| p + 1)
+            .char_indices()
+            .rev()
+            .find(|(_, c)| !c.is_ascii_alphabetic())
+            .map(|(p, c)| p + c.len_utf8())
             .unwrap_or(0);
         let scheme = text[scheme_start..at].to_ascii_lowercase();
         if scheme != "http" && scheme != "https" {
@@ -169,6 +172,15 @@ mod tests {
     fn ignores_remote_and_bad_ports() {
         let s = "see https://example.com:443/ and http://localhost:99999 and ftp://localhost:21 and http://user@localhost:1/";
         assert!(find_dev_urls(s).is_empty());
+    }
+
+    #[test]
+    fn url_right_after_a_multibyte_char_does_not_panic() {
+        assert_eq!(
+            find_dev_urls("⧉http://localhost:3000 and ✻https://127.0.0.1:8443/x"),
+            vec!["http://localhost:3000", "https://127.0.0.1:8443/x"]
+        );
+        assert!(find_dev_urls("⧉://x ⧉ftp://localhost:21").is_empty());
     }
 
     #[test]

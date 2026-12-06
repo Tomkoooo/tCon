@@ -1,6 +1,6 @@
 [package]
 name = "tcon-host"
-version = "0.4.0-alpha.5"
+version = "0.4.0-alpha.6"
 description = "tCon's headless server: board API, live events and a tmux agent runner"
 edition = "2024"
 license = "MIT"

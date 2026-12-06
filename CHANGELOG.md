@@ -7,6 +7,11 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.6] - 2026-12-06
+
+### Fixed
+- **tCon crashed on launch** when a terminal printed a web link right after a symbol such as `⧉` (Claude Code's IDE marker). Restored Claude terminals redrew that text on every start, so the app could not be opened. Fixed.
+
 ## [0.4.0-alpha.5] - 2026-12-04
 
 ### Added
@@ -210,7 +215,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.5...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.6...HEAD
+[0.4.0-alpha.6]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.5...v0.4.0-alpha.6
 [0.4.0-alpha.5]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...v0.4.0-alpha.5
 [0.4.0-alpha.4]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...v0.4.0-alpha.4
 [0.4.0-alpha.3]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.2...v0.4.0-alpha.3
