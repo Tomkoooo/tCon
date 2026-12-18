@@ -14,7 +14,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::fs::write_text_sync;
-use tcon_core::tasks::{SKILL_FILES, SKILL_MD};
+use tcon_core::tasks::{RouterStatus, SKILL_FILES, SKILL_MD, compare_versions};
 
 pub const SKILL_NAME: &str = "tcon-tasks";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -84,51 +84,6 @@ pub fn installed_version(text: &str) -> Option<String> {
     })
 }
 
-/// SemVer precedence (`1.2.3-alpha.10` > `1.2.3-alpha.9`, a release > its prereleases).
-/// Build metadata is ignored; unparsable parts compare as text.
-pub fn compare_versions(a: &str, b: &str) -> Ordering {
-    fn split(v: &str) -> (Vec<u64>, Option<&str>) {
-        let v = v.trim().trim_start_matches('v');
-        let v = v.split('+').next().unwrap_or(v);
-        let (core, pre) = match v.split_once('-') {
-            Some((c, p)) => (c, Some(p)),
-            None => (v, None),
-        };
-        (
-            core.split('.').map(|n| n.parse().unwrap_or(0)).collect(),
-            pre,
-        )
-    }
-    let (ca, pa) = split(a);
-    let (cb, pb) = split(b);
-    for i in 0..ca.len().max(cb.len()) {
-        let o = ca.get(i).unwrap_or(&0).cmp(cb.get(i).unwrap_or(&0));
-        if o != Ordering::Equal {
-            return o;
-        }
-    }
-    match (pa, pb) {
-        (None, None) => Ordering::Equal,
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(x), Some(y)) => {
-            let (xs, ys): (Vec<&str>, Vec<&str>) = (x.split('.').collect(), y.split('.').collect());
-            for (p, q) in xs.iter().zip(ys.iter()) {
-                let o = match (p.parse::<u64>(), q.parse::<u64>()) {
-                    (Ok(m), Ok(n)) => m.cmp(&n),
-                    (Ok(_), Err(_)) => Ordering::Less,
-                    (Err(_), Ok(_)) => Ordering::Greater,
-                    _ => p.cmp(q),
-                };
-                if o != Ordering::Equal {
-                    return o;
-                }
-            }
-            xs.len().cmp(&ys.len())
-        }
-    }
-}
-
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillStatus {
@@ -150,6 +105,8 @@ pub struct SkillStatus {
 pub struct SkillReport {
     pub app_version: String,
     pub statuses: Vec<SkillStatus>,
+    /// Model routing (agents + skill) per config dir.
+    pub router: Vec<RouterStatus>,
 }
 
 fn state_of(current: Option<&str>, want: &str) -> (&'static str, Option<String>) {
@@ -248,6 +205,18 @@ pub fn install_into_repo(root: &str) -> Result<String, String> {
 
 // ---------------- tauri commands ----------------
 
+/// The skill (per `install_missing`) and model routing (per `claude.modelRouter`) in one report.
+fn report(config_dirs: &[String], write: bool, install_missing: bool) -> SkillReport {
+    let router = dirs::home_dir()
+        .map(|h| tcon_core::tasks::sync_router(&h, config_dirs, write))
+        .unwrap_or_default();
+    SkillReport {
+        app_version: APP_VERSION.into(),
+        statuses: sync(config_dirs, write, install_missing),
+        router,
+    }
+}
+
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -259,13 +228,7 @@ async fn blocking<T: Send + 'static>(
 /// Read-only status of the skill in each config dir.
 #[tauri::command]
 pub async fn skill_status(config_dirs: Vec<String>) -> Result<SkillReport, String> {
-    blocking(move || {
-        Ok(SkillReport {
-            app_version: APP_VERSION.into(),
-            statuses: sync(&config_dirs, false, false),
-        })
-    })
-    .await
+    blocking(move || Ok(report(&config_dirs, false, false))).await
 }
 
 /// Update outdated copies (and install missing ones when `install_missing`).
@@ -274,13 +237,7 @@ pub async fn skill_sync(
     config_dirs: Vec<String>,
     install_missing: bool,
 ) -> Result<SkillReport, String> {
-    blocking(move || {
-        Ok(SkillReport {
-            app_version: APP_VERSION.into(),
-            statuses: sync(&config_dirs, true, install_missing),
-        })
-    })
-    .await
+    blocking(move || Ok(report(&config_dirs, true, install_missing))).await
 }
 
 #[tauri::command]

@@ -211,6 +211,10 @@ export const HELP_SECTIONS: HelpSection[] = [
     guide: "guide/claude-and-accounts.md",
     items: [
       {
+        title: "Model routing",
+        how: "Claude hands broad searches and mechanical edits to Haiku agents and asks before using Opus for heavy work, to save tokens. The session's own model doesn't change. On by default: Settings → Claude → Model routing.",
+      },
+      {
         title: "Session status",
         how: "Claude tabs show working, needs you, done or error. The same state appears in the status bar and on the Dock badge.",
       },
@@ -561,7 +565,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "settings.json",
-        how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, projects.folders, claude.accountAutoSwitch, tasks.closeAgentTerminals, agents.usageReserve5h, agents.usageReserveWeekly, agents.usageResumeAfterReset, usage.showWeekly, notifications.claude, notifications.tasks, notifications.whenFocused, notifications.inApp, update.autoCheck, app.launchAtLogin, app.keepRunningInBackground, app.showTrayIcon, tcon.customCss, app.icon.",
+        how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, claude.modelRouter, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, projects.folders, claude.accountAutoSwitch, tasks.closeAgentTerminals, agents.usageReserve5h, agents.usageReserveWeekly, agents.usageResumeAfterReset, usage.showWeekly, notifications.claude, notifications.tasks, notifications.whenFocused, notifications.inApp, update.autoCheck, app.launchAtLogin, app.keepRunningInBackground, app.showTrayIcon, tcon.customCss, app.icon.",
         commands: ["tcon.openSettingsJson"],
         action: { label: "Open settings.json", command: "tcon.openSettingsJson" },
       },

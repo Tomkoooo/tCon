@@ -5,6 +5,8 @@ import { useTheming } from "./theming/store";
 import type { Pane, Project } from "./types";
 
 export const MODEL_SETTING = "claude.model";
+/** Model routing through subagents (crates/tcon-core/src/tasks/router.rs); on unless false. */
+export const MODEL_ROUTER_SETTING = "claude.modelRouter";
 
 export const MODEL_PRESETS = [
   { value: "default", label: "Default", title: "Let Claude Code pick (your plan's default model)" },

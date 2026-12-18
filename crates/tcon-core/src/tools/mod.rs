@@ -483,14 +483,14 @@ pub fn registry() -> Vec<Tool> {
         ),
         tool(
             "skill_status",
-            "Version of the tcon-tasks skill in every Claude account.",
+            "State of the tcon-tasks skill and of model routing (Haiku / Opus agents) in every Claude account.",
             Read,
             Live,
             schema(vec![], &[]),
         ),
         tool(
             "skill_update",
-            "Update the tcon-tasks skill in every Claude account that has an older copy.",
+            "Install or update the tcon-tasks skill and model routing in every Claude account.",
             Write,
             Live,
             schema(vec![], &[]),

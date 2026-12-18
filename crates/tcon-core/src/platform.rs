@@ -258,6 +258,13 @@ pub fn write_session_settings(home: &Path, exe: &Path) -> std::io::Result<PathBu
 pub fn run_hook(name: &str) -> i32 {
     match name {
         "session-start" => {
+            // Claude adds a SessionStart hook's stdout to the session's context.
+            if let Some(home) = dirs::home_dir() {
+                let config = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+                if let Some(rules) = crate::tasks::router_context(&home, config.as_deref()) {
+                    print!("{rules}");
+                }
+            }
             let Ok(pane) = std::env::var("TCON_PANE_ID") else {
                 return 0;
             };

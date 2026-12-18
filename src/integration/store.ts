@@ -7,7 +7,7 @@ import { api } from "../api";
 import { hasBackend } from "../tasks/api";
 import { useAccounts } from "../store/accounts";
 import { useTheming } from "../theming/store";
-import type { LinkIssue, OrphanDir, SkillStatus } from "../types";
+import type { LinkIssue, OrphanDir, RouterStatus, SkillStatus } from "../types";
 
 /** Install the skill into accounts that don't have it (default on). */
 export const KEEP_SKILL_SETTING = "claude.skill.keepInstalled";
@@ -16,6 +16,7 @@ export const keepSkillInstalled = () => useTheming.getState().settings[KEEP_SKIL
 interface IntegrationState {
   appVersion: string | null;
   skills: SkillStatus[];
+  router: RouterStatus[];
   /** account config dir → link problems */
   links: Record<string, LinkIssue[]>;
   orphans: OrphanDir[];
@@ -46,6 +47,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export const useIntegration = create<IntegrationState>((set, get) => ({
   appVersion: null,
   skills: [],
+  router: [],
   links: {},
   orphans: [],
   checking: false,
@@ -65,6 +67,7 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
       set({
         appVersion: report.appVersion,
         skills: report.statuses,
+        router: report.router,
         links: Object.fromEntries(links.map((l) => [l.dir, l.issues])),
         orphans,
         lastChecked: Date.now(),
@@ -84,7 +87,7 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
       // Missing links are created (never replaced) so accounts share ~/.claude/skills.
       await Promise.all(accountDirs().map((d) => api.accountPrepareDir(d).catch(() => undefined)));
       const report = await api.skillSync(await configDirs(), installMissing);
-      set({ appVersion: report.appVersion, skills: report.statuses, error: null });
+      set({ appVersion: report.appVersion, skills: report.statuses, router: report.router, error: null });
       const updated = report.statuses.filter((s) => s.updated).length;
       const failed = report.statuses.filter((s) => s.error);
       if (failed.length)

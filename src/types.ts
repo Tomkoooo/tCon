@@ -186,9 +186,19 @@ export interface SkillStatus {
   updated: boolean;
   error: string | null;
 }
+/** Model routing in one Claude config dir (crates/tcon-core/src/tasks/router.rs). */
+export interface RouterStatus {
+  configDir: string;
+  state: "current" | "outdated" | "missing" | "off";
+  /** the user's own files with the same name, left untouched */
+  kept: string[];
+  updated: boolean;
+  error: string | null;
+}
 export interface SkillReport {
   appVersion: string;
   statuses: SkillStatus[];
+  router: RouterStatus[];
 }
 /** A shared item of an account dir that isn't linked to ~/.claude (src-tauri/src/cli.rs). */
 export interface LinkIssue {

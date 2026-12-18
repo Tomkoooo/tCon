@@ -121,6 +121,8 @@ pub struct Options {
     pub checkout_ttl: Option<Duration>,
     /// Accept local paths as project remotes (tests, single machine).
     pub allow_local_remotes: bool,
+    /// This binary, so agents and terminals start Claude with its SessionStart hook.
+    pub hook_exe: Option<PathBuf>,
 }
 
 impl AppState {
@@ -148,6 +150,7 @@ impl AppState {
         let watchers = Watchers::start(bus.clone());
         let mut runner = Runner::new(o.tmux_socket, o.claude, o.home.clone(), bus.clone());
         runner.checkouts = Some(checkouts.clone());
+        runner.hook_exe = o.hook_exe;
         Ok(Arc::new(Self {
             work,
             token: o.token,

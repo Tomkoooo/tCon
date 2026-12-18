@@ -8,7 +8,8 @@
 //! read-modify-write of one file followed by an atomic replace (temp file + rename).
 //!
 //! Split into [`model`] (types, task file format), [`board`] (board.json, card order),
-//! [`store`] (files on disk and the board operations) and [`skill`] (the protocol skill);
+//! [`store`] (files on disk and the board operations), [`skill`] (the protocol skill) and [`router`]
+//! (model routing);
 //! everything is re-exported here.
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,11 +21,13 @@ use crate::fsutil::write_text_sync;
 pub mod board;
 pub mod dashboard;
 pub mod model;
+pub mod router;
 pub mod skill;
 pub mod store;
 
 pub use board::*;
 pub use model::*;
+pub use router::*;
 pub use skill::*;
 pub use store::*;
 
