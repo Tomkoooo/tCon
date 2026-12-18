@@ -20,6 +20,7 @@ pub mod checkout;
 pub mod env;
 pub mod fsutil;
 pub mod jobs;
+pub mod jsonc;
 pub mod limits;
 pub mod notify_settings;
 pub mod osc;

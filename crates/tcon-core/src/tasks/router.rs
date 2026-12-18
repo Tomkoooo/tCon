@@ -57,7 +57,10 @@ fn marked_version(text: &str) -> Option<&str> {
 pub fn router_enabled(home: &Path) -> bool {
     fs::read_to_string(home.join(".tcon/settings.json"))
         .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|t| {
+            let t = crate::jsonc::strip_jsonc(t.trim_start_matches('\u{feff}'));
+            serde_json::from_str::<serde_json::Value>(&t).ok()
+        })
         .and_then(|v| v.get(ROUTER_SETTING).and_then(|x| x.as_bool()))
         .unwrap_or(true)
 }
@@ -314,6 +317,15 @@ mod tests {
         assert!(base.join("agents/Explore.md").exists());
         assert!(!base.join("agents/tcon-scout.md").exists());
         assert!(!base.join("skills/tcon-router").exists());
+        let _ = fs::remove_dir_all(h);
+    }
+
+    #[test]
+    fn the_setting_is_read_from_jsonc() {
+        let h = home("jsonc");
+        let json = format!("// mine\n{{\"{ROUTER_SETTING}\": false,\n}}");
+        fs::write(h.join(".tcon/settings.json"), json).unwrap();
+        assert!(!router_enabled(&h));
         let _ = fs::remove_dir_all(h);
     }
 
