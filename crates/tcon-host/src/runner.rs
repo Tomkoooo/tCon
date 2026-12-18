@@ -47,6 +47,8 @@ pub struct Runner {
     max_heavy_jobs: Mutex<Option<u32>>,
     /// Registered projects: their clone is made on demand and leased while an agent runs.
     pub checkouts: Option<crate::projects::Checkouts>,
+    /// This binary, for `claude --settings` hooks (`tcon-host --hook …`); `None` = no hooks.
+    pub hook_exe: Option<PathBuf>,
 }
 
 /// `nice -n 10 ` (on Linux `ionice -c3 nice -n 10 `), so the host API and terminals stay
@@ -149,6 +151,7 @@ impl Runner {
             config_dir: Mutex::new(None),
             max_heavy_jobs: Mutex::new(None),
             checkouts: None,
+            hook_exe: None,
         }
     }
 
@@ -214,8 +217,15 @@ impl Runner {
         let model = model
             .map(str::to_string)
             .or_else(|| tcon_core::agent::model::project_model(&self.home, root));
+        // The SessionStart hook (model routing rules), as the desktop app starts Claude.
+        let settings = self
+            .hook_exe
+            .as_deref()
+            .and_then(|exe| tcon_core::platform::write_session_settings(&self.home, exe).ok())
+            .map(|p| format!(" --settings {}", shq(&p.to_string_lossy())))
+            .unwrap_or_default();
         format!(
-            "{env}{small}{}{}",
+            "{env}{small}{}{}{settings}",
             shq(&self.claude),
             tcon_core::agent::model::model_flag(model.as_deref())
         )

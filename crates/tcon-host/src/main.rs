@@ -148,6 +148,12 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn main() {
+    // `tcon-host --hook <name>`: a Claude Code hook (see `Runner::hook_exe`).
+    let mut raw = std::env::args().skip(1);
+    if raw.next().as_deref() == Some("--hook") {
+        let name = raw.next().unwrap_or_default();
+        std::process::exit(tcon_core::platform::run_hook(&name));
+    }
     let args = match parse_args() {
         Ok(a) if a.cmd == "--version" || a.cmd == "-V" || a.cmd == "version" => {
             println!("tcon-host {}", update::VERSION);
@@ -205,10 +211,18 @@ fn main() {
         checkouts: args.checkouts,
         checkout_ttl: args.checkout_ttl,
         allow_local_remotes: args.allow_local_remotes,
+        hook_exe: std::env::current_exe().ok(),
         ..Default::default()
     })
     .unwrap_or_else(|e| fail(&e));
     st.runner.set_max_heavy_jobs(args.max_heavy_jobs);
+    // Model routing agents and skill (setting `claude.modelRouter`) in every Claude account.
+    let accounts = tcon_core::agent::accounts::host_accounts(&st.home);
+    for s in tcon_core::tasks::sync_router(&st.home, &accounts, true) {
+        if let Some(e) = s.error {
+            eprintln!("model routing in {}: {e}", s.config_dir);
+        }
+    }
 
     let rt = tokio::runtime::Runtime::new().unwrap_or_else(|e| fail(&e.to_string()));
     rt.block_on(async move {

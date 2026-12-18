@@ -42,6 +42,30 @@ fn check(name: &'static str, level: Level, detail: impl Into<String>, fix: &str)
     }
 }
 
+fn router_check() -> Check {
+    let Some(home) = dirs::home_dir() else {
+        return check("router", Level::Warn, "no home folder", "");
+    };
+    let config: Vec<String> = claude_config_dir()
+        .map(|c| c.to_string_lossy().into_owned())
+        .into_iter()
+        .collect();
+    let st = crate::tasks::sync_router(&home, &config, false);
+    let fix = "tcon skill update";
+    if st.iter().all(|s| s.state == "off") {
+        check("router", Level::Ok, "model routing is off", "")
+    } else if st.iter().all(|s| s.state == "current") {
+        check("router", Level::Ok, "model routing is installed", "")
+    } else {
+        check(
+            "router",
+            Level::Warn,
+            "model routing is not up to date",
+            fix,
+        )
+    }
+}
+
 /// `version` from a skill's frontmatter (top level or under `metadata:`).
 pub fn skill_version(text: &str) -> Option<String> {
     let fm = text.strip_prefix("---\n")?;
@@ -214,6 +238,7 @@ pub fn run_checks(cwd: &Path) -> Vec<Check> {
         claude_config_dir().as_deref(),
         root.as_deref().map(Path::new),
     ));
+    out.push(router_check());
     out.push(match on_path("tcon") {
         Some(p) => check(
             "cli",

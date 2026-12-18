@@ -17,7 +17,7 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 ```
 
 - `tcon job [--label TEXT] -- <command…>` runs a build, test suite or install when a heavy-job slot is free (board setting `heavyJobs`, host flag `--max-heavy-jobs`); `tcon job status` is the `jobs_status` tool. It is a command, not a registry tool, because it starts a process and waits.
-- `tcon doctor` checks the project, the skill version, `tcon` on PATH, the MCP registration and the app socket, prints the fix for each problem and exits 1 if something is broken (`--json` for agents). The skill tells agents to run it when a call fails.
+- `tcon doctor` checks the project, the skill version, model routing, `tcon` on PATH, the MCP registration and the app socket, prints the fix for each problem and exits 1 if something is broken (`--json` for agents). The skill tells agents to run it when a call fails.
 - Install in Settings → Claude integration: **Install** links `~/.local/bin/tcon` to the app
   (no sudo, never overwrites a real file). **Add MCP server to Claude** runs
   `claude mcp add --scope user tcon -- ~/.local/bin/tcon mcp` for the default account and for
@@ -77,7 +77,7 @@ with the same task and agent operations.
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
-| `skill_status` / `skill_update` | read / write | app | tcon-tasks skill per Claude account |
+| `skill_status` / `skill_update` | read / write | app | tcon-tasks skill and model routing per Claude account |
 | `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
 | `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |

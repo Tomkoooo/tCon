@@ -8,7 +8,8 @@ import { api } from "../api";
 import { accountLabel, planLabel, useAccounts } from "../store/accounts";
 import { useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
-import { MODEL_PRESETS, MODEL_SETTING, isPresetModel, normalizeModel } from "../claudeModel";
+import { MODEL_PRESETS, MODEL_ROUTER_SETTING, MODEL_SETTING, isPresetModel, normalizeModel } from "../claudeModel";
+import { keepSkillInstalled, useIntegration } from "../integration/store";
 import type { Account } from "../types";
 import { Modal } from "./Modal";
 import { AccountAvatar, accountOrg } from "./AccountChip";
@@ -493,6 +494,34 @@ function AutoCleanupRow() {
   );
 }
 
+function ModelRouterRow() {
+  const [on] = useSetting<boolean>(MODEL_ROUTER_SETTING, true);
+  const setSetting = useTheming((s) => s.setSetting);
+  const router = useIntegration((s) => s.router);
+  const kept = [...new Set(router.flatMap((r) => r.kept))];
+  const error = router.find((r) => r.error)?.error;
+  // Save first: the backend reads the setting from disk when it installs or removes the files.
+  const change = (v: boolean) =>
+    void setSetting(MODEL_ROUTER_SETTING, v).then(() => useIntegration.getState().updateAll(keepSkillInstalled()));
+  return (
+    <SettingRow
+      label="Model routing"
+      settingKey={MODEL_ROUTER_SETTING}
+      keywords="tokens haiku opus sonnet subagent agents route workload"
+      description={
+        <>
+          Save tokens: Claude hands broad searches and mechanical edits to Haiku agents and asks before using Opus for
+          heavy work. The session&apos;s own model doesn&apos;t change.
+          {kept.length > 0 && ` Your own files are kept: ${kept.join(", ")}.`}
+          {error && ` Couldn't install: ${error}`}
+        </>
+      }
+    >
+      <Toggle checked={on} onChange={change} />
+    </SettingRow>
+  );
+}
+
 function ClaudeSection() {
   const raw = useTheming((s) => s.settings[MODEL_SETTING]);
   const setSetting = useTheming((s) => s.setSetting);
@@ -515,6 +544,7 @@ function ClaudeSection() {
       >
         <ModelPicker value={normalizeModel(raw)} onChange={(v) => void setSetting(MODEL_SETTING, v)} />
       </SettingRow>
+      <ModelRouterRow />
       <CloseAgentTerminalsRow />
       <AutoCleanupRow />
       <UsageReserveRows />

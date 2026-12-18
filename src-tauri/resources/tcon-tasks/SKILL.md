@@ -13,6 +13,7 @@ Projects opened in tCon keep a kanban board as plain files in the project root:
 
 The tCon app watches these files and updates its board live, so every edit you make is visible to the user right away.
 Reference tasks by id and path; never paste their text into prompts, plans or other tasks.
+Subagents: short prompts that point to files, long results back in a file (see the `tcon-router` skill).
 
 ## Read the file for your job (only that one)
 

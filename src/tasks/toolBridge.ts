@@ -41,7 +41,8 @@ function realDeps(): ToolDeps {
     },
     skillStatus: async () => {
       await useIntegration.getState().check();
-      return useIntegration.getState().skills;
+      const { skills, router } = useIntegration.getState();
+      return { skills, router };
     },
     skillUpdate: async () => (await useIntegration.getState().updateAll(true)) || "Everything is up to date.",
     notifyTest: () => desktopNotify("tCon test notification", "Notifications from this app work."),

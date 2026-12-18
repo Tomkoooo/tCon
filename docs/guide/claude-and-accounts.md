@@ -22,6 +22,27 @@ Press **⌘J** to go to a session that needs you first, then to unseen done or e
 
 Set the default model in **Settings → Claude**. Override it per project in **Project Settings**. You can use Opus, Sonnet, Haiku or any model ID.
 
+## Model routing
+
+To use fewer tokens, tCon gives Claude a short set of rules and four agents:
+
+| Work | Who does it |
+| --- | --- |
+| Broad searches, browsing many files | `tcon-scout` and `Explore` agents (Haiku) |
+| Renames and other exact, mechanical edits | `tcon-clerk` agent (Haiku) |
+| Small and normal work | the session itself, on its model |
+| Hard debugging, design, large refactors | `tcon-heavy` agent (Opus), only after Claude asks and you say yes |
+
+Agents get short prompts that point to files and put long results into a file. The session's own
+model never changes (only `/model` does that), and routing is an instruction Claude follows, not a
+guarantee.
+
+It is on by default. tCon installs the agents and the `tcon-router` skill into `~/.claude` and links
+them into your other accounts; new sessions that tCon starts also get the rules. Turn it off under
+**Settings → Claude → Model routing** (`claude.modelRouter`) and tCon removes its files. It never
+overwrites a file of yours: if you already have an `Explore.md` agent, yours stays. Unattended agents
+never ask about Opus.
+
 ## Accounts
 
 1. Open **Settings → Accounts → Add account**. The login runs in a terminal of the current project.
