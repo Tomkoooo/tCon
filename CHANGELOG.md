@@ -7,11 +7,7 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
-### Fixed
-
-- Unsaved editor changes are no longer lost when you switch project or move a tab to another group:
-  the text, undo history, cursor and scroll position stay. Quitting or installing an update with
-  unsaved files now asks first.
+## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
 
@@ -46,23 +42,6 @@ Each release's section becomes its GitHub release notes.
 
 - "Needs you" now means blocked or failed agents only. Cards in Review are counted apart, and old review and inbox cards no longer show as needing attention.
 - Phone app home screen redesigned: what waits for you first, quiet projects folded away.
-
-### Fixed
-
-- Board sync missed boards created after their project was opened, and projects you had closed.
-- The phone app did not show projects added to the host while it was open.
-- The review agent checks each task against its own text, tries the change and adds tests, not only the diff.
-- Review and ship agent terminals, and those of cards a review moved to Done, close even while you're viewing them.
-
-### Fixed
-
-- Tasks the review agent sends back to Todo are now restarted automatically like its fix tasks.
-- Sessions moved to another Claude account no longer stop at "This session belongs to another account".
-  With two or more accounts they continue on the new one, so automatic account switching works unattended
-  again. Restart terminals that are already open to pick this up.
-
-### Changed
-
 - A project tab moves under **Inactive** 30 minutes after the last thing done in it: typing in a
   terminal, editing a file, a Claude session starting or finishing, a commit or other git change, or a new
   terminal. Opening or switching to a project and terminal output no longer count. A finished session you
@@ -70,6 +49,17 @@ Each release's section becomes its GitHub release notes.
 
 ### Fixed
 
+- Unsaved editor changes are no longer lost when you switch project or move a tab to another group:
+  the text, undo history, cursor and scroll position stay. Quitting or installing an update with
+  unsaved files now asks first.
+- Board sync missed boards created after their project was opened, and projects you had closed.
+- The phone app did not show projects added to the host while it was open.
+- The review agent checks each task against its own text, tries the change and adds tests, not only the diff.
+- Review and ship agent terminals, and those of cards a review moved to Done, close even while you're viewing them.
+- Tasks the review agent sends back to Todo are now restarted automatically like its fix tasks.
+- Sessions moved to another Claude account no longer stop at "This session belongs to another account".
+  With two or more accounts they continue on the new one, so automatic account switching works unattended
+  again. Restart terminals that are already open to pick this up.
 - ⌘-click in terminals now also opens file names without a folder (`README.md`, `App.tsx:12`).
 - ⌘-click on a relative path from a task agent finds the file in the agent's worktree, not only in the
   main checkout.
@@ -282,7 +272,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.6...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.7...HEAD
+[0.4.0-alpha.7]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.6...v0.4.0-alpha.7
 [0.4.0-alpha.6]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.5...v0.4.0-alpha.6
 [0.4.0-alpha.5]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...v0.4.0-alpha.5
 [0.4.0-alpha.4]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.3...v0.4.0-alpha.4
