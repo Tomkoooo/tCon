@@ -464,6 +464,19 @@ impl BoardSync {
         }
     }
 
+    /// The window already notifies about this one: an agent change on the board of an open
+    /// project, which sync brings here.
+    fn board_reports(&self, v: &serde_json::Value) -> bool {
+        let (Some(kind), Some(host_root)) = (v["kind"].as_str(), v["root"].as_str()) else {
+            return false;
+        };
+        let open = self.shared.lock().open.clone();
+        is_agent_change(kind)
+            && open
+                .iter()
+                .any(|r| tcon_core::sync::engine::load_state(Path::new(r)).host_root == host_root)
+    }
+
     fn notify_window(&self, kind: &str, title: &str, body: &str) {
         let v = serde_json::json!({"kind": kind, "title": title, "body": body});
         let _ = self.app.emit(NOTIFY_EVENT, v);
@@ -493,6 +506,7 @@ impl BoardSync {
             "notify" => {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(data)
                     && v["host"] == true
+                    && !self.board_reports(&v)
                 {
                     let _ = self.app.emit(NOTIFY_EVENT, v);
                 }
@@ -520,6 +534,14 @@ impl BoardSync {
 
 fn is_offline(e: &str) -> bool {
     e.contains("unreachable") || e.contains("resolve") || e.contains("read failed")
+}
+
+/// The notification kinds the window raises itself from a card's `agent` value.
+fn is_agent_change(kind: &str) -> bool {
+    matches!(
+        kind,
+        "agentBlocked" | "agentFailed" | "agentFinished" | "agentInterrupted"
+    )
 }
 
 pub type BoardSyncState = Arc<BoardSync>;

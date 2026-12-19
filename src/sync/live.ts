@@ -56,6 +56,7 @@ export function useBoardSyncBridge() {
         .map((p) => p.rootPath)
         .filter((r) => !isRemotePath(r));
       const register = st.settings[SYNC_REGISTER_KEY] !== false;
+      recent = [...new Set([...recent, ...roots])]; // closing a project opened just now keeps it
       const key = JSON.stringify([enabled, register, roots, recent]);
       if (key === sent) return;
       sent = key;
@@ -69,7 +70,7 @@ export function useBoardSyncBridge() {
     void api
       .recentList(50)
       .then((r) => {
-        recent = r.map((x) => x.path).filter((x) => !isRemotePath(x));
+        recent = [...new Set([...recent, ...r.map((x) => x.path).filter((x) => !isRemotePath(x))])];
         push();
       })
       .catch(() => {});

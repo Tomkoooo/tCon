@@ -92,7 +92,8 @@ and uses its own git credentials. A project without an https or ssh `origin` sho
 
 **Start on host** on a card (or `tcon sync start T-12 [--plan]`) syncs the board and starts the agent on the host. It
 warns about unpushed commits and uncommitted changes, which the host can't see. The desktop also notifies you about
-the host's agents, and when the host has not answered for 5 minutes (only while live sync is on). Turn it off with **Live sync** (`sync.live: false`); `tcon sync now` still works. The desktop and the `tcon` CLI
+the host's agents (for an open project through its synced board, so each event is reported once), and when the host has
+not answered for 5 minutes (only while live sync is on). Turn it off with **Live sync** (`sync.live: false`); `tcon sync now` still works. The desktop and the `tcon` CLI
 share `~/.tcon/sync-host.json`, so connecting in one connects the other.
 
 **Not built yet:** conflict buttons on the card (use `tcon sync resolve`) and keychain storage for the token.

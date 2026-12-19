@@ -19,7 +19,6 @@ Each release's section becomes its GitHub release notes.
   Kotlin, Ruby, Vue and others, plus code blocks in Markdown) using your color theme.
 - Coding comforts in the editor: Tab indents, indentation is detected per file and shown with guides, and
   a status bar shows line, column, indentation and language.
-
 - **Start on host**: a button on a card (and `tcon sync start T-12`) syncs the board and runs the agent on your host, warning about unpushed work.
 - New projects with a board and a git remote are added to the connected host by themselves (Settings → Sync).
 - The desktop now notifies you about agents running on the host, and when the host stops answering.
