@@ -13,6 +13,13 @@ Each release's section becomes its GitHub release notes.
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
+### Changed
+
+- A project tab moves under **Inactive** 30 minutes after the last thing done in it: typing in a
+  terminal, editing a file, a Claude session starting or finishing, a commit or other git change, or a new
+  terminal. Opening or switching to a project and terminal output no longer count. A finished session you
+  haven't looked at no longer keeps its project listed.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

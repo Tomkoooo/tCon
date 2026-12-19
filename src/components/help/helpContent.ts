@@ -157,6 +157,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Each project tab is tinted with its project's color and the active one has a bold name. Set the color in Project Settings.",
       },
       {
+        title: "Inactive projects",
+        how: "A tab moves under Inactive when nothing has been done in its project for 30 minutes: typing in a terminal, editing a file, a Claude session starting or finishing, a git change or a new terminal. Just looking at it and terminal output don't count.",
+      },
+      {
         title: "Bookmark folders",
         how: 'Group projects in the tab bar under a name such as "Clients": right-click a project tab → Add to New Folder… or Add to "…", or drop the tab onto a folder. Click a folder to pick a project (it opens if it isn\'t open); right-click or double-click a folder to rename or delete it. Saved in settings.json under projects.folders.',
       },
