@@ -14,7 +14,8 @@ Claude Code writes a status escape sequence (OSC 7501) to its terminal. tCon rea
 | Error | The session failed |
 
 The state shows on the tab, in the status bar and on the Dock badge. If a session needs you, finishes or fails out of view, tCon sends a
-notification. Choose which events notify in **Settings → Notifications**.
+notification. Click it to jump to its project and terminal (or the task card, if that terminal is closed).
+Choose which events notify in **Settings → Notifications**.
 
 Press **⌘J** to go to a session that needs you first, then to unseen done or error ones.
 

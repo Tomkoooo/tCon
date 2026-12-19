@@ -235,7 +235,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Notifications",
-        how: "When a Claude session needs you, finishes or fails out of view, tCon sends a desktop notification, and the session's tab and terminal pulse until you answer. Choose which events notify in Settings → Notifications. Allow tCon in System Settings → Notifications.",
+        how: "When a Claude session needs you, finishes or fails out of view, tCon sends a desktop notification, and the session's tab and terminal pulse until you answer. Click a notification to jump to its project and terminal (or the task card, if the terminal is closed). Choose which events notify in Settings → Notifications. Allow tCon in System Settings → Notifications.",
         action: { label: "Notifications", settings: "notifications" },
       },
       {

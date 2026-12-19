@@ -39,6 +39,8 @@ Each release's section becomes its GitHub release notes.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
+- Clicking a desktop notification brings tCon forward at the project it came from and opens the
+  terminal that needs you, or the task’s card when that terminal is no longer open.
 
 ### Changed
 

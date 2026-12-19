@@ -168,7 +168,10 @@ export async function landReview(root: string, id: string): Promise<boolean> {
     } catch (e) {
       await useTasks.getState().update(root, id, { agent: "blocked", log: `Landing failed: ${e}` });
       note(`${id}: landing failed — ${e}`, true);
-      void notifyTask("landFailed", `${projectForRoot(root)?.name ?? root} · ${id} couldn't land`, String(e));
+      void notifyTask("landFailed", `${projectForRoot(root)?.name ?? root} · ${id} couldn't land`, String(e), {
+        root,
+        taskId: id,
+      });
       return false;
     }
     // The integrated tasks plus the fix tasks the review agent merged in.
