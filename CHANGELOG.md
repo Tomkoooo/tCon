@@ -68,6 +68,12 @@ Each release's section becomes its GitHub release notes.
   terminal. Opening or switching to a project and terminal output no longer count. A finished session you
   haven't looked at no longer keeps its project listed.
 
+### Fixed
+
+- ⌘-click in terminals now also opens file names without a folder (`README.md`, `App.tsx:12`).
+- ⌘-click on a relative path from a task agent finds the file in the agent's worktree, not only in the
+  main checkout.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

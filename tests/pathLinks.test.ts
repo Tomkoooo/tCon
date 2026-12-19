@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { absolutePath, pathsAt, type Row } from "../src/terminal/pathLinks.ts";
+import { absolutePath, baseFolders, pathsAt, type Row } from "../src/terminal/pathLinks.ts";
 
 const rows = (...t: string[]): Row[] => t.map((text) => ({ text, wrapped: false }));
 const pad = (s: string, cols: number) => s + " ".repeat(Math.max(0, cols - s.length));
@@ -58,4 +58,27 @@ test("absolutePath expands ~ and resolves relative paths", () => {
   assert.equal(absolutePath("src/../lib/c.ts", "/h", "/proj"), "/proj/lib/c.ts");
   assert.equal(absolutePath("./d.ts", "/h", "/proj/"), "/proj/d.ts");
   assert.equal(absolutePath("/abs/e", "/h", "/proj"), "/abs/e");
+});
+
+test("bare file names with a known extension are paths", () => {
+  const got = (t: string) => pathsAt(rows(t), 0, 120).map((m) => [m.path, m.line]);
+  assert.deepEqual(got("Updated README.md and App.tsx:12, see `index.test.ts`."), [
+    ["README.md", undefined],
+    ["App.tsx", 12],
+    ["index.test.ts", undefined],
+  ]);
+  assert.deepEqual(got("⏺ Write(package.json)"), [["package.json", undefined]]);
+  assert.deepEqual(got("e.g. v0.4.0 of example.com, a.md.bak, me@host.sh"), []);
+  assert.deepEqual(got("next.js/dist/x.js"), [["next.js/dist/x.js", undefined]]);
+});
+
+test("relative paths try the pane's task worktree first", () => {
+  const tasks = [
+    { paneId: "p1", worktree: "/wt/a" },
+    { paneId: "p1", worktree: "/wt/a" },
+    { paneId: "p2", worktree: "/wt/b" },
+    { paneId: "p1", worktree: "" },
+  ];
+  assert.deepEqual(baseFolders("p1", tasks, "/proj", "/proj"), ["/wt/a", "/proj"]);
+  assert.deepEqual(baseFolders("p3", tasks, undefined, "/proj"), ["/proj"]);
 });

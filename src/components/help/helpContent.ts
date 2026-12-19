@@ -191,7 +191,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Links and file paths",
-        how: "Links Claude prints open in your browser. File paths are underlined: ⌘-click opens the file in the editor (at its line), also files in Claude's temp folder and paths broken over several lines.",
+        how: "Links Claude prints open in your browser. File paths and file names are underlined: ⌘-click opens the file in the editor (at its line), also files in Claude's temp folder and paths broken over several lines.",
       },
       {
         title: "Find in a terminal",

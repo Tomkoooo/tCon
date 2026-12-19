@@ -29,9 +29,9 @@ Add `KEY=value` lines under **Environment variables**. They apply to new termina
 Dock the panel at the bottom, top, left or right with the **Layout** button at the bottom of the activity bar.
 Font, size, line height, cursor and scrollback are in **Settings → Terminal**.
 
-**Links and file paths.** Links Claude prints open in your browser with one click. File paths in a terminal are
-underlined: **⌘-click** opens the file in the editor (at `:line:col` when it has one), a folder in Finder. This also works
-for files outside the project, such as the ones Claude writes to its temp folder, and for long paths Claude broke over
+**Links and file paths.** Links Claude prints open in your browser with one click. File paths and file names (`README.md`)
+in a terminal are underlined: **⌘-click** opens the file in the editor (at `:line:col` when it has one), a folder in Finder. This also works
+for files in a task agent's worktree and files outside the project, such as the ones Claude writes to its temp folder, and for long paths Claude broke over
 several lines: click any part. Credential folders (`~/.ssh`, Claude's account folders) never open. In a project on a
 remote host, only web links open.
 
