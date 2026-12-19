@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Unsaved editor changes are no longer lost when you switch project or move a tab to another group:
+  the text, undo history, cursor and scroll position stay. Quitting or installing an update with
+  unsaved files now asks first.
+
 ### Added
 
 - The editor colors many more languages (Go, Java, C/C++, PHP, SQL, YAML, TOML, shell, Dockerfile, Swift,

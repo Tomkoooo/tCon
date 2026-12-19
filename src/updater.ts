@@ -12,6 +12,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useTheming } from "./theming/store";
 import { useWorkspace } from "./store/workspace";
+import { unsavedCount } from "./components/editor/unsavedGuard";
 
 export const AUTO_CHECK_SETTING = "update.autoCheck";
 export const CHANNEL_SETTING = "update.channel";
@@ -97,11 +98,18 @@ export const useUpdater = create<UpdaterState>((set, get) => ({
     const busy = Object.values(useWorkspace.getState().statuses).filter(
       (s) => s.state === "working" || s.state === "blocked",
     ).length;
-    if (busy > 0) {
-      const ok = await ask(
-        `${busy} Claude session${busy > 1 ? "s are" : " is"} still running. Restarting tCon closes all terminals.\n\nInstall the update and restart now?`,
-        { title: "Install update", kind: "warning", okLabel: "Install & restart" },
-      ).catch(() => false);
+    const unsaved = unsavedCount(useWorkspace.getState().dirtyEditors);
+    if (busy > 0 || unsaved > 0) {
+      const warnings = [
+        busy > 0 &&
+          `${busy} Claude session${busy > 1 ? "s are" : " is"} still running. Restarting tCon closes all terminals.`,
+        unsaved > 0 && `Unsaved changes in ${unsaved} file${unsaved > 1 ? "s" : ""} will be lost.`,
+      ].filter(Boolean);
+      const ok = await ask(`${warnings.join("\n")}\n\nInstall the update and restart now?`, {
+        title: "Install update",
+        kind: "warning",
+        okLabel: "Install & restart",
+      }).catch(() => false);
       if (!ok) return;
     }
     set({ phase: "downloading", downloaded: 0, total: null, error: null, noticeOpen: true });

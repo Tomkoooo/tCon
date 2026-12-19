@@ -656,7 +656,8 @@ pub fn on_main_close(window: &tauri::Window, api: &tauri::CloseRequestApi) {
         let _ = window.hide();
     } else {
         // The hidden quick window would otherwise keep the app alive.
-        app.exit(0);
+        api.prevent_close();
+        crate::quit::request_quit(app);
     }
 }
 
@@ -741,7 +742,7 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
     match id {
         "quick" => show_quick(app),
         "open" => show_main(app),
-        "quit" => app.exit(0),
+        "quit" => crate::quit::request_quit(app),
         "login" => {
             let al = app.autolaunch();
             let on = !al.is_enabled().unwrap_or(false);

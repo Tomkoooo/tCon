@@ -17,6 +17,7 @@ mod git;
 mod net;
 mod overview;
 mod plans;
+mod quit;
 mod remote;
 mod search;
 mod security;
@@ -163,7 +164,14 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
             &P::hide_others(app, None)?,
             &P::show_all(app, None)?,
             &P::separator(app)?,
-            &P::quit(app, None)?,
+            // Our own item, not P::quit: that one quits without asking about unsaved files.
+            &tauri::menu::MenuItem::with_id(
+                app,
+                "tcon.quit",
+                "Quit tCon",
+                true,
+                cfg!(target_os = "macos").then_some("CmdOrCtrl+Q"),
+            )?,
         ],
     )?;
     let edit = Submenu::with_items(
@@ -248,6 +256,9 @@ pub fn run() {
             // Custom menu items (tCon Help, Check for Updates…) are forwarded to the frontend as "menu-command".
             app.on_menu_event(|app, ev| {
                 let id = ev.id().as_ref();
+                if id == "tcon.quit" {
+                    quit::request_quit(app);
+                }
                 if id == "tcon.help" || id == "tcon.checkForUpdates" {
                     let _ = tauri::Emitter::emit(app, "menu-command", id);
                 }
@@ -267,6 +278,7 @@ pub fn run() {
         .invoke_handler(background::guard_invoke(browser::guard_invoke(
             tauri::generate_handler![
                 appicon::app_set_icon,
+                quit::app_set_unsaved,
                 tool_bridge::tool_reply,
                 tool_bridge::integration_cli_status,
                 tool_bridge::integration_install_cli,

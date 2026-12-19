@@ -346,7 +346,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Outside changes",
-        how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits.",
+        how: "When Claude or another tool rewrites an open file, tCon reloads it, or asks first if you have unsaved edits. Unsaved edits stay while you switch projects or move tabs; quitting with unsaved files asks first.",
         commands: ["tcon.refresh"],
       },
       {

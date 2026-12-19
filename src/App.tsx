@@ -25,6 +25,7 @@ import { COMMAND_MAP, effectiveBindings, resolveKey } from "./commands";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { PinDialog } from "./components/browser/PinDialog";
 import { startUpdateChecks } from "./updater";
+import { useUnsavedGuard } from "./components/editor/unsavedGuard";
 
 // ---------- backend events ----------
 function useBackendEvents() {
@@ -134,6 +135,7 @@ export default function App() {
   useBoardSyncBridge();
   useHostsBridge();
   useShortcuts();
+  useUnsavedGuard();
   useEffect(startUpdateChecks, []);
 
   return (
