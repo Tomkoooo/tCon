@@ -12,7 +12,7 @@ publish = false
 tcon-core = { path = "../tcon-core" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
-tower-http = { version = "0.6.11", features = ["fs"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 notify = "9.0.0"
 serde = { version = "1", features = ["derive"] }
