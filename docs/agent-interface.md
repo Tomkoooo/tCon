@@ -67,14 +67,14 @@ with the same task and agent operations.
 | `tasks_comment` | write | file | append a progress log line |
 | `tasks_delete` | write | file | delete (needs `confirm`) |
 | `queue_get` | read | file | queue order, paused, running agents |
-| `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue |
+| `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue; `queue_add` with `scheduled: true` runs cards only in the board's time window |
 | `queue_pause` / `queue_stop_after_current` / `queue_resume` | agents | app | stop or resume starting new agents |
 | `plan_create` | agents | app | planner agent on tasks |
 | `plan_get` | read | file | list or read plans |
 | `plan_approve` | agents | app | approve a draft plan |
 | `agent_start` / `agent_stop` / `agent_resume` | agents | app | control one task's agent |
 | `agent_status` | read | file | tasks with an active agent |
-| `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode… |
+| `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode, the time window of scheduled cards (`scheduleStart`, `scheduleEnd`, `scheduleDays`, `scheduleGraceMin`)… |
 | `review_start` / `ship_start` | agents | file | start or stop a review run; request or withdraw the ship agent (`tcon review start`, `tcon ship`) |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
@@ -114,6 +114,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
+| Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
+| Keep this computer awake for scheduled cards (`agents.scheduleKeepAwake`) | UI-only: a power setting of the user's computer |
 | Heavy jobs and memory guard: Run queue panel, board settings `heavyJobs` / `minFreeMemMb` | `jobs_status`, `board_settings_get`, `board_settings_set`; running a job is the CLI `tcon job -- <cmd>` (it starts a process, so it is not a registry tool) |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
@@ -170,6 +172,9 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `agent_schedule` | UI only: the desktop asks the engine what may start; agents and the host get this from `queue_pump` |
 | `agent_queue_preview` | UI only: Run queue panel preview (agents read `queue_list`) |
 | `agent_schedule_streams` | UI only: the desktop asks the engine which plan streams may start (the host's `queue_pump` does it itself) |
+| `agent_window` | UI only: the desktop asks whether the schedule window is open (agents read `queue_get`) |
+| `agent_window_steps` | UI only: the engine's own decision to tell scheduled agents to save and stop them (the host does it in its sweep) |
+| `agent_window_park` | UI only: the second half of that step; agents unqueue with `queue_remove` |
 | `agent_plan_meta` | UI only: parses the `Files:`/`Depends:` lines of a plan for the desktop; agents read the task file |
 | `agent_insert_queue` | UI only: queue ordering for the desktop; agents use `queue_add` |
 | `task_worktree_add` | UI only: `agent_start` creates the worktree when the agent starts |

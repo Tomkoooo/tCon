@@ -10,9 +10,11 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tcon_core::agent::plans::{self, StreamRef};
 use tcon_core::agent::prompt::{
-    WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt, build_stream_prompt,
+    SCHEDULED_NOTE, WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt,
+    build_stream_prompt,
 };
 use tcon_core::agent::pump::{AgentLauncher, EventSink};
+use tcon_core::agent::window;
 use tcon_core::tasks::{self, Task, TaskPatch};
 
 use crate::events::{self, Bus};
@@ -489,6 +491,44 @@ impl Runner {
         })
     }
 
+    /// A person (or agent) starts a card now: it leaves the schedule.
+    pub fn start_by_hand(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
+        if mode != "work" || find_task(root, id)?.schedule().is_empty() {
+            return self.start(root, id, mode);
+        }
+        AgentLauncher::start(self, root, id)?;
+        self.unschedule(root, id)?;
+        self.status(root)
+            .into_iter()
+            .find(|a| a.id == id)
+            .ok_or_else(|| format!("{id} has no agent"))
+    }
+
+    /// Drop the `schedule:` key, so the window no longer applies to the card.
+    pub fn unschedule(&self, root: &str, id: &str) -> Result<(), String> {
+        let patch = TaskPatch {
+            schedule: Some(String::new()),
+            ..Default::default()
+        };
+        tasks::update(root, id, patch).map(|_| ())
+    }
+
+    /// The schedule window closed on `id`: end its terminal and queue it to continue later.
+    pub fn park(&self, root: &str, id: &str) -> Result<(), String> {
+        {
+            let _g = self.lock.lock();
+            let task = find_task(root, id)?;
+            if task.pane_id.starts_with(PANE_PREFIX) {
+                self.kill(&session_of(root, &task));
+            }
+            window::park(root, id)?;
+        }
+        self.unhold(root, id);
+        self.emit(root, id, "queued");
+        self.emit_terminal("agent.exited", root, id);
+        Ok(())
+    }
+
     /// Start the agent of a plan stream: one worktree on `tcon/<plan>-<stream>`, one Claude
     /// session in tmux (named after the first open task) that works the stream's tasks in order.
     pub fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<AgentInfo, String> {
@@ -939,8 +979,22 @@ impl AgentLauncher for Runner {
             .collect()
     }
 
+    /// A card the schedule window cut off continues its session; others start fresh.
     fn start(&self, root: &str, id: &str) -> Result<(), String> {
-        Runner::start(self, root, id, "work").map(|_| ())
+        let t = find_task(root, id)?;
+        if t.schedule() != window::PAUSED || !is_session_id(&t.session) {
+            return Runner::start(self, root, id, "work").map(|_| ());
+        }
+        let prompt = format!(
+            "{} {SCHEDULED_NOTE}",
+            build_resume_prompt(id, root.trim_end_matches('/'))
+        );
+        self.resume(root, id, Some(prompt))?;
+        let patch = TaskPatch {
+            schedule: Some(window::WINDOW.into()),
+            ..Default::default()
+        };
+        tasks::update(root, id, patch).map(|_| ())
     }
 
     fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<(), String> {

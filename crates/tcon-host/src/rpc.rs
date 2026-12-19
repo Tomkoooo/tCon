@@ -328,7 +328,7 @@ fn agent_start(st: &AppState, v: Value) -> Result<Value, ApiError> {
     }
     let info = st
         .runner
-        .start(&root, &a.id, a.mode.as_deref().unwrap_or("work"))?;
+        .start_by_hand(&root, &a.id, a.mode.as_deref().unwrap_or("work"))?;
     st.watchers.ensure(&root);
     to_json(info)
 }
@@ -351,7 +351,10 @@ fn agent_resume(st: &AppState, v: Value) -> Result<Value, ApiError> {
         d.agent(&root, &a.id, AgentAction::Resume { prompt: a.prompt })?;
         return handed_over(&root, &a.id);
     }
-    to_json(st.runner.resume(&st.root(&a.root)?, &a.id, a.prompt)?)
+    let root = st.root(&a.root)?;
+    let info = st.runner.resume(&root, &a.id, a.prompt)?;
+    st.runner.unschedule(&root, &a.id)?;
+    to_json(info)
 }
 fn agent_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: RootArgs = parse(v)?;

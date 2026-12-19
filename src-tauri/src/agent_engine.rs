@@ -3,6 +3,7 @@
 //! may start, in which order and why a task waits is decided here, by the same code the headless
 //! host runs.
 use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tcon_core::agent::{
@@ -11,6 +12,7 @@ use tcon_core::agent::{
         PlanMeta, StreamInput, StreamSched, insert_into_queue, plan_meta, preview_groups, schedule,
         schedule_streams,
     },
+    window::{self, Closer, Step},
 };
 use tcon_core::tasks;
 
@@ -50,6 +52,60 @@ pub async fn agent_schedule(
             batch: r.batch,
             waiting: r.waiting,
             queue: input.queue,
+        }
+    })
+    .await
+}
+
+/// What to do now about scheduled agents whose time window closed (`agent::window`).
+/// `live` = ids whose agent has a live terminal in the app; `tmux:` panes are the host's.
+#[tauri::command]
+pub async fn agent_window_steps(root: String, live: Vec<String>) -> Result<Vec<Step>, String> {
+    static CLOSER: LazyLock<Mutex<Closer>> = LazyLock::new(Default::default);
+    blocking(move || {
+        let state = tasks::load(&root);
+        let mine: Vec<_> = state
+            .tasks
+            .into_iter()
+            .filter(|t| !t.pane_id.starts_with("tmux:"))
+            .collect();
+        let s = &state.board.settings;
+        CLOSER.lock().unwrap_or_else(|e| e.into_inner()).steps(
+            &root,
+            &mine,
+            window::open_at(s, window::now()),
+            &live.into_iter().collect(),
+            i64::from(s.schedule_grace_min) * 60_000,
+            chrono::Utc::now().timestamp_millis(),
+        )
+    })
+    .await
+}
+
+/// Queue a scheduled card the window cut off, to continue next time.
+#[tauri::command]
+pub async fn agent_window_park(root: String, id: String) -> Result<(), String> {
+    blocking(move || window::park(&root, &id)).await?
+}
+
+/// Whether scheduled cards may run on this board now, and what the waiting ones are told.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowOut {
+    open: bool,
+    waits: Option<String>,
+    save_message: String,
+}
+
+#[tauri::command]
+pub async fn agent_window(root: String) -> Result<WindowOut, String> {
+    blocking(move || {
+        let s = tasks::load(&root).board.settings;
+        let now = window::now();
+        WindowOut {
+            open: window::open_at(&s, now),
+            waits: window::waits(&s, now),
+            save_message: window::save_message(s.schedule_grace_min),
         }
     })
     .await

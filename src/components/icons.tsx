@@ -93,6 +93,12 @@ const P = {
   ),
   star: <path d="M8 2l1.8 3.8 4.2.5-3.1 2.9.8 4.1L8 11.3 4.3 13.3l.8-4.1L2 6.3l4.2-.5z" />,
   stop: <rect x="4" y="4" width="8" height="8" rx="1" />,
+  clock: (
+    <>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="M8 5v3.25l2 1.25" />
+    </>
+  ),
   play: <path d="M5 3.5v9l7-4.5z" />,
   pause: <path d="M5.5 3.5v9M10.5 3.5v9" />,
   queue: <path d="M2.5 4h8M2.5 8h8M2.5 12h5M12.5 10.5l2 1.5-2 1.5" />,

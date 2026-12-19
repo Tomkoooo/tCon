@@ -13,6 +13,7 @@ use super::schedule::{
     RunMode, SchedInput, SchedTask, StreamInput, plan_meta, schedule, schedule_streams,
 };
 use super::usage::UsageGate;
+use super::window;
 use crate::tasks::{self, BoardState, Task, TaskPatch};
 
 /// Starts agents and says which ones have a live terminal.
@@ -101,6 +102,16 @@ pub fn running_ids(state: &BoardState, live: &HashSet<String>) -> Vec<String> {
 
 /// Build the scheduler input from a board.
 pub fn sched_input(state: &BoardState, live: &HashSet<String>, one_shot: bool) -> SchedInput {
+    sched_input_at(state, live, one_shot, window::now())
+}
+
+/// [`sched_input`] at a given wall-clock time (scheduled cards wait outside the window).
+pub fn sched_input_at(
+    state: &BoardState,
+    live: &HashSet<String>,
+    one_shot: bool,
+    now: chrono::NaiveDateTime,
+) -> SchedInput {
     let s = &state.board.settings;
     let tasks: HashMap<String, SchedTask> = state
         .tasks
@@ -114,6 +125,9 @@ pub fn sched_input(state: &BoardState, live: &HashSet<String>, one_shot: bool) -
                     agent: t.agent.clone(),
                     priority: t.priority.clone(),
                     meta: plan_meta(&t.id, &t.depends, &t.sections),
+                    held: (!t.schedule().is_empty())
+                        .then(|| window::waits(s, now))
+                        .flatten(),
                 },
             )
         })
@@ -814,6 +828,36 @@ mod tests {
         f.live.lock().remove(&planner);
         let r = pump(&root, &f, &NullSink, false);
         assert_eq!(r.started, ids);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scheduled_cards_wait_for_their_window() {
+        let root = project();
+        let ids = queue_n(&root, 2, 2);
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                schedule: Some(window::WINDOW.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        // No window yet: only the unscheduled card starts, even with "next only".
+        let r = pump(&root, &fake(), &NullSink, false);
+        assert_eq!(r.started, vec![ids[1].clone()]);
+        assert!(r.waiting[&ids[0]].contains("time window"));
+        assert!(pump(&root, &fake(), &NullSink, true).started.is_empty());
+        // All day: it starts.
+        let mut s = tasks::load(&root).board.settings;
+        s.schedule_start = "00:00".into();
+        s.schedule_end = "00:00".into();
+        tasks::save_settings(&root, s).unwrap();
+        assert_eq!(
+            pump(&root, &fake(), &NullSink, false).started,
+            vec![ids[0].clone()]
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

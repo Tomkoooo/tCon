@@ -312,7 +312,7 @@ pub fn registry() -> Vec<Tool> {
         ),
         tool(
             "queue_add",
-            "Queue tasks for Claude agents and start them as slots free up. position: end | front | priority (default: the board's pickup position).",
+            "Queue tasks for Claude agents and start them as slots free up. position: end | front | priority (default: the board's pickup position). scheduled: only run them inside the board's time window (settings scheduleStart, scheduleEnd, scheduleDays, scheduleGraceMin); agents are told to save and stopped when it closes, and continue next time.",
             Agents,
             Live,
             schema(
@@ -322,6 +322,7 @@ pub fn registry() -> Vec<Tool> {
                         "position",
                         json!({"type": "string", "enum": ["end", "front", "priority"]}),
                     ),
+                    ("scheduled", json!({"type": "boolean"})),
                 ],
                 &["ids"],
             ),

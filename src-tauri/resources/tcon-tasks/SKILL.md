@@ -44,6 +44,7 @@ pane:                   # tCon terminal pane id (managed by tCon, leave as is)
 plan:                   # set by tCon when a plan is approved: plan id, phase, stream (leave as is)
 phase:
 stream:
+schedule:               # "window" or "paused": only runs in the board's time window (set by tCon, leave as is)
 ---
 
 Free-form description / meeting notes from the user.

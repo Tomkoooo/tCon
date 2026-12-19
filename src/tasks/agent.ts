@@ -30,7 +30,8 @@ import { accountEnv } from "../store/accounts";
 import { confirmLimit, handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
 import { create } from "zustand";
-import { planPrompt, resumePrompt, workPrompt } from "./prompts";
+import { planPrompt, resumePrompt, SCHEDULED_NOTE, workPrompt } from "./prompts";
+import { enforceWindow, scheduleOf } from "./scheduled";
 import { taskStreamKey } from "./landingLogic";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
@@ -266,7 +267,21 @@ export async function queuePreview(root: string, state: BoardState): Promise<Que
 const busyKeys = new Set<string>();
 const keyOf = (root: string, id: string) => `${trim(root)}::${id}`;
 
+/** A card the schedule window cut off: its session can continue. */
+const isPaused = (t: Task) => scheduleOf(t) === "paused" && isSessionId(t.session);
+
+/** Continue a cut-off scheduled card; `schedule` is what the card keeps ("" = off the schedule). */
+async function continuePaused(root: string, id: string, why: string, schedule: string): Promise<boolean> {
+  const project = projectForRoot(root);
+  if (!project) return false;
+  const prompt = `${resumePrompt(id, project.rootPath)} ${SCHEDULED_NOTE}`;
+  const ok = await resumeAgent(root, id, why, prompt);
+  if (ok) await useTasks.getState().update(root, id, { schedule });
+  return ok;
+}
+
 async function launch(root: string, task: Task): Promise<boolean> {
+  if (isPaused(task)) return continuePaused(root, task.id, "The schedule window is open", "window");
   const key = keyOf(root, task.id);
   if (busyKeys.has(key)) return false;
   busyKeys.add(key);
@@ -658,6 +673,12 @@ export async function startAgent(root: string, id: string): Promise<void> {
     openAgentTerminal(root, id);
     return;
   }
+  // Started by hand: the schedule window no longer applies to the card.
+  if (isPaused(task)) {
+    await continuePaused(root, id, "Resumed by user", "");
+    return;
+  }
+  if (scheduleOf(task)) await store.update(root, id, { schedule: "" });
   if ((task.agent === "interrupted" || task.agent === "limited") && isSessionId(task.session)) {
     await resumeAgent(root, id, "Resumed by user");
     return;
@@ -670,8 +691,9 @@ export async function startAgent(root: string, id: string): Promise<void> {
   await launch(root, task);
 }
 
-/** Add tasks to the run queue (at the board's pickup position, or `position`) and pump it. */
-export async function enqueue(root: string, ids: string[], position?: string): Promise<void> {
+/** Add tasks to the run queue (at the board's pickup position, or `position`) and pump it.
+ *  `scheduled` cards only run inside the board's time window. */
+export async function enqueue(root: string, ids: string[], position?: string, scheduled = false): Promise<void> {
   root = trim(root);
   const store = useTasks.getState();
   const state = store.boards[root]?.state;
@@ -679,12 +701,23 @@ export async function enqueue(root: string, ids: string[], position?: string): P
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const fresh = ids.filter((id) => {
     const t = byId.get(id);
+    if (scheduled && t && taskStreamKey(t)) {
+      store.setNotice(`${id} belongs to a plan stream; streams can't be scheduled.`, true);
+      return false;
+    }
     return t && t.status !== "done" && !(livePane(t) && ["running", "blocked", "planning"].includes(t.agent));
   });
   if (!fresh.length) return;
   for (const id of fresh) {
-    if (byId.get(id)?.agent !== "queued")
-      await store.update(root, id, { agent: "queued", log: "Queued for a Claude agent" });
+    const t = byId.get(id)!;
+    const schedule = scheduled ? "window" : "";
+    if (t.agent !== "queued")
+      await store.update(root, id, {
+        agent: "queued",
+        schedule,
+        log: scheduled ? "Queued for the schedule window" : "Queued for a Claude agent",
+      });
+    else if (!!scheduleOf(t) !== scheduled) await store.update(root, id, { schedule });
   }
   const cur = useTasks.getState().boards[root]?.state ?? state;
   const order = await tasksApi.insertQueue(
@@ -1241,7 +1274,8 @@ function offerResume(root: string, state: BoardState) {
       continue;
     }
     askedResume.add(key);
-    if (state.board.settings.resumeInterrupted === "auto")
+    // Scheduled cards run unattended: never wait for someone to say resume.
+    if (state.board.settings.resumeInterrupted === "auto" || scheduleOf(t))
       void resumeAgent(root, t.id, "Resumed after an interruption");
     else useTasks.getState().pushPrompt({ root, taskId: t.id, title: t.title, kind: "resume" });
   }
@@ -1313,6 +1347,72 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
     void notifyTask("usageLimit", `${found[0].name} · Claude usage limit`, message);
 }
 
+/** Close an agent's terminal without touching its card (the schedule window closed). */
+function closeAgentPane(task: Task) {
+  const pane = livePane(task);
+  const ws = useWorkspace.getState();
+  const found = pane ? findPane(ws, pane) : null;
+  if (!pane || !found) return;
+  const [project] = found;
+  const others = Object.keys(project.panes).length > 1 || project.editorGroups.some((g) => g.tabs.length);
+  // Closing a project's last terminal closes the project: make Claude exit instead.
+  if (others) ws.closePane(project.id, pane);
+  else void api.ptyWrite(pane, "\x1b\x03\x03").catch(() => {});
+}
+
+async function parkCard(root: string, id: string) {
+  await tasksApi.windowPark(root, id);
+  await useTasks.getState().load(root);
+}
+
+/** A scheduled card that may not run now is queued for its next window instead. */
+async function parkIfOutsideWindow(root: string, task: Task): Promise<boolean> {
+  if (!scheduleOf(task) || (await tasksApi.window(root)).open) return false;
+  closeAgentPane(task);
+  await parkCard(root, task.id);
+  return true;
+}
+
+/** Tell scheduled agents to save when their window closes, then stop them after the grace time. */
+const enforcing = new Set<string>();
+async function enforceSchedule(root: string): Promise<void> {
+  const state = useTasks.getState().boards[root]?.state;
+  if (!state || !projectForRoot(root) || isRemotePath(root) || enforcing.has(root)) return;
+  if (!useWorkspace.getState().loaded) return;
+  enforcing.add(root);
+  const held: string[] = [];
+  try {
+    const parked = await enforceWindow({
+      tasks: state.tasks,
+      live: state.tasks.filter(livePane).map((t) => t.id),
+      steps: (live) => tasksApi.windowSteps(root, live),
+      warn: async (id) => {
+        const t = taskById(root, id);
+        const pane = t && livePane(t);
+        if (!pane || useWorkspace.getState().statuses[pane]?.state === "blocked") return;
+        const { saveMessage } = await tasksApi.window(root);
+        // Enter goes separately: together with a long text Claude takes it as part of a paste.
+        await api.ptyWrite(pane, saveMessage).catch(() => {});
+        await new Promise((r) => window.setTimeout(r, 300));
+        await api.ptyWrite(pane, "\r").catch(() => {});
+      },
+      close: (id) => {
+        const t = taskById(root, id);
+        if (!t) return;
+        // Keep the reaper off the card until it is parked.
+        held.push(keyOf(root, id));
+        busyKeys.add(keyOf(root, id));
+        closeAgentPane(t);
+      },
+      park: (id) => parkCard(root, id),
+    });
+    if (parked) void pumpQueue(root);
+  } finally {
+    for (const k of held) busyKeys.delete(k);
+    enforcing.delete(root);
+  }
+}
+
 /** Continue agents paused by a usage limit (after the reset, or on another account). */
 export async function resumeLimited(root: string, why: string): Promise<void> {
   root = trim(root);
@@ -1320,6 +1420,7 @@ export async function resumeLimited(root: string, why: string): Promise<void> {
   const st = useTasks.getState().boards[root]?.state;
   for (const t of st?.tasks ?? []) {
     if (t.agent !== "limited") continue;
+    if (await parkIfOutsideWindow(root, t)) continue;
     const pane = livePane(t);
     if (pane) {
       // A pane that is still working was never stopped: don't type into its prompt.
@@ -1345,8 +1446,11 @@ async function onAccountSwitch(prevConfig: string | null) {
     if (!st || !project || isRemotePath(root)) continue;
     let moved = false;
     for (const t of st.tasks) {
-      if ((t.agent !== "limited" && t.agent !== "interrupted") || !isSessionId(t.session)) continue;
+      const waiting = t.agent === "queued" && isPaused(t);
+      if ((t.agent !== "limited" && t.agent !== "interrupted" && !waiting) || !isSessionId(t.session)) continue;
       await sessionsApi.copy(prevConfig, newConfig, t.worktree || project.rootPath, t.session).catch(() => false);
+      // Cards waiting for their next window continue there then.
+      if (waiting || (await parkIfOutsideWindow(root, t))) continue;
       const pane = livePane(t);
       if (pane) {
         const ws = useWorkspace.getState();
@@ -1518,7 +1622,8 @@ export function installAgentRuntime(): () => void {
       const t = next.tasks.find((x) => x.id === p.taskId);
       if (!t || t.status !== "todo" || (t.agent !== "idle" && t.agent !== "")) useTasks.getState().dismissPrompt(p.key);
     }
-    void reapDeadAgents(root).then(() => {
+    void reapDeadAgents(root).then(async () => {
+      await enforceSchedule(root);
       const st = useTasks.getState().boards[root]?.state;
       if (st) offerResume(root, st);
       return pumpQueue(root);
@@ -1555,6 +1660,11 @@ export function installAgentRuntime(): () => void {
     if (s.boards !== prev.boards) checkUnblock();
   });
 
+  // Time windows open and close without anything else happening on the board.
+  const clock = window.setInterval(() => {
+    for (const root of boardRoots()) void enforceSchedule(root).then(() => pumpQueue(root));
+  }, 30_000);
+
   // New usage readings (or a reset) can lift or start a hold.
   const offUsage = useAccounts.subscribe((s, prev) => {
     if (s.usage === prev.usage && s.activeId === prev.activeId) return;
@@ -1563,6 +1673,7 @@ export function installAgentRuntime(): () => void {
 
   return () => {
     runtimeInstalled = false;
+    window.clearInterval(clock);
     offUsage();
     offTools();
     offAutoSwitch();

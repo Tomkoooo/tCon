@@ -3,6 +3,7 @@
 When the `tcon` command or the `tcon` MCP tools are available, use them for the run queue, plans and agents, and for creating, moving and commenting on tasks. Edit task files directly only for description and plan text.
 
 - `tcon tasks list --status todo`, `tcon tasks get T-12`, `tcon tasks create "Title"`, `tcon tasks move T-12 review`, `tcon tasks comment T-12 "text"`
+- Scheduled work (less important tasks that should only spend usage at certain hours): `tcon queue add T-12 --scheduled` (tool `queue_add` with `scheduled: true`), and set the window once with `tcon settings set scheduleStart=22:00 scheduleEnd=06:00` (local time of the machine that runs the queue; an end before the start runs overnight; `scheduleDays=[0,1,2,3,4]` limits the start days, 0 = Monday; `scheduleGraceMin=5`). When the window closes tCon tells the agents to save, stops them after the grace time and continues their sessions in the next window. `tcon queue` shows `scheduled`, `scheduleOpen` and `scheduleWaits`. Queueing without `--scheduled` runs a card as soon as there is room. Plan streams can't be scheduled.
 - `tcon dashboard [ROOT...]`: the cross-project overview (counts per column, what needs the user, running agents, attention list, paused/limited state, recent activity), the same data as the app's Dashboard and the web app's home screen
 - `tcon queue add T-12 T-13 [--position end|front|priority]`, `tcon queue`, `tcon queue pause|resume`
 - `tcon plan T-20 T-21` (planner agent), `tcon plan get`, `tcon plan approve <plan id>`

@@ -441,6 +441,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],
       },
       {
+        title: "Scheduled tasks",
+        how: "For work that can wait: set a time window under Board header → Queue → Scheduled tasks run, then use Schedule in the task drawer, Queue for the Time Window on the card menu, or the clock on a queue row. When the window closes agents are told to save, then stopped, and their sessions continue next time. The clock is the machine that runs the queue; a sleeping computer runs nothing.",
+      },
+      {
         title: "Add to queue",
         how: "While the board's agents are busy, the card menu offers Add to Agent Queue and the task drawer Add to queue, so the task waits its turn. Remove it with Remove from Agent Queue or the ✕ in the Queue panel.",
       },

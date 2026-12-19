@@ -8,7 +8,13 @@
 export interface PromptTask {
   id: string;
   title: string;
+  /** frontmatter keys; `schedule` marks a scheduled card */
+  extra?: [string, string][];
 }
+
+/** Added to the work and resume prompts of a scheduled card. */
+export const SCHEDULED_NOTE =
+  "This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current.";
 export interface PromptWorktree {
   path: string;
   branch: string;
@@ -25,9 +31,10 @@ export function workPrompt(task: PromptTask, root: string, wt?: PromptWorktree):
   const where = wt
     ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
     : `The task file is ${root}/.tcon/tasks/${id}.md.`;
+  const note = task.extra?.some(([k, v]) => k === "schedule" && v) ? SCHEDULED_NOTE : "";
   return oneLine(`
     Work on tCon task ${id} ("${oneLine(task.title)}") with the tcon-tasks skill: read ${proto(root, "work.md")} and follow it. ${where}
-    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here.
+    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here. ${note}
   `);
 }
 

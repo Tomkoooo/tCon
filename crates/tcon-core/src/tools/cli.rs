@@ -43,7 +43,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon tasks delete ID --confirm ID
   tcon dashboard [ROOT...]                 counts, needs-you list and attention across projects
   tcon queue [get]                         the run queue and what runs now
-  tcon queue add ID... [--position end|front|priority]
+  tcon queue add ID... [--position end|front|priority] [--scheduled]
   tcon queue remove ID...    tcon queue reorder ID...
   tcon queue pause | resume | stop-after-current
   tcon plan ID...                          start the planner on tasks
@@ -79,7 +79,7 @@ struct Parsed {
     opts: HashMap<String, String>,
 }
 
-const FLAGS: &[&str] = &["json", "open", "sizes", "help", "by-name"];
+const FLAGS: &[&str] = &["json", "open", "sizes", "help", "by-name", "scheduled"];
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut pos, mut opts) = (vec![], HashMap::new());
@@ -205,6 +205,9 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("ids", json!(rest(2)));
             if let Some(v) = opt("position") {
                 set("position", json!(v));
+            }
+            if p.opts.contains_key("scheduled") {
+                set("scheduled", json!(true));
             }
             "queue_add"
         }

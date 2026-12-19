@@ -2,6 +2,7 @@
 import { invoke } from "../transport";
 import { isRemotePath } from "../remote/paths";
 import type { DashProject, Overview, Thresholds } from "./overview";
+import type { WindowStep } from "./scheduled.ts";
 import type { Board, BoardSettings, BoardState, BulkOp, Task, TaskPatch } from "./types";
 
 /** The triage lines of a task's `## Plan` (engine: `agent::schedule::plan_meta`). */
@@ -153,6 +154,12 @@ export const tasksApi = {
       paused,
       oneShot,
     }),
+  /** The board's schedule window right now, and what a cut-off agent is told. */
+  window: (root: string) =>
+    invoke<{ open: boolean; waits: string | null; saveMessage: string }>("agent_window", { root }),
+  /** What to do about scheduled agents whose window closed (`live` = ids with a terminal). */
+  windowSteps: (root: string, live: string[]) => invoke<WindowStep[]>("agent_window_steps", { root, live }),
+  windowPark: (root: string, id: string) => invoke<void>("agent_window_park", { root, id }),
   /** Plan triage lines of the given tasks, in the same order. */
   planMeta: (tasks: Pick<Task, "id" | "depends" | "sections">[]) =>
     invoke<PlanMeta[]>("agent_plan_meta", {

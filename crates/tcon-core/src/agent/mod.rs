@@ -13,6 +13,7 @@
 //! - [`memory`]: the memory guard that keeps small hosts from starting agents into swap.
 //! - [`usage`]: holds the queue while the usage reserve is exceeded.
 //! - [`schedule`]: which queued tasks start now (run modes, dependencies, file conflicts, streams).
+//! - [`window`]: scheduled cards, the board's time window and what happens when it closes.
 pub mod accounts;
 pub mod budget;
 pub mod limit_machine;
@@ -26,3 +27,4 @@ pub mod review;
 pub mod schedule;
 pub mod ship;
 pub mod usage;
+pub mod window;

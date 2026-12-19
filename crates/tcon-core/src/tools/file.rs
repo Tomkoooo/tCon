@@ -307,7 +307,18 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|t| ["running", "blocked", "planning"].contains(&t.agent.as_str()))
                 .map(summary)
                 .collect();
+            let s = &st.board.settings;
+            let now = crate::agent::window::now();
+            let scheduled: Vec<&str> = st
+                .tasks
+                .iter()
+                .filter(|t| !t.schedule().is_empty() && t.agent == "queued")
+                .map(|t| t.id.as_str())
+                .collect();
             Ok(json!({
+                "scheduled": scheduled,
+                "scheduleOpen": crate::agent::window::open_at(s, now),
+                "scheduleWaits": crate::agent::window::waits(s, now),
                 "queue": st.board.run_queue,
                 "batch": st.board.batch,
                 "paused": st.board.settings.paused,

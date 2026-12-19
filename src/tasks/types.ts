@@ -84,6 +84,13 @@ export interface BoardSettings {
   /** start the ship agent once no card is in progress or in review */
   shipRequested: boolean;
   shared: boolean;
+  /** time window of scheduled cards, "HH:MM" local time of the machine that runs the queue ("" = none) */
+  scheduleStart: string;
+  scheduleEnd: string;
+  /** days the window starts on, 0 = Monday; [] = every day */
+  scheduleDays: number[];
+  /** minutes an agent gets to save after the window closes */
+  scheduleGraceMin: number;
 }
 
 export const DEFAULT_SETTINGS: BoardSettings = {
@@ -112,6 +119,10 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   shipAfterReview: false,
   shipRequested: false,
   shared: false,
+  scheduleStart: "",
+  scheduleEnd: "",
+  scheduleDays: [],
+  scheduleGraceMin: 5,
 };
 
 export interface Board {
@@ -151,6 +162,8 @@ export interface TaskPatch {
   pr?: string;
   /** `plan` / `phase` / `stream` frontmatter keys (a "" value removes the key) */
   planKeys?: [string, string][];
+  /** `schedule:` key of a scheduled card ("" removes it) */
+  schedule?: string;
   /** line appended to "## Progress log" */
   log?: string;
 }

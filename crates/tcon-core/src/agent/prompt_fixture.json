@@ -67,5 +67,19 @@
     ],
     "root": "/work/my proj",
     "expected": "Continue tCon task T-9: check its ## Progress log in /work/my proj/.tcon/tasks/T-9.md and the git state, then carry on with the protocol you were following."
+  },
+  {
+    "name": "work, scheduled",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-7",
+        "title": "Fix the  login\n redirect \"loop\"",
+        "schedule": "window",
+        "extra": [["schedule", "window"]]
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Work on tCon task T-7 (\"Fix the login redirect \"loop\"\") with the tcon-tasks skill: read /work/my proj/.tcon/protocol/work.md and follow it. The task file is /work/my proj/.tcon/tasks/T-7.md. Commit message prefix: \"T-7:\". If you need a decision from me, set agent: blocked and ask me here. This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current."
   }
 ]

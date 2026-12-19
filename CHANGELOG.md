@@ -9,6 +9,10 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- Scheduled tasks: set a time window (days and hours) and queue less important tasks for it. When the window
+  closes, agents are told to commit and note their progress, then stopped; the same sessions continue in the
+  next window. Agents use `tcon queue add --scheduled`. A project on a host follows the host's clock (update
+  the host too).
 - Start review on the Review column: one run that checks every finished card, sends failures back to Todo
   and keeps going, including cards that arrive meanwhile, until each is Done or sent back. Agents start it
   with `tcon review start`.

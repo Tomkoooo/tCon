@@ -24,6 +24,20 @@ Choose one:
 Add a task with the picker below the list. Remove one with ✕. Drag to reorder. A task that depends on others (`Depends:` in its plan) waits for them.
 **Stop after current** lets running agents finish and starts no more.
 
+## Scheduled tasks
+
+Work that matters less can wait for hours when you don't need your Claude limits yourself.
+
+1. In the queue panel set **Scheduled tasks run** to a start and end time (24-hour). An end before the start runs overnight. **On** picks the days the window starts.
+2. Queue a task for it: **Schedule** in the task drawer, **Queue for the Time Window** in the card menu, or the clock button on a queue row. Agents use `tcon queue add T-12 --scheduled`.
+
+Inside the window scheduled tasks start like any queued task: agent limit, dependencies and usage reserve all apply.
+When the window closes, tCon tells their agents to commit and note their progress, stops them after **Time to save at the end**, and puts them at the front of the queue. In the next window the same Claude session continues. **Continue now** (▶ on the row) takes a card off the schedule.
+
+The window uses the clock of the machine that runs the queue: your computer for a local project, the host for a project on a host.
+A sleeping or switched-off machine runs nothing, and a window it slept through is skipped. While scheduled tasks wait, **Keep this computer awake** stops idle sleep, but not a closed lid. For unattended nights, use a host.
+Tasks of plan streams can't be scheduled.
+
 ## Usage reserve
 
 Set **Usage reserve** for the 5-hour or weekly limit to keep a share of your budget free for yourself.
