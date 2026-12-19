@@ -857,8 +857,9 @@ export function hasAgentChat(task: Task): boolean {
 
 const closing = new Set<string>();
 /** Close an agent's pane once Claude has finished its turn. Waits (up to ~3 min) while Claude
- *  is still working or while you're looking at the terminal; never closes a project's last one. */
-function closeWhenFinished(paneId: string, stillFinished: () => boolean) {
+ *  is still working or while you're looking at the terminal (unless `evenWatched`: review and
+ *  ship agents, and tasks a review moved to Done); never closes a project's last one. */
+function closeWhenFinished(paneId: string, stillFinished: () => boolean, evenWatched = false) {
   if (closing.has(paneId)) return;
   closing.add(paneId);
   let tries = 0;
@@ -872,7 +873,7 @@ function closeWhenFinished(paneId: string, stillFinished: () => boolean) {
       ws.activeProjectId === project.id && project.activeTerminalTabId === tab?.id && !project.panelHidden;
     const working = !pane.exited && ws.statuses[paneId]?.state === "working";
     const others = Object.keys(project.panes).length > 1 || project.editorGroups.some((g) => g.tabs.length);
-    if (others && !watching && !working) {
+    if (others && (evenWatched || !watching) && !working) {
       closing.delete(paneId);
       ws.closePane(project.id, paneId);
       return;
@@ -891,7 +892,8 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
     const was = before.get(t.id);
     if (!was || !t.paneId) continue;
     const pane = t.paneId;
-    if (t.agent === "done" && was.agent !== "done") {
+    const landed = was.status === "review" && t.status === "done";
+    if (t.agent === "done" && (was.agent !== "done" || landed)) {
       // A stream's session carries on with its next card: keep the terminal then.
       closeWhenFinished(
         pane,
@@ -902,6 +904,7 @@ function closeFinishedAgents(root: string, prev: BoardState, next: BoardState) {
             .boards[root]?.state?.tasks.some(
               (x) => x.id !== t.id && x.paneId === pane && (x.agent === "running" || x.agent === "blocked"),
             ),
+        landed || t.labels.includes("review-agent"),
       );
     } else if (was.agent === "planning" && t.agent !== "planning") {
       // One planner can plan several tasks: close it when none of them is still planning.

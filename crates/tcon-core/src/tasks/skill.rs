@@ -19,6 +19,10 @@ pub const SKILL_FILES: &[(&str, &str)] = &[
         include_str!("../../../../src-tauri/resources/tcon-tasks/triage.md"),
     ),
     (
+        "ship-agent.md",
+        include_str!("../../../../src-tauri/resources/tcon-tasks/ship-agent.md"),
+    ),
+    (
         "review-agent.md",
         include_str!("../../../../src-tauri/resources/tcon-tasks/review-agent.md"),
     ),

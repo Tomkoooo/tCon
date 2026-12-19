@@ -445,6 +445,30 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
                   <Toggle checked={s.reviewAutoFix} onChange={(v) => save({ reviewAutoFix: v })} />
                 </>
               )}
+              <span
+                className="tkq-label"
+                title="How many times a task may fail review before tCon blocks it for you instead of sending it round again"
+              >
+                Review rounds
+              </span>
+              <Select
+                ariaLabel="Review rounds"
+                value={String(s.reviewRounds)}
+                onChange={(v) => save({ reviewRounds: Number(v) })}
+              >
+                {[1, 2, 3, 4, 5, 8, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+              <span
+                className="tkq-label"
+                title="After reviewed work lands and no card is left in progress or in review, a ship agent runs all checks on the base branch and follows GitHub. It never pushes, merges or releases by itself."
+              >
+                Ship after review
+              </span>
+              <Toggle checked={s.shipAfterReview} onChange={(v) => save({ shipAfterReview: v })} />
             </>
           }
         </div>

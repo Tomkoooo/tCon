@@ -15,8 +15,8 @@ import { notifyTask } from "../notify";
 import type { BoardSettings, BoardState, Task } from "./types";
 import {
   FIX_LABEL,
-  MAX_AUTO_REVIEWS,
   REVIEW_LABEL,
+  SHIP_LABEL,
   VERIFIED_LABEL,
   isPrOpen,
   isReviewCard,
@@ -26,15 +26,18 @@ import {
   isWorkBranch,
   reviewCandidates,
   reviewCapped,
+  reviewRound,
+  shipReady,
+  workPending,
   type ReviewInfo,
 } from "./reviewSelect";
+import { cleanShipped, startShip } from "./ship";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 const note = (text: string, error = false) => useTasks.getState().setNotice(text, error);
 
 export {
   FIX_LABEL,
-  MAX_AUTO_REVIEWS,
   PR_OPEN_LABEL,
   REVIEW_LABEL,
   VERIFIED_LABEL,
@@ -57,7 +60,7 @@ export function buildReviewPrompt(
   info: ReviewInfo,
   tasks: Task[],
   conflicts: [string, string][],
-  s: Pick<BoardSettings, "reviewAutoFix" | "reviewTarget">,
+  s: Pick<BoardSettings, "reviewAutoFix" | "reviewRun" | "reviewRounds" | "reviewTarget">,
 ): string {
   return reviewPrompt({
     cardId: card.id,
@@ -67,7 +70,8 @@ export function buildReviewPrompt(
     base: info.base,
     tasks: tasks.map((t) => ({ id: t.id, title: t.title, branch: t.branch })),
     conflicts,
-    autoFix: s.reviewAutoFix,
+    autoFix: s.reviewAutoFix || s.reviewRun,
+    rounds: s.reviewRounds,
     target: s.reviewTarget,
     fixLabel: FIX_LABEL,
     verifiedLabel: VERIFIED_LABEL,
@@ -195,6 +199,9 @@ export async function landReview(root: string, id: string): Promise<boolean> {
       });
       void warnAboutCi(root);
     }
+    const s = useTasks.getState().boards[root]?.state?.board.settings;
+    if (s?.shipAfterReview && !card.labels.includes(SHIP_LABEL))
+      await useTasks.getState().saveSettings(root, { shipRequested: true });
     note(`${id}: ${msg || "landed"}`);
     return true;
   } finally {
@@ -245,7 +252,7 @@ async function wakeWaiting(root: string, state: BoardState) {
         root,
         deps.map((d) => d!.id),
         deps.map((d) => d!.branch).filter(Boolean),
-        VERIFIED_LABEL,
+        card.labels.includes(SHIP_LABEL),
       );
       await resumeAgent(root, card.id, "Fixes arrived", prompt);
     } finally {
@@ -254,7 +261,7 @@ async function wakeWaiting(root: string, state: BoardState) {
   }
 }
 
-let autoTimer = 0;
+const autoTimers = new Map<string, number>();
 const warned = new Set<string>();
 
 /** Tell the user once per task when the loop guard keeps auto mode from integrating it again. */
@@ -264,58 +271,81 @@ function warnCapped(root: string, state: BoardState) {
   fresh.forEach((t) => warned.add(`${root}::${t.id}`));
   const ids = fresh.map((t) => t.id).join(", ");
   note(
-    `${ids}: already reviewed ${MAX_AUTO_REVIEWS}× without landing — auto review skips ${fresh.length === 1 ? "it" : "them"}. Use Integrate to try again.`,
+    `${ids}: already reviewed ${state.board.settings.reviewRounds}× without landing — auto review skips ${fresh.length === 1 ? "it" : "them"}. Use Integrate to try again.`,
     true,
   );
 }
 let installed = false;
 
-/** Hooks into the board: starts fixes, wakes waiting review agents, lands verified work and
- *  (mode "auto") starts a review agent when tasks arrive in Review. Call once (TasksHost). */
+/** Fix and put-back tasks that entered Todo: queue them; past the round limit, block them. */
+function queueFixes(root: string, prev: BoardState, next: BoardState) {
+  const s = next.board.settings;
+  if (!s.reviewAutoFix && !s.reviewRun) return;
+  const runStarted = s.reviewRun && !prev.board.settings.reviewRun;
+  const before = new Map(prev.tasks.map((t) => [t.id, t.status]));
+  const due = next.tasks.filter(
+    (t) =>
+      t.labels.includes(FIX_LABEL) &&
+      t.status === "todo" &&
+      (runStarted || before.get(t.id) !== "todo") &&
+      (t.agent === "idle" || !t.agent),
+  );
+  for (const t of due.filter((t) => reviewRound(t) >= s.reviewRounds))
+    void useTasks.getState().update(root, t.id, {
+      agent: "blocked",
+      log: `Blocked — failed review ${reviewRound(t)} times; start it by hand to try again`,
+    });
+  const ids = due.filter((t) => reviewRound(t) < s.reviewRounds).map((t) => t.id);
+  if (ids.length) void enqueue(root, ids);
+}
+
+/** Lands verified work and starts the next review agent (mode "auto" or a review run). */
+function driveReview(root: string, prev: BoardState | null | undefined, next: BoardState) {
+  const s = next.board.settings;
+  for (const t of next.tasks)
+    if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+  if ((!prev && !s.reviewRun) || openReviewCard(next) || s.paused) return;
+  warnCapped(root, next);
+  if (!reviewCandidates(next, { auto: true }).length) {
+    if (s.reviewRun && !workPending(next)) void useTasks.getState().saveSettings(root, { reviewRun: false });
+    return;
+  }
+  // A short pause so tasks finishing together share one integration; none for "Start review".
+  const delay = s.reviewRun && !prev?.board.settings.reviewRun ? 0 : 20000;
+  window.clearTimeout(autoTimers.get(root));
+  autoTimers.set(
+    root,
+    window.setTimeout(() => {
+      const st = useTasks.getState().boards[root]?.state;
+      if (!st || openReviewCard(st)) return;
+      if (st.board.settings.reviewMode !== "auto" && !st.board.settings.reviewRun) return;
+      const ids = reviewCandidates(st, { auto: true }).map((t) => t.id);
+      if (ids.length) void startReview(root, ids);
+    }, delay),
+  );
+}
+
+/** Hooks into the board: starts fixes, wakes waiting review agents, lands verified work, starts
+ *  review agents (mode "auto" or a review run) and the ship agent. Call once (TasksHost). */
 export function installReviewRuntime(): () => void {
   if (installed) return () => {};
   installed = true;
   const off = onBoardLoaded((root, prev, next) => {
     if (!projectForRoot(root)) return;
     const s = next.board.settings;
-    const before = new Map((prev?.tasks ?? []).map((t) => [t.id, t.status]));
-    if (prev && s.reviewAutoFix) {
-      const fixes = next.tasks.filter(
-        (t) =>
-          t.labels.includes(FIX_LABEL) &&
-          t.status === "todo" &&
-          before.get(t.id) !== "todo" &&
-          (t.agent === "idle" || !t.agent),
-      );
-      if (fixes.length)
-        void enqueue(
-          root,
-          fixes.map((t) => t.id),
-        );
-    }
+    if (prev) queueFixes(root, prev, next);
     void wakeWaiting(root, next);
-    if (s.reviewMode === "auto") {
-      for (const t of next.tasks)
-        if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
-      if (prev && !openReviewCard(next) && !s.paused) {
-        warnCapped(root, next);
-        const cands = reviewCandidates(next, { auto: true });
-        if (cands.length) {
-          window.clearTimeout(autoTimer);
-          // A short pause so tasks finishing together share one integration.
-          autoTimer = window.setTimeout(() => {
-            const st = useTasks.getState().boards[root]?.state;
-            if (!st || st.board.settings.reviewMode !== "auto" || openReviewCard(st)) return;
-            const ids = reviewCandidates(st, { auto: true }).map((t) => t.id);
-            if (ids.length) void startReview(root, ids);
-          }, 20000);
-        }
-      }
-    }
+    void cleanShipped(root, next);
+    // A ship agent was asked for explicitly: its verified fixes land in any mode.
+    for (const t of next.tasks)
+      if (t.labels.includes(SHIP_LABEL) && isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done")
+        void landReview(root, t.id);
+    if (s.shipRequested && !s.paused && shipReady(next)) void startShip(root);
+    else if (s.reviewMode === "auto" || s.reviewRun) driveReview(root, prev, next);
   });
   return () => {
     installed = false;
     off();
-    window.clearTimeout(autoTimer);
+    autoTimers.forEach((t) => window.clearTimeout(t));
   };
 }

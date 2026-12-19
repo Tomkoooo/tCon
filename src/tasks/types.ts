@@ -75,6 +75,14 @@ export interface BoardSettings {
   reviewTarget: "branch" | "push-main";
   /** fix tasks created by the review agent start without asking */
   reviewAutoFix: boolean;
+  /** how many times a task may fail review before it is blocked for the user */
+  reviewRounds: number;
+  /** a one-off review run ("Start review"): acts like `auto` until nothing is left to review */
+  reviewRun: boolean;
+  /** landing reviewed work requests the ship agent */
+  shipAfterReview: boolean;
+  /** start the ship agent once no card is in progress or in review */
+  shipRequested: boolean;
   shared: boolean;
 }
 
@@ -99,6 +107,10 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   reviewMode: "off",
   reviewTarget: "branch",
   reviewAutoFix: false,
+  reviewRounds: 3,
+  reviewRun: false,
+  shipAfterReview: false,
+  shipRequested: false,
   shared: false,
 };
 

@@ -7,6 +7,7 @@
 //! - [`restore`]: which interrupted agents resume after a restart.
 //! - [`model`]: the Claude model setting for host agents.
 //! - [`review`]: the review agent (integrate, verify, land).
+//! - [`ship`]: review runs, the round limit and the ship agent.
 //! - [`plans`]: the streams of approved plans.
 //! - [`pump`]: starts what the scheduler allows, through a launcher (tmux on the host).
 //! - [`memory`]: the memory guard that keeps small hosts from starting agents into swap.
@@ -23,4 +24,5 @@ pub mod pump;
 pub mod restore;
 pub mod review;
 pub mod schedule;
+pub mod ship;
 pub mod usage;

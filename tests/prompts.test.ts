@@ -37,6 +37,7 @@ test("review prompt: facts, flags and a length budget", () => {
       { id: "T-2", title: "b", branch: "tcon/T-2" },
     ],
     conflicts: [["tcon/T-2", "CONFLICT in a.ts"]] as [string, string][],
+    rounds: 3,
     autoFix: true,
     target: "push-main",
     fixLabel: "review-fix",
@@ -57,7 +58,9 @@ test("review prompt: facts, flags and a length budget", () => {
     "push to base",
   ])
     assert.ok(p.includes(s), s);
-  assert.ok(reviewPrompt({ ...input, autoFix: false, target: "pr", conflicts: [] }).includes("pull request"));
+  assert.ok(
+    reviewPrompt({ ...input, rounds: 3, autoFix: false, target: "pr", conflicts: [] }).includes("pull request"),
+  );
 });
 
 test("resume prompts are one short line", () => {

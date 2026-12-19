@@ -441,6 +441,7 @@ mod tests {
             "work.md",
             "triage.md",
             "review-agent.md",
+            "ship-agent.md",
             "create-tasks.md",
             "manage-queue.md",
         ] {

@@ -837,9 +837,7 @@ pub fn integrate_prepare(
     branches: &[String],
     stamp: &str,
 ) -> Result<Integration, String> {
-    if branches.is_empty() {
-        return Err("Nothing to integrate.".into());
-    }
+    // No branches: a clean worktree of the base branch (the ship agent).
     for b in branches {
         valid_branch(b)?;
     }
@@ -1030,7 +1028,6 @@ mod tests {
             );
             branches.push(wt.branch);
         }
-        assert!(integrate_prepare(&home, &root, &[], "x").is_err());
         assert!(integrate_prepare(&home, &root, &["main".into()], "x").is_err());
         let info = integrate_prepare(&home, &root, &branches, "20261128").unwrap();
         assert_eq!(info.branch, "tcon/integration-20261128");

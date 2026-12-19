@@ -431,6 +431,20 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "review_start",
+            "Start a review run: the review agent takes every Review card, sends failures back to Todo and keeps going until each is Done. stop=true ends the run.",
+            Agents,
+            File,
+            schema(vec![("stop", json!({"type": "boolean"}))], &[]),
+        ),
+        tool(
+            "ship_start",
+            "Request the ship agent: once no card is in progress or in review it checks everything together and follows it on GitHub. stop=true withdraws the request.",
+            Agents,
+            File,
+            schema(vec![("stop", json!({"type": "boolean"}))], &[]),
+        ),
+        tool(
             "worktrees_list",
             "tCon worktrees and tcon/* branches of a project with merged state and size.",
             Read,

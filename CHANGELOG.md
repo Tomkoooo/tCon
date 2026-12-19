@@ -9,12 +9,24 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- Start review on the Review column: one run that checks every finished card, sends failures back to Todo
+  and keeps going, including cards that arrive meanwhile, until each is Done or sent back. Agents start it
+  with `tcon review start`.
+- Ship agent: once no card is in progress or in review, it checks everything together and follows GitHub
+  (Ship on the Done column, `tcon ship`, or the Ship after review setting). It never pushes or releases by itself.
+- Review rounds setting (default 3): a task that keeps failing review is blocked for you.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
+### Changed
+
+- The review agent checks each task against its own text, tries the change and adds tests, not only the diff.
+- Review and ship agent terminals, and those of cards a review moved to Done, close even while you're viewing them.
+
 ### Fixed
 
+- Tasks the review agent sends back to Todo are now restarted automatically like its fix tasks.
 - Sessions moved to another Claude account no longer stop at "This session belongs to another account".
   With two or more accounts they continue on the new one, so automatic account switching works unattended
   again. Restart terminals that are already open to pick this up.

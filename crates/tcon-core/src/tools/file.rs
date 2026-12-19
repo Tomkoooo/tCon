@@ -344,6 +344,21 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             let board = tasks::save_settings(&root, next).map_err(fail)?;
             serde_json::to_value(board.settings).map_err(|e| fail(e.to_string()))
         }
+        "review_start" | "ship_start" => {
+            let on = args["stop"].as_bool() != Some(true);
+            let mut s = tasks::load(&root).board.settings;
+            if name == "review_start" {
+                s.review_run = on;
+            } else {
+                s.ship_requested = on;
+            }
+            let board = tasks::save_settings(&root, s).map_err(fail)?;
+            Ok(json!({
+                "reviewRun": board.settings.review_run,
+                "shipRequested": board.settings.ship_requested,
+                "note": "tCon (the app with this project open, or the host) starts the agent",
+            }))
+        }
         "worktrees_list" => {
             let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
             let sizes = args["sizes"].as_bool().unwrap_or(false);

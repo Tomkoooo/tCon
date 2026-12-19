@@ -10,6 +10,9 @@ use serde_json::json;
 
 use super::prompt::{one_line, proto, trim_root};
 use super::pump::EventSink;
+use super::ship::{
+    clean_shipped, end_run_if_done, queue_fixes, request_ship_after_review, start_ship_if_due,
+};
 use crate::agent_worktree::Integration;
 use crate::tasks::{self, BoardState, Task, TaskPatch};
 
@@ -18,8 +21,8 @@ pub const VERIFIED_LABEL: &str = "verified";
 pub const FIX_LABEL: &str = "review-fix";
 /// A verified review card whose pull request is open stays in Review until it merges.
 pub const PR_OPEN_LABEL: &str = "pr-open";
-/// Auto mode never puts a task into more review cards than this (loop guard).
-pub const MAX_AUTO_REVIEWS: usize = 2;
+/// The ship agent's card carries this next to [`REVIEW_LABEL`].
+pub const SHIP_LABEL: &str = "ship-agent";
 /// Tasks that arrive in Review within this time share one integration.
 pub const AUTO_DELAY_MS: i64 = 20_000;
 
@@ -133,9 +136,10 @@ fn integrable(t: &Task, state: &BoardState) -> bool {
 
 /// Review tasks the review agent can pick up: own branch, agent finished, not part of an open
 /// review card. With `auto`, also skip tasks a card already verified and tasks that were in
-/// [`MAX_AUTO_REVIEWS`] cards (re-reviewing is the user's call).
+/// `reviewRounds` cards (re-reviewing is the user's call).
 pub fn review_candidates(state: &BoardState, auto: bool) -> Vec<&Task> {
     let hist = review_history(state);
+    let rounds = state.board.settings.review_rounds as usize;
     state
         .tasks
         .iter()
@@ -146,7 +150,7 @@ pub fn review_candidates(state: &BoardState, auto: bool) -> Vec<&Task> {
             match hist.get(&t.id) {
                 None => true,
                 Some(h) if h.open => false,
-                Some(h) => !auto || (!h.verified && h.cards < MAX_AUTO_REVIEWS),
+                Some(h) => !auto || (!h.verified && h.cards < rounds),
             }
         })
         .collect()
@@ -164,6 +168,7 @@ pub fn open_review_card(state: &BoardState) -> bool {
 // ---------------- prompts ----------------
 
 /// Port of `reviewPrompt` in `src/tasks/prompts.ts`.
+#[allow(clippy::too_many_arguments)]
 pub fn build_review_prompt(
     card_id: &str,
     root: &str,
@@ -172,6 +177,7 @@ pub fn build_review_prompt(
     conflicts: &[(String, String)],
     auto_fix: bool,
     target: &str,
+    rounds: u32,
 ) -> String {
     let root = trim_root(root);
     let list = tasks
@@ -199,7 +205,7 @@ pub fn build_review_prompt(
     You are the tCon review agent, card {card_id}. Use the tcon-tasks skill: read {proto} and follow it.
     Tasks: {list}. Integration worktree {wt} on {branch} (from {base}). {conflict_text}
     Card file (not in this worktree): {root}/.tcon/tasks/{card_id}.md. Fix tasks get the label {FIX_LABEL}; verified result gets the label {VERIFIED_LABEL}.
-    {fix} Land via {via}; you never push.
+    {fix} A task may fail review {rounds} times at most. Land via {via}; you never push.
   "#,
         proto = proto(root, "review-agent.md"),
         wt = info.worktree,
@@ -224,6 +230,7 @@ pub fn build_fixes_back_prompt(
     root: &str,
     fix_ids: &[String],
     branches: &[String],
+    ship: bool,
 ) -> String {
     let root = trim_root(root);
     let branches = if branches.is_empty() {
@@ -233,11 +240,19 @@ pub fn build_fixes_back_prompt(
     };
     one_line(&format!(
         r#"
-    The fixes you asked for ({}) are back in Review. Continue as review agent {card_id}: merge {branches} into the integration branch
-    (git merge --no-ff), rerun the checks and continue with step 2 of {}; finish with the "{VERIFIED_LABEL}" label. Card: {root}/.tcon/tasks/{card_id}.md.
+    The fixes you asked for ({}) are back in Review. Continue as {role} agent {card_id}: merge {branches} into the integration branch
+    (git merge --no-ff), rerun the checks and continue with {}; finish as it says. Card: {root}/.tcon/tasks/{card_id}.md.
   "#,
         fix_ids.join(", "),
-        proto(root, "review-agent.md"),
+        proto(
+            root,
+            if ship {
+                "ship-agent.md"
+            } else {
+                "review-agent.md"
+            }
+        ),
+        role = if ship { "ship" } else { "review" },
     ))
 }
 
@@ -376,8 +391,9 @@ pub fn start_review(
         &parse_review_info(&fresh),
         &picked,
         &info.conflicts,
-        s.review_auto_fix,
+        s.review_auto_fix || s.review_run,
         &s.review_target,
+        s.review_rounds,
     );
     let log = format!("Review agent started for {id_list}");
     if let Err(e) = ops.start_custom(root, &fresh.id, &info.path, &prompt, &log) {
@@ -520,6 +536,9 @@ pub fn land_review(
             },
         )?;
     }
+    if !card.labels.iter().any(|l| l == SHIP_LABEL) {
+        request_ship_after_review(root);
+    }
     sink.emit(
         "review.landed",
         json!({ "root": root, "id": id, "message": msg }),
@@ -565,6 +584,7 @@ pub fn wake_waiting(root: &str, ops: &dyn ReviewOps) -> Vec<String> {
                 .filter(|d| !d.branch.is_empty())
                 .map(|d| d.branch.clone())
                 .collect::<Vec<_>>(),
+            card.labels.iter().any(|l| l == SHIP_LABEL),
         );
         if ops.resume(root, &card.id, &prompt).is_ok() {
             woken.push(card.id.clone());
@@ -579,10 +599,11 @@ pub struct ReviewReport {
     pub woken: Vec<String>,
     pub landed: Vec<String>,
     pub started: Option<String>,
+    pub shipped: Option<String>,
 }
 
 /// Drives the review agent from the board: queues fix tasks, wakes waiting agents and, in mode
-/// `auto`, lands verified work and starts a review agent when tasks arrive in Review.
+/// `auto` or during a review run, lands verified work and starts a review agent when tasks arrive in Review.
 #[derive(Default)]
 pub struct ReviewDriver {
     /// Per project: the candidates seen last tick and since when (so tasks finishing together
@@ -605,30 +626,26 @@ impl ReviewDriver {
             return rep;
         }
         let s = &state.board.settings;
-        if s.review_auto_fix {
-            for t in state.tasks.iter().filter(|t| {
-                t.labels.iter().any(|l| l == FIX_LABEL)
-                    && t.status == "todo"
-                    && (t.agent == "idle" || t.agent.is_empty())
-            }) {
-                if tasks::update(
-                    root,
-                    &t.id,
-                    TaskPatch {
-                        agent: Some("queued".into()),
-                        log: Some("Queued by the review agent's auto-fix setting".into()),
-                        ..Default::default()
-                    },
-                )
-                .is_ok()
-                {
-                    rep.fixes_queued.push(t.id.clone());
-                }
-            }
+        if s.review_auto_fix || s.review_run {
+            rep.fixes_queued = queue_fixes(root, &state);
         }
         rep.woken = wake_waiting(root, ops);
-        if s.review_mode != "auto" {
+        clean_shipped(root, ops);
+        // A ship agent was asked for explicitly: its verified fixes land in any mode.
+        for t in &state.tasks {
+            if t.labels.iter().any(|l| l == SHIP_LABEL)
+                && is_verified(t)
+                && !is_pr_open(t)
+                && t.agent == "done"
+                && t.status != "done"
+                && matches!(land_review(root, &t.id, ops, sink), Ok(true))
+            {
+                rep.landed.push(t.id.clone());
+            }
+        }
+        if s.review_mode != "auto" && !s.review_run {
             self.seen.lock().remove(root);
+            rep.shipped = start_ship_if_due(root, ops, stamp, sink);
             return rep;
         }
         for t in &state.tasks {
@@ -646,12 +663,17 @@ impl ReviewDriver {
             self.seen.lock().remove(root);
             return rep;
         }
+        rep.shipped = start_ship_if_due(root, ops, stamp, sink);
+        if rep.shipped.is_some() {
+            return rep;
+        }
         let ids: Vec<String> = review_candidates(&state, true)
             .iter()
             .map(|t| t.id.clone())
             .collect();
         if ids.is_empty() {
             self.seen.lock().remove(root);
+            end_run_if_done(root, &state);
             return rep;
         }
         let since = {
@@ -730,7 +752,10 @@ mod tests {
             _: &str,
         ) -> Result<(), String> {
             self.log(format!("start {id} {cwd}"));
-            assert!(prompt.contains("You are the tCon review agent"));
+            assert!(
+                prompt.contains("You are the tCon review agent")
+                    || prompt.contains("You are the tCon ship agent")
+            );
             tasks::update(
                 root,
                 id,
@@ -918,10 +943,10 @@ mod tests {
     }
 
     #[test]
-    fn auto_mode_skips_tasks_reviewed_twice_and_manual_mode_never_starts() {
+    fn auto_mode_skips_tasks_reviewed_to_the_limit_and_manual_mode_never_starts() {
         let root = project();
         let a = finished_task(&root, "a");
-        for n in 0..MAX_AUTO_REVIEWS {
+        for n in 0..3 {
             let c = tasks::create(&root, "old", &format!("Tasks: {a}"), "done").unwrap();
             tasks::update(
                 &root,
@@ -1012,8 +1037,115 @@ mod tests {
             &[("tcon/T-1".into(), "a\n b".into())],
             true,
             "push-main",
+            3,
         );
         assert!(p.contains("NOT merged (conflict): tcon/T-1 (a b)."));
-        assert!(p.contains("tCon starts fix tasks automatically. Land via push to base"));
+        assert!(p.contains("tCon starts fix tasks automatically. A task may fail review 3 times at most. Land via push to base"));
+    }
+
+    #[test]
+    fn put_back_tasks_are_queued_until_the_round_limit() {
+        let root = project();
+        set_settings(&root, |s| {
+            s.review_auto_fix = true;
+            s.review_rounds = 2;
+        });
+        let send_back = |round: &str| {
+            let t = tasks::create(&root, "again", "", "todo").unwrap();
+            let p = std::path::Path::new(&root).join(format!(".tcon/tasks/{}.md", t.id));
+            let text = fs::read_to_string(&p).unwrap().replacen(
+                "\n---\n",
+                &format!("\nreviewRound: {round}\nlabels: [review-fix]\n---\n"),
+                1,
+            );
+            fs::write(&p, text).unwrap();
+            t.id
+        };
+        let again = send_back("1");
+        let capped = send_back("2");
+        let rep = ReviewDriver::default().tick(&root, &Fake::new(), &NullSink, 0, "s");
+        assert_eq!(rep.fixes_queued, vec![again]);
+        assert_eq!(task_of(&root, &capped).unwrap().agent, "blocked");
+    }
+
+    #[test]
+    fn a_review_run_works_without_auto_mode_and_ends_then_ships() {
+        let root = project();
+        set_settings(&root, |s| {
+            s.review_run = true;
+            s.review_target = "push-main".into();
+            s.ship_after_review = true;
+        });
+        let task = finished_task(&root, "one");
+        let ops = Fake::new();
+        let driver = ReviewDriver::default();
+        driver.tick(&root, &ops, &NullSink, 0, "a");
+        let card = driver
+            .tick(&root, &ops, &NullSink, AUTO_DELAY_MS, "a")
+            .started
+            .unwrap();
+        tasks::update(
+            &root,
+            &card,
+            TaskPatch {
+                status: Some("review".into()),
+                agent: Some("done".into()),
+                labels: Some(vec![REVIEW_LABEL.into(), VERIFIED_LABEL.into()]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let rep = driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 1, "b");
+        assert_eq!(rep.landed, vec![card]);
+        assert_eq!(task_of(&root, &task).unwrap().status, "done");
+        let ship = rep.shipped.unwrap();
+        assert!(
+            task_of(&root, &ship)
+                .unwrap()
+                .labels
+                .contains(&SHIP_LABEL.into())
+        );
+        let s = tasks::load(&root).board.settings;
+        assert!(!s.ship_requested);
+        // With the ship agent working there is nothing left to review: the run ends once it's done.
+        tasks::update(
+            &root,
+            &ship,
+            TaskPatch {
+                status: Some("done".into()),
+                agent: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 2, "c");
+        assert!(!tasks::load(&root).board.settings.review_run);
+        // Nothing was committed: its worktree is removed, and landing it asks for no new ship.
+        assert_eq!(task_of(&root, &ship).unwrap().worktree, "");
+    }
+
+    #[test]
+    fn ship_waits_for_every_card() {
+        let root = project();
+        set_settings(&root, |s| s.ship_requested = true);
+        let task = finished_task(&root, "one");
+        let ops = Fake::new();
+        let driver = ReviewDriver::default();
+        assert_eq!(driver.tick(&root, &ops, &NullSink, 0, "a").shipped, None);
+        tasks::update(
+            &root,
+            &task,
+            TaskPatch {
+                status: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            driver
+                .tick(&root, &ops, &NullSink, 1, "b")
+                .shipped
+                .is_some()
+        );
     }
 }

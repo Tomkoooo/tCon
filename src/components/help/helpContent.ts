@@ -460,7 +460,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Review agent",
-        how: "Queue panel → Review agent: Manual or Auto. Select Review cards and choose Integrate with review agent: tCon merges their tcon/T-n branches, an agent reviews the diffs and runs the checks, creates fix tasks if needed, and tCon lands the result as a pull request or with Push to base (never forced).",
+        how: "Queue panel → Review agent: Manual or Auto. Select Review cards and choose Integrate with review agent: tCon merges their tcon/T-n branches, an agent reviews the diffs and runs the checks, sends failing tasks back to Todo (or creates fix tasks), and tCon lands the result as a pull request or with Push to base (never forced). Start review (the ▶ on the Review column) keeps going until every card is Done or sent back, including cards that arrive meanwhile; Review rounds limits how often a task may fail. Ship (the ✓ on the Done column, or Ship after review) starts an agent that checks everything together once no card is in progress or in review and follows GitHub; it never pushes, merges or releases by itself.",
       },
       {
         title: "Usage reserve",

@@ -44,3 +44,13 @@ The protocol is in `.tcon/PROTOCOL.md` in every project with a board.
 ## Next
 
 [Run queue and usage reserve](run-queue.md) · [Agent states](../architecture/agents.md)
+
+## Review and ship
+
+Planning, working, reviewing and shipping are separate agents, each with its own terminal.
+
+- **Start review** (▶ on the Review column): a review agent merges the finished task branches, checks each task against its own text, runs the checks, tries the change and adds tests. A task that fails goes back to Todo with where and why, is worked on again and reviewed again. The run lasts until every card is Done or sent back, and takes cards that arrive meanwhile. Click again to stop it.
+- **Review rounds** (Queue panel, default 3): a task that fails this often is blocked for you.
+- **Ship** (✓ on the Done column, or **Ship after review** in the Queue panel): once no card is in progress or in review, a ship agent runs all checks on the base branch together and follows pull requests and CI on GitHub. It never pushes, merges or releases by itself; fixes it commits are landed like reviewed work.
+
+tCon must be open (or a host running) with the project for these to start. Finished agent terminals close by themselves (the project's last terminal stays).

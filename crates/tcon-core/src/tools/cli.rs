@@ -265,6 +265,16 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("settings", Value::Object(m));
             "board_settings_set"
         }
+        ["review", "start"] => "review_start",
+        ["review", "stop"] => {
+            set("stop", json!(true));
+            "review_start"
+        }
+        ["ship"] | ["ship", "start"] => "ship_start",
+        ["ship", "stop"] => {
+            set("stop", json!(true));
+            "ship_start"
+        }
         ["worktrees"] | ["worktrees", "list"] => {
             if p.opts.contains_key("sizes") {
                 set("sizes", json!(true));

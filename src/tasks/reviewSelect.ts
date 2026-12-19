@@ -9,8 +9,8 @@ export const FIX_LABEL = "review-fix";
 /** A verified review card whose pull request is open: it stays on the board (status review)
  *  until the pull request is merged or closed, and keeps its tasks claimed meanwhile. */
 export const PR_OPEN_LABEL = "pr-open";
-/** Auto mode never puts a task into more review cards than this (loop guard). */
-export const MAX_AUTO_REVIEWS = 2;
+/** The ship agent's card carries this next to REVIEW_LABEL. */
+export const SHIP_LABEL = "ship-agent";
 
 export const isReviewCard = (t: Task) => t.labels.includes(REVIEW_LABEL);
 export const isVerified = (t: Task) => isReviewCard(t) && t.labels.includes(VERIFIED_LABEL);
@@ -65,7 +65,7 @@ const integrable = (t: Task, state: BoardState) => {
 /** Review tasks the review agent can pick up: own branch (isolation: worktree), agent finished,
  *  and not part of an open review card (one in progress, waiting for fixes, or with its pull
  *  request still open). With `auto`, also skip tasks a review card already verified (landed or
- *  pull request opened) and tasks that were in MAX_AUTO_REVIEWS cards: re-reviewing them is the
+ *  pull request opened) and tasks that were in `reviewRounds` cards: re-reviewing them is the
  *  user's call (the Integrate button). */
 export function reviewCandidates(state: BoardState, opts: { auto?: boolean } = {}): Task[] {
   const hist = reviewHistory(state);
@@ -74,7 +74,7 @@ export function reviewCandidates(state: BoardState, opts: { auto?: boolean } = {
     const h = hist.get(t.id);
     if (!h) return true;
     if (h.open) return false;
-    return !opts.auto || (!h.verified && h.cards < MAX_AUTO_REVIEWS);
+    return !opts.auto || (!h.verified && h.cards < state.board.settings.reviewRounds);
   });
 }
 
@@ -83,7 +83,7 @@ export function reviewCapped(state: BoardState): Task[] {
   const hist = reviewHistory(state);
   return state.tasks.filter((t) => {
     const h = integrable(t, state) ? hist.get(t.id) : undefined;
-    return !!h && !h.open && !h.verified && h.cards >= MAX_AUTO_REVIEWS;
+    return !!h && !h.open && !h.verified && h.cards >= state.board.settings.reviewRounds;
   });
 }
 
@@ -91,6 +91,22 @@ export function reviewCapped(state: BoardState): Task[] {
  *  for its pull request. Auto mode starts no second integration meanwhile. */
 export const openReviewCard = (state: BoardState) =>
   state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+
+/** `reviewRound:` in a task file: how often the review agent sent it back. */
+export const reviewRound = (t: Pick<Task, "extra">) =>
+  Number.parseInt(t.extra.find(([k]) => k === "reviewRound")?.[1].replace(/"/g, "") ?? "", 10) || 0;
+
+const PENDING = ["queued", "running", "interrupted", "limited"];
+
+/** An agent is still working on something that may reach Review. */
+export const workPending = (state: BoardState) =>
+  state.tasks.some((t) => !isReviewCard(t) && t.status !== "done" && PENDING.includes(t.agent));
+
+/** Every card reached its target: nothing in progress, in review or still being worked on. */
+export const shipReady = (state: BoardState) =>
+  !openReviewCard(state) &&
+  !workPending(state) &&
+  !state.tasks.some((t) => !isReviewCard(t) && (t.status === "in-progress" || t.status === "review"));
 
 /** `gh pr view --json state` output → "open" | "merged" | "closed" | null (unknown). */
 export function prState(raw: string): "open" | "merged" | "closed" | null {

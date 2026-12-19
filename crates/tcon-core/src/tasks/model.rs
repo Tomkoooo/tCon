@@ -95,6 +95,14 @@ pub struct BoardSettings {
     pub review_target: String,
     /// Fix tasks the review agent creates start without asking.
     pub review_auto_fix: bool,
+    /// How many times a task may fail review before tCon stops sending it round again.
+    pub review_rounds: u32,
+    /// A one-off review run ("Start review"): acts like `auto` until nothing is left to review.
+    pub review_run: bool,
+    /// Landing reviewed work requests the ship agent.
+    pub ship_after_review: bool,
+    /// Start the ship agent once no card is in progress or in review.
+    pub ship_requested: bool,
     /// Share `.tcon/` via git (no `.git/info/exclude` entry).
     pub shared: bool,
 }
@@ -123,6 +131,10 @@ impl Default for BoardSettings {
             review_mode: "off".into(),
             review_target: "branch".into(),
             review_auto_fix: false,
+            review_rounds: 3,
+            review_run: false,
+            ship_after_review: false,
+            ship_requested: false,
             shared: false,
         }
     }
@@ -154,6 +166,7 @@ impl BoardSettings {
         self.usage_reserve_weekly = self.usage_reserve_weekly.clamp(-1, 95);
         self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
         self.review_target = pick(&self.review_target, &["branch", "push-main"]);
+        self.review_rounds = self.review_rounds.clamp(1, 10);
         self.max_agents = self.max_agents.clamp(1, 16);
         self.heavy_jobs = self.heavy_jobs.min(crate::jobs::MAX_SLOTS as u32);
         self.min_free_mem_mb = self.min_free_mem_mb.clamp(-1, 1_000_000);

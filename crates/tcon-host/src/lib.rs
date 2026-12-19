@@ -314,7 +314,7 @@ impl AppState {
             self.limits.usage.now_ms(),
             &stamp,
         );
-        if r.started.is_some() || !r.fixes_queued.is_empty() {
+        if r.started.is_some() || r.shipped.is_some() || !r.fixes_queued.is_empty() {
             // New cards may have joined the queue.
             let more = pump::pump_gated(root, &self.runner, &sink, Some(&self.limits.usage), false);
             report.started.extend(more.started);
