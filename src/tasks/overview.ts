@@ -48,8 +48,10 @@ export interface ProjectStats {
   pauseReason: "usage limit" | "stopped" | null;
   queued: number;
   attention: number;
-  /** blocked agents + cards waiting in Review */
+  /** agents that can't continue without you (blocked, failed) */
   needsYou: number;
+  /** cards waiting in Review */
+  toReview: number;
 }
 
 /** A card the dashboard points at. */
@@ -72,6 +74,8 @@ export interface Recent extends TaskRef {
 export interface Overview {
   projects: ProjectStats[];
   attention: Attention[];
+  /** Review and inbox cards past their threshold */
+  old: Attention[];
   totals: { open: number; inProgress: number; review: number; inbox: number; done: number };
   /** agents working now vs. the sum of every board's maxAgents */
   wip: { active: number; capacity: number };
@@ -80,8 +84,10 @@ export interface Overview {
   /** median hours from created to "ready for review" (null = no data) */
   cycleHours: number | null;
   paused: { name: string; root: string; reason: "usage limit" | "stopped" }[];
-  /** blocked agents first, then cards waiting in Review */
+  /** blocked and failed agents */
   needsYou: TaskRef[];
+  /** cards waiting in Review */
+  review: TaskRef[];
   /** cards whose agent works now */
   running: TaskRef[];
   /** newest progress-log lines across all projects */

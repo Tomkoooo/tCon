@@ -105,7 +105,7 @@ Only the commands below exist; anything else gives `404`.
 
 | Command | Args | Result |
 | --- | --- | --- |
-| `dashboard_get` | `roots?: string[]` (default: every project), `thresholds?: { staleDays, reviewDays, inboxDays }` | `Overview`: `projects` (counts per column, `needsYou`, `attention`, paused state), `needsYou` / `running` (card refs), `attention`, `totals`, `wip`, `throughput`, `cycleHours`, `paused`, `recent` |
+| `dashboard_get` | `roots?: string[]` (default: every project), `thresholds?: { staleDays, reviewDays, inboxDays }` | `Overview`: `projects` (counts per column, `needsYou` = blocked or failed agents, `toReview`, `attention`, paused state), `needsYou` / `review` / `running` (card refs), `attention` (stuck or stale), `old` (long-waiting review and inbox cards), `totals`, `wip`, `throughput`, `cycleHours`, `paused`, `recent` |
 
 The numbers come from `tcon_core::tasks::dashboard`, the same code as the desktop's Dashboard tab and the `dashboard_get` tool.
 It takes no single `root`. There is no dashboard event: clients refetch it (debounced) on the board events below.
@@ -320,7 +320,7 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 | `agent` | `{ "root", "id", "state" }`: the host started, stopped, resumed or reaped an agent; `state` is the new `agent` value |
 | `agent.started`, `agent.exited`, `agent.limited`, `agent.resumed`, `agent.interrupted` | `{ "root", "id", … }`: agent terminal and usage-limit changes |
 | `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
-| `notify` | `{ "kind", "root", "project", "task", "title", "body", "url", "tag", "at" }`: something the user should know (see [Notifications](#notifications)) |
+| `notify` | `{ "kind", "root", "project", "task", "title", "body", "url", "tag", "at", "host" }` (`host`: about work running on this host, not a desktop agent whose board synced here): something the user should know (see [Notifications](#notifications)) |
 | `account.exhausted` | `{ "root" }`: every Claude account is limited |
 | `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
 | `host.update_available` | `{ "version", "current" }`: a newer release exists (once per version; with `--auto-update apply` only after it could not be installed for 24 h) |

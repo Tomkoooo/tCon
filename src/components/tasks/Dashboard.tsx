@@ -77,6 +77,7 @@ export function Dashboard() {
         <>
           <Kpis ov={ov} />
           <Attentions rows={ov.attention} th={th} onOpen={(r) => jump(r.root, r.taskId, known)} />
+          <Backlog rows={ov.old ?? []} onOpen={(r) => jump(r.root, r.taskId, known)} />
           <Projects rows={ov.projects} onOpen={(p) => jump(p.root, undefined, known)} />
         </>
       )}
@@ -185,6 +186,31 @@ function Attentions({ rows, th, onOpen }: { rows: Attention[]; th: Thresholds; o
         </ul>
       )}
     </section>
+  );
+}
+
+/** Old review and inbox cards: listed, but folded away and not counted as attention. */
+function Backlog({ rows, onOpen }: { rows: Attention[]; onOpen(r: Attention): void }) {
+  if (!rows.length) return null;
+  return (
+    <details className="dash-section">
+      <summary>
+        Waiting a long time <span className="dash-count">{rows.length}</span>
+      </summary>
+      <ul className="dash-list">
+        {rows.map((r) => (
+          <li key={`${r.root}:${r.taskId}`}>
+            <button className={`dash-row sev-${r.severity}`} onClick={() => onOpen(r)} title="Open this card">
+              <span className="dash-sev" aria-label={r.severity} />
+              <span className="dash-row-id">{r.taskId}</span>
+              <span className="dash-row-title">{r.title}</span>
+              <span className="dash-row-reason">{r.reason}</span>
+              <span className="dash-row-proj">{r.project}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

@@ -1,103 +1,88 @@
-// Home screen: the cross-project dashboard (T-48 on the desktop). The numbers come from the host's
-// `dashboard_get` (tcon-core, one implementation), so they match the desktop. Every figure is a link
-// to the cards it counts.
+// Home screen. First what waits for you, then what is running, then the projects; quiet projects
+// are folded away. The numbers come from the host's `dashboard_get` (tcon-core, one
+// implementation), so they match the desktop.
 import { Icon } from "../components/icons";
-import { fmtHours, WEEKS, type Overview, type TaskRef } from "../tasks/overview";
+import type { Overview, ProjectStats, TaskRef } from "../tasks/overview";
 import { Header, Menu } from "./screens";
 import { hrefs, type ListKind } from "./route";
 import { usePwa } from "./store";
 import { Empty, Skeleton } from "./ui";
 
-type Tone = "bad" | "warn" | "ok";
-
-function Tile({ label, value, href, tone }: { label: string; value: React.ReactNode; href?: string; tone?: Tone }) {
-  const cls = `dash-tile${tone ? ` ${tone}` : ""}`;
-  const body = (
-    <>
+function Tile({ label, value, href }: { label: string; value: React.ReactNode; href: string }) {
+  return (
+    <a className="dash-tile" href={href}>
       <span className="dash-n">{value}</span>
       <span className="dash-l">{label}</span>
-    </>
-  );
-  return href ? (
-    <a className={cls} href={href}>
-      {body}
     </a>
-  ) : (
-    <div className={cls}>{body}</div>
   );
 }
 
-function Kpis({ ov }: { ov: Overview }) {
-  const stuck = ov.attention.filter((a) => a.kind === "stuck").length;
-  const high = ov.attention.some((a) => a.severity === "high");
-  const week = ov.throughput[WEEKS - 1] ?? 0;
+function Waiting({ ov }: { ov: Overview }) {
+  if (!ov.needsYou.length) return <p className="dash-calm">No agent is waiting for you.</p>;
   return (
-    <section className="dash-kpis" aria-label="Key figures">
-      <Tile
-        label="need you"
-        value={ov.needsYou.length}
-        href={hrefs.needs()}
-        tone={ov.needsYou.length ? "warn" : "ok"}
-      />
-      <Tile
-        label="agents working"
-        value={`${ov.wip.active}/${ov.wip.capacity}`}
-        href={hrefs.list("running")}
-        tone={ov.wip.capacity && ov.wip.active >= ov.wip.capacity ? "warn" : undefined}
-      />
-      <Tile
-        label="need attention"
-        value={ov.attention.length}
-        href={hrefs.list("attention")}
-        tone={high ? "bad" : ov.attention.length ? "warn" : "ok"}
-      />
-      <Tile label="stuck agents" value={stuck} href={hrefs.list("attention")} tone={stuck ? "bad" : "ok"} />
-      <Tile label="open tasks" value={ov.totals.open} />
-      <Tile label="done this week" value={week} />
-      <Tile label="median cycle" value={fmtHours(ov.cycleHours)} />
+    <section>
+      <h3 className="sect">Needs you</h3>
+      <ul className="list">
+        {ov.needsYou.map((t) => (
+          <li key={t.root + t.taskId}>
+            <RefRow t={t} note={t.agent === "failed" ? "Agent failed" : "Waiting for your answer"} warn />
+          </li>
+        ))}
+      </ul>
+      <a className="btn wide primary" href={hrefs.needs()}>
+        Answer
+      </a>
     </section>
   );
 }
 
+const isQuiet = (p: ProjectStats) => !p.needsYou && !p.active && !p.queued && !p.attention && !p.toReview && !p.paused;
+
+function ProjectRow({ p }: { p: ProjectStats }) {
+  return (
+    <a className="row" href={hrefs.board(p.root)}>
+      <Icon name="folder" size={18} />
+      <span className="grow">
+        <strong>{p.name}</strong>
+        <span className="meta wrap">
+          {p.openTasks} open
+          {p.active ? <span className="pill tone-work">{p.active} working</span> : null}
+          {p.queued ? <span className="pill">{p.queued} queued</span> : null}
+          {p.toReview ? <span className="pill">{p.toReview} to review</span> : null}
+          {p.paused ? <span className="pill">paused · {p.pauseReason}</span> : null}
+        </span>
+      </span>
+      {p.needsYou ? (
+        <span className="pill warn">
+          {p.needsYou} need{p.needsYou === 1 ? "s" : ""} you
+        </span>
+      ) : null}
+    </a>
+  );
+}
+
 function Projects({ ov }: { ov: Overview }) {
+  const busy = ov.projects.filter((p) => !isQuiet(p));
+  const quiet = ov.projects.filter(isQuiet);
+  const rows = (list: ProjectStats[]) => (
+    <ul className="list">
+      {list.map((p) => (
+        <li key={p.root}>
+          <ProjectRow p={p} />
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section>
       <h3 className="sect">Projects</h3>
-      <div className="dash-projects">
-        {ov.projects.map((p) => (
-          <article key={p.root} className="dash-proj">
-            <a className="dash-proj-head" href={hrefs.board(p.root)}>
-              <Icon name="folder" size={18} />
-              <strong className="grow">{p.name}</strong>
-              {p.paused ? <span className="pill">paused · {p.pauseReason}</span> : null}
-              {p.attention > 0 ? <span className="pill warn">{p.attention} attention</span> : null}
-            </a>
-            <div className="dash-cols">
-              {p.columns.map((c) => (
-                <a
-                  key={c.id}
-                  className="dash-col"
-                  href={hrefs.board(p.root, c.id)}
-                  aria-label={`${c.title}: ${c.count}`}
-                >
-                  <b>{c.count}</b>
-                  <span>{c.title}</span>
-                </a>
-              ))}
-            </div>
-            <div className="dash-proj-foot">
-              <span>
-                {p.active}/{p.maxAgents} agents working{p.queued ? ` · ${p.queued} queued` : ""}
-              </span>
-              {p.needsYou > 0 ? (
-                <a className="pill warn" href={hrefs.needs(p.root)}>
-                  {p.needsYou} need you
-                </a>
-              ) : null}
-            </div>
-          </article>
-        ))}
-      </div>
+      {rows(busy)}
+      {quiet.length ? (
+        <details className="fold">
+          <summary>Nothing going on ({quiet.length})</summary>
+          {rows(quiet)}
+        </details>
+      ) : null}
     </section>
   );
 }
@@ -105,8 +90,8 @@ function Projects({ ov }: { ov: Overview }) {
 function Recent({ ov }: { ov: Overview }) {
   if (!ov.recent.length) return null;
   return (
-    <section>
-      <h3 className="sect">Recent activity</h3>
+    <details className="fold">
+      <summary>Recent activity</summary>
       <ul className="list">
         {ov.recent.map((r) => (
           <li key={`${r.root}${r.taskId}${r.ts}${r.msg}`}>
@@ -121,7 +106,7 @@ function Recent({ ov }: { ov: Overview }) {
           </li>
         ))}
       </ul>
-    </section>
+    </details>
   );
 }
 
@@ -131,9 +116,6 @@ export function Dashboard() {
   return (
     <>
       <Header title="tCon">
-        <a className="btn icon-btn" href={hrefs.projects} aria-label="All projects">
-          <Icon name="folder" size={20} />
-        </a>
         <Menu />
       </Header>
       <main className="wide">
@@ -143,7 +125,12 @@ export function Dashboard() {
         ) : null}
         {ov && ov.projects.length > 0 ? (
           <>
-            <Kpis ov={ov} />
+            <Waiting ov={ov} />
+            <section className="dash-kpis" aria-label="Key figures">
+              <Tile label="working" value={`${ov.wip.active}/${ov.wip.capacity}`} href={hrefs.list("running")} />
+              <Tile label="to review" value={ov.review.length} href={hrefs.needs()} />
+              <Tile label="stuck or stale" value={ov.attention.length} href={hrefs.list("attention")} />
+            </section>
             {ov.paused.length ? (
               <p className="dash-paused" role="status">
                 Queue paused: {ov.paused.map((p) => `${p.name} (${p.reason})`).join(", ")}
@@ -158,11 +145,11 @@ export function Dashboard() {
   );
 }
 
-const TITLES: Record<ListKind, string> = { running: "Agents working", attention: "Needs attention" };
+const TITLES: Record<ListKind, string> = { running: "Agents working", attention: "Stuck or stale" };
 
-function RefRow({ t, note }: { t: TaskRef; note?: string }) {
+function RefRow({ t, note, warn }: { t: TaskRef; note?: string; warn?: boolean }) {
   return (
-    <a className="row" href={hrefs.card(t.root, t.taskId)}>
+    <a className={`row${warn ? " warn" : ""}`} href={hrefs.card(t.root, t.taskId)}>
       <span className="grow">
         <span className="meta">
           <span className="mono">{t.taskId}</span> · {t.project}

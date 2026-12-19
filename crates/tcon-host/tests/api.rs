@@ -1209,15 +1209,17 @@ async fn dashboard_get_matches_the_core_numbers() {
     for k in ["projects", "totals", "needsYou", "running", "wip"] {
         assert_eq!(v[k], core[k], "{k}");
     }
-    // 1 blocked agent + 2 cards in Review, blocked first
+    // 1 blocked agent needs you; the 2 cards in Review are listed apart
     let ids: Vec<&str> = v["needsYou"]
         .as_array()
         .unwrap()
         .iter()
         .map(|t| t["taskId"].as_str().unwrap())
         .collect();
-    assert_eq!(ids, ["T-1", "T-2", "T-3"]);
-    assert_eq!(v["projects"][0]["needsYou"], 3);
+    assert_eq!(ids, ["T-1"]);
+    assert_eq!(v["review"].as_array().unwrap().len(), 2);
+    assert_eq!(v["projects"][0]["needsYou"], 1);
+    assert_eq!(v["projects"][0]["toReview"], 2);
     // `no-board` has no .tcon, so it is not a project; a root outside the work folder is refused
     let (s, _) = rpc(&e.st, "dashboard_get", json!({ "roots": ["/etc"] })).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
@@ -1585,6 +1587,18 @@ async fn registered_project_serves_its_board_without_a_clone() {
     assert_eq!(s, StatusCode::OK, "{p}");
     let root = p["root"].as_str().unwrap().to_string();
     let id = p["id"].as_str().unwrap().to_string();
+
+    // Board sync finds it by its remote, and the dashboard counts its cards.
+    let (_, m) = rpc(
+        &e.st,
+        "projects_match",
+        json!({ "name": "far", "remote": id }),
+    )
+    .await;
+    assert_eq!(m[0]["root"], root, "{m}");
+    rpc(&e.st, "tasks_init", json!({ "root": root })).await;
+    let (_, d) = rpc(&e.st, "dashboard_get", json!({ "roots": [root] })).await;
+    assert_eq!(d["projects"].as_array().unwrap().len(), 1, "{d}");
 
     let (_, list) = call(
         &e.st,

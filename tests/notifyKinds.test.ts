@@ -42,6 +42,7 @@ test("every kind is raised by a desktop notifyTask call and by the host", () => 
     .join("\n");
   for (const k of notifyKinds) {
     assert.match(src, new RegExp(`notifyTask\\(\\s*"${k.kind}"`), `no desktop notifyTask("${k.kind}", …)`);
+    if ((DESKTOP_ONLY as readonly string[]).includes(k.kind)) continue;
     assert.ok(hostSrc.includes(`"${k.kind}"`), `host never raises ${k.kind}`);
   }
 });

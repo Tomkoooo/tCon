@@ -47,10 +47,10 @@ export function groupBoard(state: BoardState): Lane[] {
   });
 }
 
-/** Agents that wait for the user. */
-export const isBlocked = (t: Task) => t.agent === "blocked";
+/** Agents that can't continue without the user. */
+export const isBlocked = (t: Task) => t.status !== "done" && (t.agent === "blocked" || t.agent === "failed");
 
-/** Cards that need the user: blocked agents and cards waiting in Review. */
+/** What waits for the user: stuck agents (`blocked`) and, apart from them, cards in Review. */
 export function needsYou(tasks: Task[]): { blocked: Task[]; review: Task[] } {
   return {
     blocked: tasks.filter(isBlocked).sort(byPriority),
@@ -58,10 +58,8 @@ export function needsYou(tasks: Task[]): { blocked: Task[]; review: Task[] } {
   };
 }
 
-export const needsYouCount = (tasks: Task[]) => {
-  const n = needsYou(tasks);
-  return n.blocked.length + n.review.length;
-};
+/** Only the stuck agents: a card in Review is a backlog, not an alarm. */
+export const needsYouCount = (tasks: Task[]) => tasks.filter(isBlocked).length;
 
 export function columnCounts(state: BoardState): Record<string, number> {
   const out: Record<string, number> = {};

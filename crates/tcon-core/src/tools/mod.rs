@@ -519,6 +519,16 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "sync_start",
+            "Start a card's agent on the host instead of this machine: syncs the board, then starts it there. The answer's `warning` says what the host can't see (unpushed commits, uncommitted changes).",
+            Agents,
+            File,
+            schema(
+                vec![id.clone(), ("mode", with("work (default) or plan", s()))],
+                &["id"],
+            ),
+        ),
+        tool(
             "sync_resolve",
             "Resolve the sync conflict on a card: keep `mine`, `theirs` or `both` (mine first). Run sync_now afterwards to send the result.",
             Write,

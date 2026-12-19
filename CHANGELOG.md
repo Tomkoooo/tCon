@@ -9,9 +9,24 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- **Start on host**: a button on a card (and `tcon sync start T-12`) syncs the board and runs the agent on your host, warning about unpushed work.
+- New projects with a board and a git remote are added to the connected host by themselves (Settings → Sync).
+- The desktop now notifies you about agents running on the host, and when the host stops answering.
+- Phone app: a bottom navigation bar, and **Done** / **Move all to Done** for cards in Review.
+
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
+
+### Changed
+
+- "Needs you" now means blocked or failed agents only. Cards in Review are counted apart, and old review and inbox cards no longer show as needing attention.
+- Phone app home screen redesigned: what waits for you first, quiet projects folded away.
+
+### Fixed
+
+- Board sync missed boards created after their project was opened, and projects you had closed.
+- The phone app did not show projects added to the host while it was open.
 
 ## [0.4.0-alpha.6] - 2026-12-06
 

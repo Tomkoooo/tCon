@@ -58,6 +58,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon skill status | update
   tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
+  tcon sync start ID [--plan]              start a card on the host (syncs first)
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
   tcon call TOOL [JSON]                    call any tool with JSON arguments
@@ -320,6 +321,13 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
                 set("byName", json!(true));
             }
             "sync_now"
+        }
+        ["sync", "start", ..] => {
+            set("id", json!(need(2, "task id")?));
+            if p.opts.contains_key("plan") {
+                set("mode", json!("plan"));
+            }
+            "sync_start"
         }
         ["sync", "resolve", ..] => {
             set("id", json!(need(2, "task id")?));

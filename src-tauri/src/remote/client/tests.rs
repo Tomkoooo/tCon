@@ -160,6 +160,7 @@ const LOCAL_COMMANDS: &[&str] = &[
     "board_sync_set",
     "board_sync_status",
     "board_sync_now",
+    "board_sync_start",
     "board_sync_connect",
     "board_sync_disconnect",
     "sync_clone_project",

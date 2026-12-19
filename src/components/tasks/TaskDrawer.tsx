@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTasks } from "../../tasks/store";
 import { startActionLabel } from "../../tasks/agentStatus";
+import { StartOnHost } from "../../sync/StartOnHost";
 import {
   canQueue,
   enqueue,
@@ -335,6 +336,7 @@ export function TaskDrawer({
                 {startActionLabel(task.agent)}
               </button>
             )}
+            {!running && !queued && task.status !== "done" && <StartOnHost root={root} id={task.id} />}
             {!running && canQueue(task) && queueActive(state) && (
               <button
                 className="btn small"

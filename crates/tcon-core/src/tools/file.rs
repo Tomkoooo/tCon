@@ -377,6 +377,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             .map_err(fail)?;
             serde_json::to_value(r).map_err(|e| fail(e.to_string()))
         }
+        "sync_start" => {
+            let mode = if s(args, "mode") == "plan" {
+                "plan"
+            } else {
+                "work"
+            };
+            let r = crate::sync::remote::start_on_host(Path::new(&root), s(args, "id"), mode)
+                .map_err(fail)?;
+            serde_json::to_value(r).map_err(|e| fail(e.to_string()))
+        }
         "sync_resolve" => {
             let choice = crate::sync::merge::Choice::parse(s(args, "keep"))
                 .ok_or_else(|| ToolError::Invalid("keep must be mine, theirs or both".into()))?;

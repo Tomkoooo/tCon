@@ -25,10 +25,12 @@ Without pairing you can paste the host token instead: run `tcon-host token` on t
 
 ## Daily use
 
-- **Home** is the dashboard across all projects, the same numbers as the desktop's Dashboard tab. The tiles at the top are links: **need you** opens exactly those cards (blocked agents and cards in Review), **agents working** and **need attention** open their cards. Each project card shows its cards per column (tap a column for that board tab), its agents and **N need you** for that project. **Recent activity** lists the newest progress-log lines. On a phone the project cards stack; in a wide browser they sit in a grid. The folder icon in the header opens the plain **Projects** list.
+- **Home** shows first what waits for you (agents that are **blocked** or **failed**), then three figures you can tap: **working** (agents running), **to review** and **stuck or stale**. Below are the projects with something going on; the rest are folded under **Nothing going on**. **Recent activity** is folded at the bottom.
+- **The bar at the bottom** switches between **Home**, **Needs you** (with the number of waiting agents) and **Projects**.
+- **Projects** shows each project's cards per column. A project the host serves by git remote also shows the remote and whether it is cloned yet; the host clones it, with its own git credentials, when an agent first runs.
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
-- **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
+- **Needs you** lists blocked and failed agents, then the cards **In review**. A card in Review doesn't count as waiting for you. **Done** closes one whose work has landed, **Move all to Done** closes them all after asking.
 - **Needs you**: for a blocked agent, answer with **Yes**, **No** or a typed message under its last terminal lines. This needs a device paired with the Terminal scope and the desktop app running the agent.
 - **Settings** (menu) picks the theme for this device: the same themes as the desktop, or **System** to follow the phone's light/dark mode. Until you pick one, the app uses the host's desktop theme. The choice stays on this device only.
 - **Open terminal** on a running agent opens the agent's tmux session in a terminal inside the app. No extra web terminal is needed.

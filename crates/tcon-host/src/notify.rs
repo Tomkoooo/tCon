@@ -31,6 +31,9 @@ pub struct Notification {
     pub url: String,
     /// Same tag = same notification: a push and the in-page one replace each other.
     pub tag: String,
+    /// About work that runs on this host (not an agent of a desktop whose board synced here):
+    /// the desktop app shows only these, it already knows about its own.
+    pub host: bool,
 }
 
 fn enc(s: &str) -> String {
@@ -65,6 +68,7 @@ impl Notification {
             title,
             body: body.chars().take(240).collect(),
             url,
+            host: true,
         }
     }
 }
@@ -82,6 +86,8 @@ struct Seen {
     roots: HashSet<String>,
     had_work: HashSet<String>,
     was_busy: HashSet<String>,
+    /// Roots where an agent of this host (a tmux pane) has worked.
+    own: HashSet<String>,
 }
 
 pub struct Notifier {
@@ -187,6 +193,7 @@ impl Notifier {
         let ev = json!({
             "kind": n.kind, "root": n.root, "project": n.project, "task": n.task,
             "title": n.title, "body": n.body, "url": n.url, "tag": n.tag, "at": now_ms(),
+            "host": n.host,
         });
         self.bus.send(HostEvent {
             name: "notify",
@@ -258,6 +265,7 @@ impl Notifier {
             data: json!({
                 "kind": n.kind, "root": n.root, "project": n.project, "task": n.task,
                 "title": n.title, "body": n.body, "url": "/#/", "tag": format!("test:{}", now_ms()),
+                "host": true,
                 "at": now_ms(),
             }),
         });
@@ -290,6 +298,9 @@ impl Notifier {
                 };
                 if matches!(t.agent.as_str(), "running" | "blocked" | "planning") {
                     busy += 1;
+                    if t.pane_id.starts_with("tmux:") {
+                        seen.own.insert(root.to_string());
+                    }
                 }
                 let key = (root.to_string(), t.id.clone());
                 let was = seen.tasks.insert(key, now.clone());
@@ -302,6 +313,7 @@ impl Notifier {
                 let n = |kind: &str, title: String| {
                     Notification::new(kind, root, &name, &t.id, title, t.title.clone())
                 };
+                let before = out.len();
                 if was.agent != now.agent {
                     match now.agent.as_str() {
                         "blocked" => {
@@ -343,6 +355,9 @@ impl Notifier {
                         format!("{name} · {} is ready for review", t.id),
                     ));
                 }
+                for n in &mut out[before..] {
+                    n.host = t.pane_id.starts_with("tmux:");
+                }
             }
             let waiting = queue_order(&state).len();
             let paused = state.board.settings.paused;
@@ -370,6 +385,9 @@ impl Notifier {
                     format!("{name} · run queue finished"),
                     "Every queued task has been worked on.".into(),
                 ));
+            }
+            for n in out.iter_mut().filter(|n| n.task.is_empty()) {
+                n.host = seen.own.contains(root);
             }
         }
         for n in out {

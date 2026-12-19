@@ -127,7 +127,15 @@ export const usePwa = create<PwaState>((set, get) => {
         try {
           do {
             dashAgain = false;
-            set({ dashboard: await hostApi.dashboard() });
+            const dashboard = await hostApi.dashboard();
+            set({ dashboard });
+            // a project the list doesn't have yet (new on the host): load it too
+            const known = get().projects;
+            if (known && dashboard.projects.some((d) => !known.some((p) => p.root === d.root))) {
+              const projects = await fetchProjects();
+              set({ projects });
+              for (const p of projects) if (!get().boards[p.root]) void get().reload(p.root);
+            }
           } while (dashAgain);
         } catch (e) {
           // the dashboard is a summary: when it fails the board screens still work

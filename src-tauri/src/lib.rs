@@ -283,6 +283,7 @@ pub fn run() {
                 board_sync::board_sync_set,
                 board_sync::board_sync_status,
                 board_sync::board_sync_now,
+                board_sync::board_sync_start,
                 board_sync::board_sync_connect,
                 board_sync::board_sync_disconnect,
                 sync::sync_export,
