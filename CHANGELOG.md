@@ -9,6 +9,10 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- The editor colors many more languages (Go, Java, C/C++, PHP, SQL, YAML, TOML, shell, Dockerfile, Swift,
+  Kotlin, Ruby, Vue and others, plus code blocks in Markdown) using your color theme.
+- Coding comforts in the editor: Tab indents, indentation is detected per file and shown with guides, and
+  a status bar shows line, column, indentation and language.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.

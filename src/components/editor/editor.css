@@ -174,3 +174,22 @@
 .commit-view-subject { padding: var(--sp-3) var(--sp-4) 0; font-size: var(--fs-l); font-weight: 600; white-space: pre-wrap; word-break: break-word; }
 .commit-view-body { padding: var(--sp-2) var(--sp-4) 0; white-space: pre-wrap; word-break: break-word; color: var(--fg); }
 .commit-view-stats { padding: var(--sp-3) var(--sp-4) var(--sp-2); font-size: var(--fs-s); border-bottom: 1px solid var(--border); }
+
+/* ---------- indent guides and status bar ---------- */
+.cm-indent-guide { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--editor-line-number) 35%, transparent); }
+.ed-status {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--sp-4);
+  height: 22px;
+  align-items: center;
+  padding: 0 var(--sp-3);
+  border-top: 1px solid var(--border);
+  background: var(--editor-bg, var(--bg));
+  color: var(--fg-dim);
+  font-size: var(--fs-s);
+  white-space: nowrap;
+  overflow: hidden;
+  user-select: none;
+}

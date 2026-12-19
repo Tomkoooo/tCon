@@ -42,6 +42,13 @@ remote host, only web links open.
   the files), or out of the window into Finder, Mail or another app. Files dropped from Finder onto a terminal paste
   their paths too.
 - Split the editor into up to four groups.
+- Syntax colors follow your color theme, for JavaScript/TypeScript, Python, Rust, Go, Java, C/C++, C#, PHP, Ruby,
+  Swift, Kotlin, SQL, YAML, TOML, shell, Dockerfile, Vue and many more. Code blocks in Markdown are colored too.
+- **Tab** / **⇧Tab** indent and outdent, **⌘/** toggles comments, **⌘F** finds and replaces, **⌘D** selects the next
+  occurrence, **⌥↑** / **⌥↓** move a line. To move focus out with Tab, press **Esc** first.
+- Indentation (tabs or spaces, and how wide) is detected per file and shown with indent guides. The bar under the
+  editor shows line and column, indentation and language.
+- There is no language server: no error checking, go to definition or project-wide completion.
 - Markdown files have edit, split and preview modes.
 - Images (PNG, JPEG, GIF, WebP, BMP, ICO, AVIF) open in a viewer with Fit, 100% and zoom (also ⌘-scroll), on a
   checkerboard so transparency shows. PDFs open page by page; text can be selected and copied. SVG files have edit,
