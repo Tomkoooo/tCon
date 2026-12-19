@@ -25,9 +25,18 @@ export interface PathMatch {
 }
 
 const PATH_CHAR = /[\p{L}\p{N}._\-/~@+%#=,]/u;
-// A path: absolute, home, ./ ../, or relative with at least one slash; then optional :line[:col].
-const PATH_RE =
-  /(?<![\p{L}\p{N}._\-/~@+%#=:])((?:~\/|\.{1,2}\/|\/)[\p{L}\p{N}._\-/~@+%#=,]+|[\p{L}\p{N}._\-@+]+\/[\p{L}\p{N}._\-/~@+%#=,]*)(?::(\d+)(?::(\d+))?)?/gu;
+// Bare file names (`README.md`) count only with a known extension, so prose is not looked up.
+const EXT =
+  "tsx?|jsx?|mjs|cjs|jsonc?|mdx?|txt|rs|toml|ya?ml|s?css|html|vue|svelte|svg|png|jpe?g|gif|webp|pdf|py|go|rb|php|java|kt|swift|c|h|cpp|hpp|sh|zsh|sql|xml|csv|log|lock";
+// A path: absolute, home, ./ ../, relative with at least one slash, or a bare file name; then
+// optional :line[:col].
+const PATH_RE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}._\-/~@+%#=:])((?:~\/|\.{1,2}\/|\/)[\p{L}\p{N}._\-/~@+%#=,]+` +
+    String.raw`|[\p{L}\p{N}._\-@+]+\/[\p{L}\p{N}._\-/~@+%#=,]*` +
+    String.raw`|[\p{L}\p{N}_\-+]+(?:\.[\p{L}\p{N}_\-+]+)*\.(?:${EXT})(?![\p{L}\p{N}_\-/@]|\.[\p{L}\p{N}]))` +
+    String.raw`(?::(\d+)(?::(\d+))?)?`,
+  "gu",
+);
 const MAX_ROWS = 4;
 
 /** Row `i` continues on row `i + 1`. */
@@ -98,4 +107,15 @@ export function absolutePath(path: string, home: string, base: string): string {
     else parts.push(s);
   }
   return "/" + parts.join("/");
+}
+
+/** Folders a relative path may be in, best first: an agent works in its task's worktree even
+ *  though the pane was opened in the project. */
+export function baseFolders(
+  paneId: string,
+  tasks: { paneId: string; worktree: string }[],
+  ...rest: (string | undefined)[]
+) {
+  const worktrees = tasks.filter((t) => t.paneId === paneId).map((t) => t.worktree);
+  return [...new Set([...worktrees, ...rest].filter((b): b is string => !!b))];
 }

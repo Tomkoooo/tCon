@@ -9,8 +9,9 @@ import type { ILink, ILinkHandler, ILinkProvider, Terminal } from "@xterm/xterm"
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import { findPane, useWorkspace } from "../store/workspace";
+import { useTasks } from "../tasks/store";
 import { requestReveal } from "../components/editor/reveal";
-import { absolutePath, pathsAt, type PathMatch, type Row } from "./pathLinks";
+import { absolutePath, baseFolders, pathsAt, type PathMatch, type Row } from "./pathLinks";
 
 let home: Promise<string> | null = null;
 const homeDir = () => (home ??= api.homeDir().catch(() => ""));
@@ -96,7 +97,8 @@ export function filePathLinks(term: Terminal, paneId: string): ILinkProvider {
 
 async function links(paneId: string, matches: PathMatch[], row: number, y: number): Promise<ILink[]> {
   const found = findPane(useWorkspace.getState(), paneId);
-  const bases = [...new Set([found?.[1].cwd, found?.[0].rootPath].filter((b): b is string => !!b))];
+  const tasks = Object.values(useTasks.getState().boards).flatMap((b) => b.state?.tasks ?? []);
+  const bases = baseFolders(paneId, tasks, found?.[1].cwd, found?.[0].rootPath);
   const h = await homeDir();
   const options = matches.map((m) =>
     m.path.startsWith("/") || m.path.startsWith("~/") || !bases.length

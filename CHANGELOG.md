@@ -13,6 +13,12 @@ Each release's section becomes its GitHub release notes.
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
+### Fixed
+
+- ⌘-click in terminals now also opens file names without a folder (`README.md`, `App.tsx:12`).
+- ⌘-click on a relative path from a task agent finds the file in the agent's worktree, not only in the
+  main checkout.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed
