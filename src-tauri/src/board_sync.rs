@@ -30,6 +30,12 @@ const SAFETY_NET_POLL: Duration = Duration::from_secs(60);
 const RETRY_OFFLINE: Duration = Duration::from_secs(30);
 const RETRY_NOT_ON_HOST: Duration = Duration::from_secs(600);
 const EVENT: &str = "board-sync";
+/// A host that doesn't answer this long is worth a notification.
+const UNREACHABLE_AFTER: Duration = Duration::from_secs(300);
+/// How often projects without a board are checked for a new one.
+const NEW_BOARDS: Duration = Duration::from_secs(5);
+/// The host's notifications, passed on to the window.
+const NOTIFY_EVENT: &str = "host-notify";
 
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +66,11 @@ pub struct Snapshot {
 
 #[derive(Default)]
 struct Shared {
+    /// Projects open in the window or recently used, with a board or not (yet).
+    all: Vec<String>,
+    /// The open ones: only these are registered on a host that doesn't have them.
+    open: Vec<String>,
+    /// Of `all`, those that have a board: the ones that sync.
     roots: Vec<String>,
     /// root → when to sync it.
     due: HashMap<String, Instant>,
@@ -72,6 +83,8 @@ pub struct BoardSync {
     app: AppHandle,
     shared: Mutex<Shared>,
     enabled: AtomicBool,
+    /// `sync.registerProjects`.
+    register: AtomicBool,
     /// Bumped when the host changes, so the event stream reconnects.
     generation: AtomicU64,
     wake: Mutex<mpsc::Sender<()>>,
@@ -86,6 +99,7 @@ impl BoardSync {
             shared: Mutex::new(Shared::default()),
             // Off until the window reports its projects and the setting.
             enabled: AtomicBool::new(false),
+            register: AtomicBool::new(false),
             generation: AtomicU64::new(0),
             wake: Mutex::new(tx),
             watcher: Mutex::new(None),
@@ -150,16 +164,58 @@ impl BoardSync {
         }
     }
 
-    /// The projects open in the window (only those with a board take part) and the setting.
-    pub fn set(self: &Arc<Self>, roots: Vec<String>, enabled: bool) {
-        let roots: Vec<String> = roots
-            .into_iter()
-            .filter(|r| Path::new(r).join(".tcon").join("tasks").is_dir())
-            .collect();
+    /// The projects open in the window, the recent ones, and the settings.
+    pub fn set(
+        self: &Arc<Self>,
+        open: Vec<String>,
+        recent: Vec<String>,
+        enabled: bool,
+        register: bool,
+    ) {
         let was = self.enabled.swap(enabled, Ordering::Relaxed);
-        let changed = {
+        let registers = !self.register.swap(register, Ordering::Relaxed) && register;
+        {
             let mut sh = self.shared.lock();
-            let changed = sh.roots != roots;
+            sh.all = open.clone();
+            sh.all
+                .extend(recent.into_iter().filter(|r| !open.contains(r)));
+            sh.open = open;
+        }
+        let changed = self.refresh_roots();
+        if enabled && (changed || !was || registers) {
+            self.mark_all(Duration::ZERO);
+        }
+        self.emit();
+    }
+
+    /// Take the projects that have a board by now (a new project gets one later). True when the
+    /// list changed; the new ones are marked for a sync.
+    fn refresh_roots(self: &Arc<Self>) -> bool {
+        let added: Vec<String>;
+        let roots = {
+            let mut sh = self.shared.lock();
+            let roots: Vec<String> = sh
+                .all
+                .iter()
+                .filter(|r| Path::new(r).join(".tcon").join("tasks").is_dir())
+                // A closed project only keeps a sync it already had: an old second clone in
+                // the recent list must not start pushing its cards to the host.
+                .filter(|r| {
+                    sh.open.contains(r)
+                        || !tcon_core::sync::engine::load_state(Path::new(r))
+                            .host_root
+                            .is_empty()
+                })
+                .cloned()
+                .collect();
+            if sh.roots == roots {
+                return false;
+            }
+            added = roots
+                .iter()
+                .filter(|r| !sh.roots.contains(r))
+                .cloned()
+                .collect();
             sh.roots = roots.clone();
             sh.due.retain(|r, _| roots.contains(r));
             for r in &roots {
@@ -170,15 +226,13 @@ impl BoardSync {
                     ..Default::default()
                 });
             }
-            changed
+            roots
         };
-        if changed {
-            self.rewatch(&roots);
+        self.rewatch(&roots);
+        for r in added {
+            self.mark(&r, Duration::ZERO);
         }
-        if enabled && (changed || !was) {
-            self.mark_all(Duration::ZERO);
-        }
-        self.emit();
+        true
     }
 
     /// Watch `.tcon/` of every project; a syncable change marks its project.
@@ -215,12 +269,19 @@ impl BoardSync {
         *slot = Some(w);
     }
 
-    fn worker(&self, rx: mpsc::Receiver<()>) {
+    fn worker(self: &Arc<Self>, rx: mpsc::Receiver<()>) {
         let mut last_round = Instant::now();
+        let mut last_look = Instant::now();
         loop {
             let _ = rx.recv_timeout(Duration::from_millis(500));
             if !self.enabled() || remote::load_config().is_none() {
                 continue;
+            }
+            if last_look.elapsed() >= NEW_BOARDS {
+                last_look = Instant::now();
+                if self.refresh_roots() {
+                    self.emit();
+                }
             }
             let every = if self.shared.lock().connected {
                 SAFETY_NET_LIVE
@@ -261,12 +322,23 @@ impl BoardSync {
     fn sync_one(&self, root: &str) {
         self.set_project(root, |p| p.state = "syncing".into());
         let path = Path::new(root);
-        let res = remote::sync_now(path, false);
+        let mut res = remote::sync_now(path, false);
+        // A project the host doesn't know yet: register it by its git remote, then sync.
+        let open = self.shared.lock().open.iter().any(|r| r == root);
+        if open
+            && self.register.load(Ordering::Relaxed)
+            && res.as_ref().is_err_and(|e| remote::is_not_on_host(e))
+        {
+            res = match remote::register_on_host(path) {
+                Ok(()) => remote::sync_now(path, false),
+                Err(why) => res.map_err(|e| format!("{e}. Registering it failed: {why}")),
+            };
+        }
         let st = tcon_core::sync::engine::status(path);
         let retry = match &res {
             Ok(_) => None,
             Err(e) if is_offline(e) => Some(RETRY_OFFLINE),
-            Err(e) if e.contains("has no project") => Some(RETRY_NOT_ON_HOST),
+            Err(e) if remote::is_not_on_host(e) => Some(RETRY_NOT_ON_HOST),
             Err(_) => Some(SAFETY_NET_LIVE),
         };
         self.set_project(root, |p| {
@@ -289,7 +361,7 @@ impl BoardSync {
                     p.error = e.clone();
                     p.state = if is_offline(e) {
                         "offline"
-                    } else if e.contains("has no project") {
+                    } else if remote::is_not_on_host(e) {
                         "not-on-host"
                     } else {
                         "error"
@@ -310,7 +382,19 @@ impl BoardSync {
         let mut last_url = String::new();
         // The last catch-up round; a stream that drops at once must not sync everything every 2 s.
         let mut last_full: Option<Instant> = None;
+        // Since when the host can't be reached, and whether the window was told.
+        let mut down: Option<Instant> = None;
+        let mut told = false;
         loop {
+            if !self.enabled() || remote::load_config().is_none() {
+                (down, told) = (None, false);
+            } else if !told && down.is_some_and(|t| t.elapsed() >= UNREACHABLE_AFTER) {
+                told = true;
+                self.notify_window("hostUnreachable", "tCon host unreachable", &format!(
+                    "No answer for {} minutes: agents there may need you without being able to say so.",
+                    UNREACHABLE_AFTER.as_secs() / 60
+                ));
+            }
             let cfg = match remote::load_config() {
                 Some(c) if self.enabled() => c,
                 _ => {
@@ -325,6 +409,7 @@ impl BoardSync {
             let generation = self.generation.load(Ordering::Relaxed);
             match HttpHost::new(cfg).events(last_id.as_deref()) {
                 Ok(mut stream) => {
+                    (down, told) = (None, false);
                     {
                         let mut sh = self.shared.lock();
                         sh.connected = true;
@@ -361,6 +446,7 @@ impl BoardSync {
                     }
                 }
                 Err(e) => {
+                    down.get_or_insert_with(Instant::now);
                     let mut sh = self.shared.lock();
                     let changed = sh.connected || sh.error != e;
                     sh.connected = false;
@@ -376,6 +462,11 @@ impl BoardSync {
                 backoff = (backoff * 2).min(Duration::from_secs(60));
             }
         }
+    }
+
+    fn notify_window(&self, kind: &str, title: &str, body: &str) {
+        let v = serde_json::json!({"kind": kind, "title": title, "body": body});
+        let _ = self.app.emit(NOTIFY_EVENT, v);
     }
 
     fn on_event(&self, event: &str, data: &str) {
@@ -398,6 +489,14 @@ impl BoardSync {
                 }
             }
             "resync" => self.mark_all(Duration::ZERO),
+            // Only work that runs on the host: the desktop notifies about its own agents itself.
+            "notify" => {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(data)
+                    && v["host"] == true
+                {
+                    let _ = self.app.emit(NOTIFY_EVENT, v);
+                }
+            }
             _ => {}
         }
     }
@@ -429,9 +528,11 @@ pub type BoardSyncState = Arc<BoardSync>;
 pub fn board_sync_set(
     state: State<'_, BoardSyncState>,
     roots: Vec<String>,
+    recent: Vec<String>,
     enabled: bool,
+    register: bool,
 ) -> Snapshot {
-    state.inner().set(roots, enabled);
+    state.inner().set(roots, recent, enabled, register);
     state.snapshot()
 }
 
@@ -447,6 +548,20 @@ pub fn board_sync_now(state: State<'_, BoardSyncState>, root: Option<String>) {
         Some(r) => state.mark(&r, Duration::ZERO),
         None => state.mark_all(Duration::ZERO),
     }
+}
+
+/// Sync a project, then start one of its cards on the host.
+#[tauri::command]
+pub async fn board_sync_start(
+    root: String,
+    id: String,
+    mode: String,
+) -> Result<remote::HostStart, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        remote::start_on_host(Path::new(&root), &id, &mode)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Set the host after checking the URL and the token against it. The token is written to

@@ -28,6 +28,9 @@ export interface AgentPrompt {
 export interface HostProject {
   name: string;
   root: string;
+  /** projects registered by git remote only */
+  remote?: string;
+  checkout?: "none" | "present" | "busy";
 }
 
 export const hostApi = {

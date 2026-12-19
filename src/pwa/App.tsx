@@ -5,6 +5,7 @@ import { Terminals } from "./Terminals";
 import { useHostUi } from "./host";
 import { useRoute } from "./route";
 import { startEvents, usePwa } from "./store";
+import { TabBar } from "./TabBar";
 import { ConnBanner, Toasts, UpdateBanner } from "./ui";
 import { startUpdateWatch } from "./update";
 import { TokenSetup } from "./Token";
@@ -45,6 +46,7 @@ export default function App() {
           <TerminalScreen key={route.root + route.id} root={route.root} id={route.id} />
         </Suspense>
       )}
+      {["home", "needs", "projects", "list"].includes(route.page) && <TabBar page={route.page} />}
       <Toasts />
     </div>
   );

@@ -88,17 +88,12 @@ export function Menu() {
 // ---------- Projects ----------
 export function Projects() {
   const { projects, boards, loading } = usePwa();
-  const all = Object.values(boards).flatMap((b) => b.tasks);
-  const need = needsYouCount(all);
   return (
     <>
-      <Header title="Projects" back={hrefs.home}>
+      <Header title="Projects">
         <Menu />
       </Header>
       <main>
-        <a className={`need-link${need ? " has" : ""}`} href={hrefs.needs()}>
-          <Icon name="dot" size={14} /> Needs you <b>{need}</b>
-        </a>
         {loading && !projects ? <Skeleton /> : null}
         {projects && projects.length === 0 ? (
           <Empty>No projects with a .tcon folder in the host's work folder.</Empty>
@@ -113,6 +108,12 @@ export function Projects() {
                   <span className="grow">
                     <strong>{p.name}</strong>
                     {b ? <ProjectCounts b={b} /> : <span className="dim">Loading…</span>}
+                    {p.remote ? (
+                      <span className="meta wrap">
+                        <span className="mono">{p.remote}</span>
+                        <span>{p.checkout === "none" ? "cloned when an agent starts" : "cloned on the host"}</span>
+                      </span>
+                    ) : null}
                   </span>
                   {b && needsYouCount(b.tasks) > 0 ? <span className="pill warn">{needsYouCount(b.tasks)}</span> : null}
                 </a>
@@ -401,6 +402,11 @@ export function Card({ root, id }: { root: string; id: string }) {
         </div>
 
         {active ? <LiveTail root={root} task={task} session={session} /> : null}
+        {!active && session ? (
+          <a className="btn wide" href={hrefs.term(root, session)}>
+            <Icon name="terminal" size={16} /> Open terminal
+          </a>
+        ) : null}
 
         {task.description.trim() ? (
           <section>
@@ -502,7 +508,8 @@ function LiveTail({ root, task, session, lines = 14 }: { root: string; task: Tas
       <pre className="tail" aria-live="off">
         {text === undefined ? "Loading…" : lastLines(text, lines).join("\n") || "No output yet."}
       </pre>
-      {session ? (
+      {task.agent === "failed" ? <p className="question">The agent failed. Open the card to start it again.</p> : null}
+      {task.agent === "failed" && !session ? null : session ? (
         <>
           <AnswerBar root={root} id={task.id} output={text} />
           <a className="btn wide" href={hrefs.term(root, session)}>
@@ -566,7 +573,7 @@ export function Needs({ root: only }: { root?: string }) {
   const review = groups.flatMap(({ p, n }) => n.review.map((t) => ({ root: p.root, t })));
   return (
     <>
-      <Header title={only ? `Needs you · ${rootName(only)}` : "Needs you"} back={hrefs.home}>
+      <Header title={only ? `Needs you · ${rootName(only)}` : "Needs you"} back={only ? hrefs.home : undefined}>
         <Menu />
       </Header>
       <main>
@@ -575,16 +582,44 @@ export function Needs({ root: only }: { root?: string }) {
         {blocked.map(({ root, t }) => (
           <BlockedCard key={root + t.id} root={root} task={t} />
         ))}
-        {review.length ? <h3 className="sect">In review</h3> : null}
-        <ul className="list">
-          {review.map(({ root, t }) => (
-            <li key={root + t.id}>
-              <TaskRow root={root} task={t} />
-            </li>
-          ))}
-        </ul>
+        {review.length ? <InReview items={review} /> : null}
       </main>
     </>
+  );
+}
+
+/** Cards in Review, with a way to close the ones that have landed without opening each. */
+function InReview({ items }: { items: { root: string; t: Task }[] }) {
+  const done = ({ root, t }: { root: string; t: Task }) => {
+    const n = usePwa.getState().boards[root]?.tasks.filter((x) => x.status === "done").length ?? 0;
+    return usePwa.getState().move(root, t.id, "done", n);
+  };
+  const all = async () => {
+    if (!confirm(`Move all ${items.length} cards in Review to Done?`)) return;
+    for (const it of items) if (!(await done(it))) return;
+  };
+  return (
+    <section>
+      <h3 className="sect">In review ({items.length})</h3>
+      <ul className="list">
+        {items.map((it) => (
+          <li key={it.root + it.t.id} className="review-item">
+            <div className="grow">
+              <span className="meta">{rootName(it.root)}</span>
+              <TaskRow root={it.root} task={it.t} />
+            </div>
+            <button type="button" className="btn" onClick={() => void done(it)}>
+              Done
+            </button>
+          </li>
+        ))}
+      </ul>
+      {items.length > 1 ? (
+        <button type="button" className="btn wide" onClick={() => void all()}>
+          Move all to Done
+        </button>
+      ) : null}
+    </section>
   );
 }
 

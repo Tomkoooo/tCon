@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { SettingRow, SettingsGroup, useSetting } from "../components/settingsKit";
 import { Badge, Toggle } from "../components/ui";
 import { boardSyncApi, type ProjectSyncState } from "./api";
-import { SYNC_LIVE_KEY, setSnapshot, useBoardSync } from "./live";
+import { SYNC_LIVE_KEY, SYNC_REGISTER_KEY, setSnapshot, useBoardSync } from "./live";
 import "./sync.css";
 
 const TONE: Record<ProjectSyncState, "neutral" | "ok" | "warn" | "accent"> = {
@@ -23,6 +23,7 @@ const base = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
 export function HostSyncGroup() {
   const snap = useBoardSync((s) => s.snap);
   const [live, setLive] = useSetting(SYNC_LIVE_KEY, true);
+  const [register, setRegister] = useSetting(SYNC_REGISTER_KEY, true);
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -108,6 +109,14 @@ export function HostSyncGroup() {
       >
         <Toggle checked={live} onChange={setLive} />
       </SettingRow>
+      <SettingRow
+        label="Add new projects to the host"
+        settingKey={SYNC_REGISTER_KEY}
+        keywords="sync register new project host git remote"
+        description="An open project that has a board and a git remote, but isn't on the host yet, is registered there. The host clones it (with its own git credentials) when an agent first runs."
+      >
+        <Toggle checked={register} onChange={setRegister} />
+      </SettingRow>
       {snap?.configured && snap.projects.length > 0 && (
         <SettingRow label="Projects" keywords="sync status conflicts offline" stacked>
           <div className="sync-projects">
@@ -116,7 +125,7 @@ export function HostSyncGroup() {
                 <span className="sync-project-name">{base(p.root)}</span>
                 <Badge tone={TONE[p.state]}>{p.state}</Badge>
                 {p.state === "not-on-host" && (
-                  <span className="setting-desc">clone it on the host, or run `tcon sync now --by-name` once</span>
+                  <span className="setting-desc">it needs a git remote (or run `tcon sync now --by-name` once)</span>
                 )}
                 {p.conflicts.length > 0 && (
                   <span className="setting-desc">

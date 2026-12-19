@@ -211,9 +211,12 @@ pub struct ProjectStats {
     /// "usage limit" | "stopped"
     pub pause_reason: Option<&'static str>,
     pub queued: usize,
+    /// blocked / failed / interrupted agents and stale cards (not old review or inbox cards)
     pub attention: usize,
-    /// blocked agents + cards waiting in Review
+    /// agents that can't continue without you: blocked or failed
     pub needs_you: usize,
+    /// cards waiting in Review
+    pub to_review: usize,
 }
 
 /// A card the dashboard points at (a KPI's list, "recent activity").
@@ -268,6 +271,8 @@ pub struct Paused {
 pub struct Overview {
     pub projects: Vec<ProjectStats>,
     pub attention: Vec<Attention>,
+    /// Review and inbox cards that have waited past their threshold: a backlog, not an alarm.
+    pub old: Vec<Attention>,
     pub totals: Totals,
     pub wip: Wip,
     /// tasks that reached Review/Done per week, oldest first, last entry = the current week
@@ -275,8 +280,10 @@ pub struct Overview {
     /// median hours from created to "ready for review" (None = no data)
     pub cycle_hours: Option<f64>,
     pub paused: Vec<Paused>,
-    /// blocked agents first, then cards waiting in Review (what "N need you" opens)
+    /// blocked and failed agents (what "N need you" opens)
     pub needs_you: Vec<TaskRef>,
+    /// cards waiting in Review
+    pub review: Vec<TaskRef>,
     /// cards whose agent works now
     pub running: Vec<TaskRef>,
     /// newest progress-log lines across all projects
@@ -358,6 +365,11 @@ fn stuck(agent: &str) -> Option<(&'static str, &'static str)> {
         "interrupted" => Some(("medium", "agent interrupted")),
         _ => None,
     }
+}
+
+/// The agent can't go on until the user does something.
+fn needs_user(agent: &str) -> bool {
+    matches!(agent, "blocked" | "failed")
 }
 
 fn severity_rank(s: &str) -> u8 {
@@ -472,6 +484,7 @@ pub fn build_overview(
 ) -> Overview {
     let mut stats: Vec<ProjectStats> = Vec::new();
     let mut attention: Vec<Attention> = Vec::new();
+    let mut old: Vec<Attention> = Vec::new();
     let mut throughput = vec![0usize; WEEKS];
     let mut cycles: Vec<i64> = Vec::new();
     let mut totals = Totals::default();
@@ -490,7 +503,7 @@ pub fn build_overview(
                 .to_string()
         });
         let count = |status: &str| d.tasks.iter().filter(|t| t.status == status).count();
-        let (mut act, mut flagged, mut needs) = (0usize, 0usize, 0usize);
+        let (mut act, mut flagged, mut needs, mut to_review) = (0usize, 0usize, 0usize, 0usize);
         for t in &d.tasks {
             let tref = || TaskRef {
                 root: d.root.clone(),
@@ -504,16 +517,21 @@ pub fn build_overview(
                 act += 1;
                 running.push(tref());
             }
-            if t.agent == "blocked" {
+            if t.status != "done" && needs_user(&t.agent) {
                 needs += 1;
                 blocked_refs.push(tref());
             } else if t.status == "review" {
-                needs += 1;
+                to_review += 1;
                 review_refs.push(tref());
             }
             if let Some(a) = attention_of(t, th, now) {
-                flagged += 1;
-                attention.push(Attention {
+                let list = if matches!(a.kind, "review" | "inbox") {
+                    &mut old
+                } else {
+                    flagged += 1;
+                    &mut attention
+                };
+                list.push(Attention {
                     kind: a.kind,
                     severity: a.severity,
                     root: d.root.clone(),
@@ -598,19 +616,23 @@ pub fn build_overview(
             queued: d.queued,
             attention: flagged,
             needs_you: needs,
+            to_review,
         });
     }
 
-    attention.sort_by(|a, b| {
+    let by_severity = |a: &Attention, b: &Attention| {
         severity_rank(a.severity)
             .cmp(&severity_rank(b.severity))
             .then(b.age.cmp(&a.age))
             .then_with(|| natural_cmp(&a.task_id, &b.task_id))
-    });
+    };
+    attention.sort_by(by_severity);
+    old.sort_by(by_severity);
     // Projects with the most to look at first, then by open work.
     stats.sort_by(|a, b| {
-        b.attention
-            .cmp(&a.attention)
+        b.needs_you
+            .cmp(&a.needs_you)
+            .then(b.attention.cmp(&a.attention))
             .then(b.open_tasks.cmp(&a.open_tasks))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
@@ -625,16 +647,17 @@ pub fn build_overview(
     blocked_refs.sort_by(by_id);
     review_refs.sort_by(by_id);
     running.sort_by(by_id);
-    blocked_refs.extend(review_refs);
     Overview {
         projects: stats,
         attention,
+        old,
         totals,
         wip: Wip { active, capacity },
         throughput,
         cycle_hours: median(cycles).map(|ms| ms / 3_600_000.0),
         paused,
         needs_you: blocked_refs,
+        review: review_refs,
         running,
         recent,
     }
@@ -905,7 +928,9 @@ mod tests {
         assert_eq!(o.projects.len(), 1);
         assert_eq!(o.projects[0].name, "Alpha");
         let ids: Vec<_> = o.attention.iter().map(|a| a.task_id.as_str()).collect();
-        assert_eq!(ids, ["T-1", "T-6", "T-2", "T-5"]);
+        assert_eq!(ids, ["T-1", "T-6", "T-2"]);
+        let old: Vec<_> = o.old.iter().map(|a| a.task_id.as_str()).collect();
+        assert_eq!(old, ["T-5"], "old inbox cards are not attention");
         assert_eq!((o.totals.open, o.totals.review, o.totals.done), (5, 1, 1));
         assert_eq!(
             o.wip,
@@ -928,11 +953,14 @@ mod tests {
             }]
         );
         assert_eq!(o.projects[0].pause_reason, Some("usage limit"));
-        assert_eq!(o.projects[0].attention, 4);
-        // "needs you": the blocked agent first, then the card in Review
+        assert_eq!(o.projects[0].attention, 3);
+        // "needs you" is the blocked agent only; the card in Review is listed apart
         let need: Vec<_> = o.needs_you.iter().map(|t| t.task_id.as_str()).collect();
-        assert_eq!(need, ["T-1", "T-3"]);
-        assert_eq!(o.projects[0].needs_you, 2);
+        assert_eq!(need, ["T-1"]);
+        assert_eq!(o.projects[0].needs_you, 1);
+        let review: Vec<_> = o.review.iter().map(|t| t.task_id.as_str()).collect();
+        assert_eq!(review, ["T-3"]);
+        assert_eq!(o.projects[0].to_review, 1);
         let run: Vec<_> = o.running.iter().map(|t| t.task_id.as_str()).collect();
         assert_eq!(run, ["T-1", "T-2"]);
         assert!(!o.recent.is_empty());

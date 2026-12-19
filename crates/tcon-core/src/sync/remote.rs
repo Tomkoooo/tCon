@@ -391,9 +391,110 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
     outcome
 }
 
+/// Have the host serve this project by its git remote (`project_register`, no clone is made
+/// yet), so a project created here shows up there. Needs an `origin` without credentials.
+pub fn register_on_host(root: &Path) -> Result<(), String> {
+    let cfg = load_config().ok_or("no host configured")?;
+    let repo = crate::repo::detect(root, false)
+        .ok_or("this project has no https or ssh git remote (origin), so the host can't get it")?;
+    HttpHost::new(cfg).rpc(
+        "project_register",
+        &json!({"remote": repo.remote, "name": repo.name}),
+    )?;
+    Ok(())
+}
+
+/// The host has no project for this folder (the error of [`sync_now`]).
+pub fn is_not_on_host(error: &str) -> bool {
+    error.contains("has no project")
+}
+
+/// What the host, which clones from the git remote, can't see of this checkout.
+pub fn unpushed_warning(root: &Path) -> Option<String> {
+    let dir = root.to_string_lossy();
+    let git = |args: &[&str]| crate::process::git(&dir, args);
+    let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).ok()?;
+    let mut parts = vec![];
+    // Commits on no remote-tracking branch (also covers a branch without an upstream).
+    let ahead = git(&["rev-list", "--count", "HEAD", "--not", "--remotes"]).ok()?;
+    if ahead != "0" {
+        parts.push(format!("{ahead} unpushed commit(s) on {branch}"));
+    }
+    // The board itself travels by sync, not by git.
+    let dirty = git(&["status", "--porcelain", "--", ".", ":(exclude).tcon"]).ok()?;
+    if !dirty.is_empty() {
+        parts.push("uncommitted changes".to_string());
+    }
+    (!parts.is_empty()).then(|| format!("The host won't see your {}.", parts.join(" and ")))
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HostStart {
+    /// The card's id on the host (a sync may have renumbered it).
+    pub id: String,
+    pub warning: Option<String>,
+}
+
+/// Sync the board, then start card `id` on the host (`mode`: `work` or `plan`).
+pub fn start_on_host(root: &Path, id: &str, mode: &str) -> Result<HostStart, String> {
+    let report = sync_now(root, false)?;
+    let id = report
+        .renumbered
+        .iter()
+        .find(|(old, _)| old == id)
+        .map_or(id, |(_, new)| new)
+        .to_string();
+    let rel = format!(".tcon/tasks/{id}.md");
+    if report.conflicts.contains(&rel) || report.skipped.iter().any(|(p, _)| *p == rel) {
+        return Err(format!("{id} did not sync cleanly; resolve that first"));
+    }
+    let cfg = load_config().ok_or("no host configured")?;
+    let host_root = super::engine::load_state(root).host_root;
+    HttpHost::new(cfg).rpc(
+        "agent_start",
+        &json!({"root": host_root, "id": id, "mode": mode}),
+    )?;
+    Ok(HostStart {
+        id,
+        warning: unpushed_warning(root),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warns_about_what_the_host_cannot_see() {
+        let dir = std::env::temp_dir().join(format!("tcon-unpushed-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(".tcon")).unwrap();
+        let d = dir.to_string_lossy().into_owned();
+        let git = |args: &[&str]| crate::process::git(&d, args).unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(dir.join(".tcon/board.json"), "{}").unwrap();
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "one",
+        ]);
+        let w = unpushed_warning(&dir).unwrap();
+        assert!(w.contains("1 unpushed commit(s) on main"), "{w}");
+        assert!(!w.contains("uncommitted"), "the board is not code: {w}");
+        git(&["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        assert_eq!(unpushed_warning(&dir), None);
+        std::fs::write(dir.join("a.txt"), "a").unwrap();
+        assert!(unpushed_warning(&dir).unwrap().contains("uncommitted"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn sync_lock_serializes_and_cleans_up() {

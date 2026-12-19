@@ -18,6 +18,7 @@ import {
   groupBoard,
   lastLines,
   needsYou,
+  needsYouCount,
   sectionText,
   tmuxSession,
 } from "../src/pwa/board.ts";
@@ -106,6 +107,9 @@ test("counts and needs-you", () => {
     n.review.map((t) => t.id),
     ["T-2"],
   );
+  // a card in Review is not someone waiting for you; a failed agent is
+  assert.equal(needsYouCount(ts), 2);
+  assert.equal(needsYouCount([mk("T-5", { agent: "failed" }), mk("T-6", { status: "review" })]), 1);
 });
 
 test("agent labels and which actions apply", () => {

@@ -1,7 +1,7 @@
 // "Notifications" section of the menu: this device's switch, kinds and quiet hours.
 import { useState } from "react";
 import { Toggle } from "../components/ui";
-import { notifyKinds } from "../notifyKinds";
+import { DESKTOP_ONLY, notifyKinds } from "../notifyKinds";
 import { errText, useHostUi } from "./host";
 import {
   disableNotifications,
@@ -68,14 +68,16 @@ export function NotifySettings() {
       {denied && <p className="muted">Blocked in the browser settings for this site.</p>}
       {prefs.enabled && !denied && (
         <>
-          {notifyKinds.map((k) => (
-            <Toggle
-              key={k.kind}
-              checked={kindOnFor(prefs, k.kind)}
-              label={k.label}
-              onChange={(v) => update({ ...prefs, kinds: { ...prefs.kinds, [k.kind]: v } })}
-            />
-          ))}
+          {notifyKinds
+            .filter((k) => !DESKTOP_ONLY.includes(k.kind))
+            .map((k) => (
+              <Toggle
+                key={k.kind}
+                checked={kindOnFor(prefs, k.kind)}
+                label={k.label}
+                onChange={(v) => update({ ...prefs, kinds: { ...prefs.kinds, [k.kind]: v } })}
+              />
+            ))}
           <Toggle
             checked={!!quiet}
             label="Quiet hours"

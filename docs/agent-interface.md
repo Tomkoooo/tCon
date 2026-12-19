@@ -82,6 +82,7 @@ with the same task and agent operations.
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
 | `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |
 | `sync_now` | write | file | sync the board with the host now (pull, merge, renumber, push) |
+| `sync_start` | agents | file | sync, then start a card on the host; warns about unpushed work |
 | `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
 | `projects_match` | read | file | find this project on the host by git remote |
 | `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
@@ -158,6 +159,9 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
 | `skill_status` | `skill_status` |
 | Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
+| **Start on host** on a card | `sync_start` |
+| Auto-adding new projects (`sync.registerProjects`) | UI only: agents add one with `project_register` |
+| Phone: Done / Move all to Done in Review | `task_move` |
 | `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
 | Live sync: Connect / Disconnect a host (Settings → Sync) | UI/CLI only: takes the host token, which must not pass through an agent tool (`tcon sync connect`) |
 | Live sync: open projects and the `sync.live` setting | UI only: the window reports them itself; agents sync with `sync_now` and read the state with `sync_status` |

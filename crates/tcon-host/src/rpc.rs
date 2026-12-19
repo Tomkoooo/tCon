@@ -579,7 +579,7 @@ struct DashboardArgs {
 fn dashboard_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
     use tcon_core::tasks::dashboard::{self, DashProject};
     let a: DashboardArgs = parse(v)?;
-    let mut projects = crate::projects::list(&st.work);
+    let mut projects = st.projects();
     if let Some(roots) = a.roots {
         let wanted = roots
             .iter()
@@ -773,15 +773,26 @@ fn projects_match(st: &AppState, v: Value) -> Result<Value, ApiError> {
         root: String::new(),
         remote: a.remote,
     };
-    let mine: Vec<ProjectRef> = crate::projects::list(&st.work)
-        .into_iter()
-        .map(|p| ProjectRef {
-            remote: sync::matching::git_remote(std::path::Path::new(&p.root)),
-            name: p.name,
-            root: p.root,
-        })
-        .collect();
-    let found: Vec<&ProjectRef> = sync::matching::find_match(&me, &mine, a.by_name);
+    // A registered project's folder holds only its board: its remote is the registered one.
+    let (registered, folders): (Vec<_>, Vec<_>) =
+        st.projects().into_iter().partition(|p| p.remote.is_some());
+    let refs = |list: Vec<crate::projects::Project>| -> Vec<ProjectRef> {
+        list.into_iter()
+            .map(|p| ProjectRef {
+                remote: p
+                    .remote
+                    .or_else(|| sync::matching::git_remote(std::path::Path::new(&p.root))),
+                name: p.name,
+                root: p.root,
+            })
+            .collect()
+    };
+    // A clone in the work folder wins over a registration of the same repository.
+    let (folders, registered) = (refs(folders), refs(registered));
+    let mut found = sync::matching::find_match(&me, &folders, a.by_name);
+    if found.is_empty() {
+        found = sync::matching::find_match(&me, &registered, a.by_name);
+    }
     to_json(found)
 }
 
@@ -814,6 +825,8 @@ fn project_register(st: &AppState, v: Value) -> Result<Value, ApiError> {
     std::fs::create_dir_all(&dir).map_err(|e| ApiError::bad(e.to_string()))?;
     let root = dir.to_string_lossy().into_owned();
     st.watchers.ensure(&root);
+    // Open apps reload their project list.
+    st.bus.send(crate::events::resync());
     Ok(json!({ "id": repo.id, "name": repo.name, "remote": repo.remote, "root": root }))
 }
 

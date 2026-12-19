@@ -24,7 +24,11 @@ export interface BoardSyncSnapshot {
 }
 
 export const boardSyncApi = {
-  set: (roots: string[], enabled: boolean) => invoke<BoardSyncSnapshot>("board_sync_set", { roots, enabled }),
+  set: (roots: string[], recent: string[], enabled: boolean, register: boolean) =>
+    invoke<BoardSyncSnapshot>("board_sync_set", { roots, recent, enabled, register }),
+  /** Sync the board, then start the card's agent on the host. */
+  start: (root: string, id: string, mode: "work" | "plan" = "work") =>
+    invoke<{ id: string; warning: string | null }>("board_sync_start", { root, id, mode }),
   status: () => invoke<BoardSyncSnapshot>("board_sync_status"),
   now: (root?: string) => invoke<void>("board_sync_now", { root: root ?? null }),
   connect: (url: string, token: string) => invoke<BoardSyncSnapshot>("board_sync_connect", { url, token }),

@@ -82,9 +82,17 @@ host by itself, so the host and the phone app see your local work live, and you 
   syncs. Offline projects are retried every 30 s.
 
 The status bar shows **Synced**, **Syncing…**, **Sync pending**, **Host offline** or **Sync conflicts**; the Sync
-settings list every project's state and have **Sync now**. A project the host doesn't have shows `not-on-host`: clone it
-on the host, or for a project without a git remote run `tcon sync now --by-name` once (live sync then follows the stored
-match). Turn it off with **Live sync** (`sync.live: false`); `tcon sync now` still works. The desktop and the `tcon` CLI
+settings list every project's state and have **Sync now**. Projects you closed lately keep syncing too if they synced before, so the host
+doesn't show their old state.
+
+A project the host doesn't have is registered there by its git remote (**Add new projects to the host**,
+`sync.registerProjects`, on by default), once it is open and has a board. The host makes no clone until an agent runs,
+and uses its own git credentials. A project without an https or ssh `origin` shows `not-on-host`: add a remote, or run
+`tcon sync now --by-name` once (live sync then follows the stored match).
+
+**Start on host** on a card (or `tcon sync start T-12 [--plan]`) syncs the board and starts the agent on the host. It
+warns about unpushed commits and uncommitted changes, which the host can't see. The desktop also notifies you about
+the host's agents, and when the host has not answered for 5 minutes (only while live sync is on). Turn it off with **Live sync** (`sync.live: false`); `tcon sync now` still works. The desktop and the `tcon` CLI
 share `~/.tcon/sync-host.json`, so connecting in one connects the other.
 
 **Not built yet:** conflict buttons on the card (use `tcon sync resolve`) and keychain storage for the token.
