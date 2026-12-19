@@ -10,9 +10,11 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tcon_core::agent::plans::{self, StreamRef};
 use tcon_core::agent::prompt::{
-    WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt, build_stream_prompt,
+    SCHEDULED_NOTE, WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt,
+    build_stream_prompt,
 };
 use tcon_core::agent::pump::{AgentLauncher, EventSink};
+use tcon_core::agent::window;
 use tcon_core::tasks::{self, Task, TaskPatch};
 
 use crate::events::{self, Bus};
@@ -176,7 +178,7 @@ impl Runner {
     }
 
     /// The `claude` command with the active account and the project's model:
-    /// `[CLAUDE_CONFIG_DIR=<dir> ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
+    /// `[CLAUDE_CONFIG_DIR=<dir> ][account dialog off ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
     /// With a heavy-job limit the agent also gets the small-host environment (see [`small_host_env`]).
     fn claude_cmd(&self, root: &str, id: &str) -> String {
         self.claude_cmd_inner(root, Some(id), None, None)
@@ -205,6 +207,13 @@ impl Runner {
             .or_else(|| self.config_dir())
             .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
             .unwrap_or_default();
+        // With several accounts a session moving between them is intended: Claude Code must
+        // not stop at its "belongs to another account" dialog, which nobody would answer.
+        let dialog = if tcon_core::agent::accounts::host_accounts(&self.home).len() > 1 {
+            "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 "
+        } else {
+            ""
+        };
         let limit = self.heavy_limit(root);
         let small = match task {
             Some(id) if limit > 0 => {
@@ -225,7 +234,7 @@ impl Runner {
             .map(|p| format!(" --settings {}", shq(&p.to_string_lossy())))
             .unwrap_or_default();
         format!(
-            "{env}{small}{}{}{settings}",
+            "{env}{dialog}{small}{}{}{settings}",
             shq(&self.claude),
             tcon_core::agent::model::model_flag(model.as_deref())
         )
@@ -480,6 +489,44 @@ impl Runner {
             agent: t.agent,
             session,
         })
+    }
+
+    /// A person (or agent) starts a card now: it leaves the schedule.
+    pub fn start_by_hand(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
+        if mode != "work" || find_task(root, id)?.schedule().is_empty() {
+            return self.start(root, id, mode);
+        }
+        AgentLauncher::start(self, root, id)?;
+        self.unschedule(root, id)?;
+        self.status(root)
+            .into_iter()
+            .find(|a| a.id == id)
+            .ok_or_else(|| format!("{id} has no agent"))
+    }
+
+    /// Drop the `schedule:` key, so the window no longer applies to the card.
+    pub fn unschedule(&self, root: &str, id: &str) -> Result<(), String> {
+        let patch = TaskPatch {
+            schedule: Some(String::new()),
+            ..Default::default()
+        };
+        tasks::update(root, id, patch).map(|_| ())
+    }
+
+    /// The schedule window closed on `id`: end its terminal and queue it to continue later.
+    pub fn park(&self, root: &str, id: &str) -> Result<(), String> {
+        {
+            let _g = self.lock.lock();
+            let task = find_task(root, id)?;
+            if task.pane_id.starts_with(PANE_PREFIX) {
+                self.kill(&session_of(root, &task));
+            }
+            window::park(root, id)?;
+        }
+        self.unhold(root, id);
+        self.emit(root, id, "queued");
+        self.emit_terminal("agent.exited", root, id);
+        Ok(())
     }
 
     /// Start the agent of a plan stream: one worktree on `tcon/<plan>-<stream>`, one Claude
@@ -932,8 +979,22 @@ impl AgentLauncher for Runner {
             .collect()
     }
 
+    /// A card the schedule window cut off continues its session; others start fresh.
     fn start(&self, root: &str, id: &str) -> Result<(), String> {
-        Runner::start(self, root, id, "work").map(|_| ())
+        let t = find_task(root, id)?;
+        if t.schedule() != window::PAUSED || !is_session_id(&t.session) {
+            return Runner::start(self, root, id, "work").map(|_| ());
+        }
+        let prompt = format!(
+            "{} {SCHEDULED_NOTE}",
+            build_resume_prompt(id, root.trim_end_matches('/'))
+        );
+        self.resume(root, id, Some(prompt))?;
+        let patch = TaskPatch {
+            schedule: Some(window::WINDOW.into()),
+            ..Default::default()
+        };
+        tasks::update(root, id, patch).map(|_| ())
     }
 
     fn start_stream(&self, root: &str, stream: &StreamRef) -> Result<(), String> {
@@ -1003,6 +1064,23 @@ mod tests {
             "tcon-my_proj_x-T-12"
         );
         assert_eq!(shq("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn account_dialog_is_off_only_with_several_accounts() {
+        let home = std::env::temp_dir().join(format!("tcon-dlg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join(".tcon")).unwrap();
+        let r = Runner::new(None, "claude".into(), home.clone(), crate::events::bus());
+        let cmd = || r.claude_cmd_with("/nonexistent", None, Some("sonnet"));
+        assert!(!cmd().contains("ACCOUNT_DIALOG"), "{}", cmd());
+        let settings = home.join(".tcon/settings.json");
+        std::fs::write(settings, r#"{"agents.accounts":["/x/b"]}"#).unwrap();
+        assert!(
+            cmd().starts_with("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 'claude'"),
+            "{}",
+            cmd()
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

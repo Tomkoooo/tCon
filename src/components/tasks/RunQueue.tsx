@@ -21,7 +21,11 @@ import {
   stopAgent,
   stopAllNow,
   livePane,
+  startAgent,
+  taskStreamKey,
 } from "../../tasks/agent";
+import { scheduleOf } from "../../tasks/scheduled";
+import { ScheduleSettings } from "./ScheduleSettings";
 import { useTasks } from "../../tasks/store";
 import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -300,6 +304,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               </option>
             ))}
           </Select>
+          <ScheduleSettings root={root} s={s} save={save} />
           <span className="tkq-label" title="When an agent's session was cut off (tCon closed, the Mac restarted)">
             Interrupted agents
           </span>
@@ -445,6 +450,30 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
                   <Toggle checked={s.reviewAutoFix} onChange={(v) => save({ reviewAutoFix: v })} />
                 </>
               )}
+              <span
+                className="tkq-label"
+                title="How many times a task may fail review before tCon blocks it for you instead of sending it round again"
+              >
+                Review rounds
+              </span>
+              <Select
+                ariaLabel="Review rounds"
+                value={String(s.reviewRounds)}
+                onChange={(v) => save({ reviewRounds: Number(v) })}
+              >
+                {[1, 2, 3, 4, 5, 8, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+              <span
+                className="tkq-label"
+                title="After reviewed work lands and no card is left in progress or in review, a ship agent runs all checks on the base branch and follows GitHub. It never pushes, merges or releases by itself."
+              >
+                Ship after review
+              </span>
+              <Toggle checked={s.shipAfterReview} onChange={(v) => save({ shipAfterReview: v })} />
             </>
           }
         </div>
@@ -505,6 +534,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
                 {preview.phases.get(id) && (
                   <Badge>{`Phase ${preview.phases.get(id)!.phase}${preview.phases.get(id)!.after.length ? ` · after ${preview.phases.get(id)!.after.join(", ")}` : ""}`}</Badge>
                 )}
+                {scheduleOf(t) && <Badge>{scheduleOf(t) === "paused" ? "Paused" : "Scheduled"}</Badge>}
                 <span className="sb-spacer" />
                 <span className="tkq-why" title={preview.waiting.get(id)}>
                   {group === 0 && !paused
@@ -513,6 +543,28 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
                       ? `Group ${group + 1}`
                       : (preview.waiting.get(id) ?? "")}
                 </span>
+                {scheduleOf(t) === "paused" ? (
+                  <button
+                    className="sb-icon-btn"
+                    aria-label={`Continue ${t.id} now`}
+                    title="Continue now, outside the time window"
+                    onClick={() => void startAgent(root, id)}
+                  >
+                    <Icon name="play" size={12} />
+                  </button>
+                ) : (
+                  !taskStreamKey(t) && (
+                    <button
+                      className={`sb-icon-btn${scheduleOf(t) ? " on" : ""}`}
+                      aria-label={`Run ${t.id} only in the time window`}
+                      aria-pressed={!!scheduleOf(t)}
+                      title={scheduleOf(t) ? "Run as soon as there is room" : "Run only in the time window"}
+                      onClick={() => void enqueue(root, [id], undefined, !scheduleOf(t))}
+                    >
+                      <Icon name="clock" size={12} />
+                    </button>
+                  )
+                )}
                 <button
                   className="sb-icon-btn"
                   aria-label={`Remove ${t.id} from the queue`}

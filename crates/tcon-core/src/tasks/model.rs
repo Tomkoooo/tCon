@@ -95,8 +95,24 @@ pub struct BoardSettings {
     pub review_target: String,
     /// Fix tasks the review agent creates start without asking.
     pub review_auto_fix: bool,
+    /// How many times a task may fail review before tCon stops sending it round again.
+    pub review_rounds: u32,
+    /// A one-off review run ("Start review"): acts like `auto` until nothing is left to review.
+    pub review_run: bool,
+    /// Landing reviewed work requests the ship agent.
+    pub ship_after_review: bool,
+    /// Start the ship agent once no card is in progress or in review.
+    pub ship_requested: bool,
     /// Share `.tcon/` via git (no `.git/info/exclude` entry).
     pub shared: bool,
+    /// Time window of scheduled cards, `HH:MM` local time of the machine that runs the queue;
+    /// "" = no window, scheduled cards wait. An end before the start crosses midnight.
+    pub schedule_start: String,
+    pub schedule_end: String,
+    /// Days the window starts on, 0 = Monday; empty = every day.
+    pub schedule_days: Vec<u8>,
+    /// Minutes an agent gets to save its work after the window closes.
+    pub schedule_grace_min: u32,
 }
 
 impl Default for BoardSettings {
@@ -123,7 +139,15 @@ impl Default for BoardSettings {
             review_mode: "off".into(),
             review_target: "branch".into(),
             review_auto_fix: false,
+            review_rounds: 3,
+            review_run: false,
+            ship_after_review: false,
+            ship_requested: false,
             shared: false,
+            schedule_start: String::new(),
+            schedule_end: String::new(),
+            schedule_days: Vec::new(),
+            schedule_grace_min: 5,
         }
     }
 }
@@ -154,10 +178,20 @@ impl BoardSettings {
         self.usage_reserve_weekly = self.usage_reserve_weekly.clamp(-1, 95);
         self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
         self.review_target = pick(&self.review_target, &["branch", "push-main"]);
+        self.review_rounds = self.review_rounds.clamp(1, 10);
         self.max_agents = self.max_agents.clamp(1, 16);
         self.heavy_jobs = self.heavy_jobs.min(crate::jobs::MAX_SLOTS as u32);
         self.min_free_mem_mb = self.min_free_mem_mb.clamp(-1, 1_000_000);
         self.batch_size = self.batch_size.clamp(1, 16);
+        for t in [&mut self.schedule_start, &mut self.schedule_end] {
+            if crate::agent::window::parse_time(t).is_none() {
+                t.clear();
+            }
+        }
+        self.schedule_days.retain(|d| *d < 7);
+        self.schedule_days.sort_unstable();
+        self.schedule_days.dedup();
+        self.schedule_grace_min = self.schedule_grace_min.min(60);
         self
     }
 }
@@ -215,6 +249,16 @@ pub struct BoardState {
     pub errors: Vec<(String, String)>,
 }
 
+impl Task {
+    /// `window` | `paused` for a scheduled card, else "".
+    pub fn schedule(&self) -> &str {
+        self.extra
+            .iter()
+            .find(|(k, _)| k == "schedule")
+            .map_or("", |(_, v)| v.trim().trim_matches('"'))
+    }
+}
+
 /// Partial update of a task; `None` leaves a field unchanged.
 #[derive(Deserialize, Debug, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -234,6 +278,9 @@ pub struct TaskPatch {
     pub pr: Option<String>,
     /// Plan keys (`plan`, `phase`, `stream`) set in the frontmatter; an empty value removes the key.
     pub plan_keys: Option<Vec<(String, String)>>,
+    /// `schedule:` key of a scheduled card (see `agent::window`); "" removes it. Queueing a
+    /// card without it removes it too: it then runs as soon as there is room.
+    pub schedule: Option<String>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }

@@ -929,7 +929,7 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
     fs::write(
         &p,
         format!(
-            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"NODIALOG=$CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
         ),
     )
     .unwrap();
@@ -993,6 +993,7 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(text.contains(&format!("CFG={acc}")), "{text}");
+    assert!(text.contains("NODIALOG=1"), "{text}");
     assert!(text.contains("--model sonnet"), "{text}");
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
@@ -1720,4 +1721,95 @@ async fn agent_clones_on_demand_and_the_clone_goes_away_afterwards() {
         Path::new(&root).join(".tcon/tasks/T-1.md").is_file(),
         "board and card remain"
     );
+}
+
+#[tokio::test]
+async fn scheduled_cards_are_saved_stopped_and_continued() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+    for title in ["night job", "other night job"] {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": title, "status": "todo" }),
+        )
+        .await;
+    }
+    // Open around the clock, or closed (no window at all).
+    let window = |open: bool| {
+        let mut s = tcon_core::tasks::load(&r).board.settings;
+        s.max_agents = 2;
+        s.min_free_mem_mb = -1;
+        s.schedule_grace_min = 0;
+        s.schedule_start = if open { "00:00".into() } else { String::new() };
+        s.schedule_end = s.schedule_start.clone();
+        tcon_core::tasks::save_settings(&r, s).unwrap();
+    };
+    let task = |id: &str| {
+        tcon_core::tasks::load(&r)
+            .tasks
+            .into_iter()
+            .find(|t| t.id == id)
+            .unwrap()
+    };
+    window(false);
+    for id in ["T-1", "T-2"] {
+        rpc(
+            &e.st,
+            "task_update",
+            json!({ "root": r, "id": id, "patch": { "agent": "queued", "schedule": "window" } }),
+        )
+        .await;
+    }
+    assert_eq!(task("T-1").agent, "queued", "waits while closed");
+
+    window(true);
+    e.st.pump(&r, false);
+    let session = task("T-1").session;
+    assert_eq!(task("T-1").agent, "running");
+    assert_eq!(task("T-2").agent, "running");
+
+    window(false);
+    e.st.schedule_tick(&r); // told to save
+    assert!(e.st.runner.alive("tcon-demo-T-1"));
+    let tail = e.st.runner.tail(&r, "T-1", 100).unwrap();
+    assert!(tail.contains("time window has closed"), "{tail}");
+    e.st.schedule_tick(&r); // grace over
+    assert!(!e.st.runner.alive("tcon-demo-T-1"));
+    let t = task("T-1");
+    assert_eq!((t.agent.as_str(), t.schedule()), ("queued", "paused"));
+    assert_eq!(t.session, session);
+    e.st.sweep();
+    assert_eq!(task("T-1").agent, "queued", "stays put while closed");
+
+    window(true);
+    e.st.pump(&r, false);
+    let t = task("T-1");
+    assert_eq!((t.agent.as_str(), t.schedule()), ("running", "window"));
+    assert_eq!(t.session, session);
+    let mut text = String::new();
+    for _ in 0..40 {
+        text = e.st.runner.tail(&r, "T-1", 100).unwrap_or_default();
+        if text.contains("--resume") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(text.contains(&format!("--resume {session}")), "{text}");
+
+    // Started by hand, a card leaves the schedule and the window no longer touches it.
+    rpc(&e.st, "agent_stop", json!({ "root": r, "id": "T-2" })).await;
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-2" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(task("T-2").schedule(), "");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
 }

@@ -13,6 +13,10 @@ Do these stages in order. Update the task file at every stage so the board shows
 6. **Commit.** Stage only the files you changed for this task and commit with a message that starts with the task id, e.g. `T-12: Fix login redirect loop`. Don't push unless the task or the user asks. Append the short commit hash to `commits:`.
 7. **Hand off.** Set `status: review`, `agent: done`, log `Done — ready for review` with a one-line summary. Leave `done` to the user unless they told you to close it.
 
+## Scheduled runs
+
+If your prompt says this is a scheduled run, the board's time window limits it. Commit in small steps and keep the Progress log current. When you are told the window has closed: commit your work in progress on your branch (a `T-12: WIP …` commit is fine), add a log line saying where you are and what is next, then stop. Leave `status`, `agent` and `schedule` as they are; tCon continues your session in the next window.
+
 ## Blocked
 
 If you need input from the user (unclear requirement, risky/destructive change, missing credentials, failing checks you can't fix):

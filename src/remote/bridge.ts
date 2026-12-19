@@ -2,6 +2,7 @@
 // and the open projects to Rust, runs the agent actions paired devices ask for with the
 // desktop's own runner, keeps the status fresh for the settings page and the status-bar chip,
 // and holds the "keep the computer awake" assertion while agents work. The server runs in Rust.
+import { scheduleOf } from "../tasks/scheduled";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { listen } from "../transport";
@@ -17,6 +18,18 @@ export const REMOTE_ENABLED_KEY = "remote.enabled";
 export const REMOTE_BIND_KEY = "remote.bind";
 export const REMOTE_PORT_KEY = "remote.port";
 export const REMOTE_KEEP_AWAKE_KEY = "remote.keepAwake";
+export const SCHEDULE_KEEP_AWAKE_KEY = "agents.scheduleKeepAwake";
+
+/** A scheduled card waits or works on a board of this machine that has a time window: a
+ *  computer that idle-sleeps before the window opens would run nothing. */
+function scheduledWork(): boolean {
+  return Object.entries(useTasks.getState().boards).some(
+    ([root, b]) =>
+      !isRemotePath(root) &&
+      !!b.state?.board.settings.scheduleStart &&
+      b.state.tasks.some((t) => !!scheduleOf(t) && (t.agent === "queued" || t.agent === "running")),
+  );
+}
 export const DEFAULT_REMOTE_PORT = 7878;
 
 export const useRemote = create<{ status: RemoteStatus | null }>(() => ({ status: null }));
@@ -92,7 +105,9 @@ export function useRemoteBridge() {
     const syncAwake = () => {
       const st = useTheming.getState();
       if (!st.settingsText) return;
-      const want = pick(st.settings).keepAwake && agentsBusy();
+      const want =
+        (pick(st.settings).keepAwake && agentsBusy()) ||
+        (st.settings[SCHEDULE_KEEP_AWAKE_KEY] !== false && scheduledWork());
       if (want === held) return;
       held = want;
       remoteApi

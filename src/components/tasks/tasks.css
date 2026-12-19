@@ -157,6 +157,7 @@
 .tkq-sub { font-size: var(--fs-s); color: var(--fg-dim); }
 .tkq-grid { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); }
 .tkq-grid > :nth-child(even) { justify-self: start; }
+.tkq-window { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); font-size: var(--fs-s); }
 .tkq-label { font-size: var(--fs-s); color: var(--fg-dim); white-space: nowrap; }
 .tkq-warn { margin: 0 var(--sp-3) var(--sp-2); padding: var(--sp-2); font-size: var(--fs-s); color: var(--fg-dim); border-left: 2px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
 .tkq-list { min-height: 60px; border-top: 1px solid var(--border); padding: var(--sp-1) 0; }

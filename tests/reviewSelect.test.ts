@@ -2,12 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_AUTO_REVIEWS,
   isPrOpen,
   openReviewCard,
   prState,
   reviewCandidates,
   reviewCapped,
+  reviewRound,
+  shipReady,
 } from "../src/tasks/reviewSelect.ts";
 import type { BoardState, Task } from "../src/tasks/types.ts";
 
@@ -40,7 +41,7 @@ const card = (id: string, tasks: string[], over: Partial<Task> = {}): Task =>
     description: `Tasks: ${tasks.join(", ")}\nIntegration branch: tcon/integration-1`,
     ...over,
   });
-const board = (tasks: Task[]) => ({ tasks }) as unknown as BoardState;
+const board = (tasks: Task[]) => ({ tasks, board: { settings: { reviewRounds: 3 } } }) as unknown as BoardState;
 const ids = (ts: Task[]) => ts.map((t) => t.id);
 
 test("fresh Review tasks with a task branch are candidates", () => {
@@ -77,12 +78,12 @@ test("auto mode never re-integrates tasks a verified card already landed", () =>
   assert.deepEqual(ids(reviewCandidates(b)), ["T-1", "T-2", "T-3"]);
 });
 
-test("loop guard: auto mode stops after MAX_AUTO_REVIEWS unverified cards", () => {
+test("loop guard: auto mode stops after reviewRounds unverified cards", () => {
   const failed = (id: string) => card(id, ["T-1"], { status: "done", agent: "failed" });
   const once = board([task("T-1"), failed("T-8")]);
   assert.deepEqual(ids(reviewCandidates(once, { auto: true })), ["T-1"]);
   assert.deepEqual(ids(reviewCapped(once)), []);
-  const many = board([task("T-1"), ...Array.from({ length: MAX_AUTO_REVIEWS }, (_, i) => failed(`T-${10 + i}`))]);
+  const many = board([task("T-1"), ...Array.from({ length: 3 }, (_, i) => failed(`T-${10 + i}`))]);
   assert.deepEqual(ids(reviewCandidates(many, { auto: true })), []);
   assert.deepEqual(ids(reviewCapped(many)), ["T-1"]);
   assert.deepEqual(ids(reviewCandidates(many)), ["T-1"]);
@@ -99,4 +100,17 @@ test("prState reads gh output", () => {
   assert.equal(prState("MERGED"), "merged");
   assert.equal(prState("closed"), "closed");
   assert.equal(prState(""), null);
+});
+
+test("reviewRound reads the frontmatter key", () => {
+  assert.equal(reviewRound(task("T-1")), 0);
+  assert.equal(reviewRound(task("T-1", { extra: [["reviewRound", "2"]] })), 2);
+});
+
+test("the ship agent waits until nothing is in progress, in review or being worked on", () => {
+  const done = task("T-1", { status: "done" });
+  assert.equal(shipReady(board([done, task("T-2", { status: "todo", agent: "idle" })])), true);
+  assert.equal(shipReady(board([done, task("T-2")])), false);
+  assert.equal(shipReady(board([done, task("T-2", { status: "todo", agent: "queued" })])), false);
+  assert.equal(shipReady(board([done, card("T-9", ["T-1"])])), false);
 });

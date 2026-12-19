@@ -83,7 +83,8 @@ checks and commits, in its own git worktree if you want.
 - **Run queue:** queue tasks and let them start on their own. Run them one by one, in batches, or as many
   as are safe in parallel, with dependencies, a limit on agents at a time and a usage reserve for your 5-hour and weekly limits.
 - **Plans:** plan several tasks at once. tCon groups them into phases that run in order and streams that run in parallel, each stream on one branch.
-- **Review agent:** reviews finished work, sends fixes back to the task, and lands verified work as a pull request or a push to the base branch.
+- **Review agent:** reviews finished work, sends failures back to the task until they pass, and lands verified work as a pull request or a push to the base branch.
+- **Ship agent:** once every card is through, checks everything together and follows GitHub.
 - **Usage limits:** when Claude hits a limit, tCon pauses the queue, can switch to another Claude account, and resumes the agent after the reset.
 - **Dashboard:** open tasks, running and stuck agents, and throughput across all projects.
 

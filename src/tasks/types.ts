@@ -75,7 +75,22 @@ export interface BoardSettings {
   reviewTarget: "branch" | "push-main";
   /** fix tasks created by the review agent start without asking */
   reviewAutoFix: boolean;
+  /** how many times a task may fail review before it is blocked for the user */
+  reviewRounds: number;
+  /** a one-off review run ("Start review"): acts like `auto` until nothing is left to review */
+  reviewRun: boolean;
+  /** landing reviewed work requests the ship agent */
+  shipAfterReview: boolean;
+  /** start the ship agent once no card is in progress or in review */
+  shipRequested: boolean;
   shared: boolean;
+  /** time window of scheduled cards, "HH:MM" local time of the machine that runs the queue ("" = none) */
+  scheduleStart: string;
+  scheduleEnd: string;
+  /** days the window starts on, 0 = Monday; [] = every day */
+  scheduleDays: number[];
+  /** minutes an agent gets to save after the window closes */
+  scheduleGraceMin: number;
 }
 
 export const DEFAULT_SETTINGS: BoardSettings = {
@@ -99,7 +114,15 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   reviewMode: "off",
   reviewTarget: "branch",
   reviewAutoFix: false,
+  reviewRounds: 3,
+  reviewRun: false,
+  shipAfterReview: false,
+  shipRequested: false,
   shared: false,
+  scheduleStart: "",
+  scheduleEnd: "",
+  scheduleDays: [],
+  scheduleGraceMin: 5,
 };
 
 export interface Board {
@@ -139,6 +162,8 @@ export interface TaskPatch {
   pr?: string;
   /** `plan` / `phase` / `stream` frontmatter keys (a "" value removes the key) */
   planKeys?: [string, string][];
+  /** `schedule:` key of a scheduled card ("" removes it) */
+  schedule?: string;
   /** line appended to "## Progress log" */
   log?: string;
 }

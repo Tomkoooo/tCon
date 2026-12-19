@@ -14,7 +14,7 @@ export interface ToolDeps {
   tasks(root: string): Task[] | undefined;
   queue(root: string): string[];
   hasProject(root: string): boolean;
-  enqueue(root: string, ids: string[], position?: string): Promise<void>;
+  enqueue(root: string, ids: string[], position?: string, scheduled?: boolean): Promise<void>;
   reorder(root: string, order: string[]): Promise<void>;
   stopAfterCurrent(root: string): Promise<void>;
   resumeQueue(root: string): Promise<void>;
@@ -53,7 +53,7 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
   if (missing.length && tool !== "plan_approve") throw new Error(`no such task: ${missing.join(", ")}`);
   switch (tool) {
     case "queue_add": {
-      await d.enqueue(root, ids, str(args.position) || undefined);
+      await d.enqueue(root, ids, str(args.position) || undefined, args.scheduled === true);
       return { queue: d.queue(root), tasks: ids.map((x) => brief(d.tasks(root)?.find((t) => t.id === x))) };
     }
     case "queue_remove": {

@@ -8,7 +8,13 @@
 export interface PromptTask {
   id: string;
   title: string;
+  /** frontmatter keys; `schedule` marks a scheduled card */
+  extra?: [string, string][];
 }
+
+/** Added to the work and resume prompts of a scheduled card. */
+export const SCHEDULED_NOTE =
+  "This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current.";
 export interface PromptWorktree {
   path: string;
   branch: string;
@@ -25,9 +31,10 @@ export function workPrompt(task: PromptTask, root: string, wt?: PromptWorktree):
   const where = wt
     ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
     : `The task file is ${root}/.tcon/tasks/${id}.md.`;
+  const note = task.extra?.some(([k, v]) => k === "schedule" && v) ? SCHEDULED_NOTE : "";
   return oneLine(`
     Work on tCon task ${id} ("${oneLine(task.title)}") with the tcon-tasks skill: read ${proto(root, "work.md")} and follow it. ${where}
-    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here.
+    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here. ${note}
   `);
 }
 
@@ -50,6 +57,8 @@ export interface ReviewPromptInput {
   /** Conflicting branches with a short error text. */
   conflicts: [string, string][];
   autoFix: boolean;
+  /** how many times a task may fail review */
+  rounds: number;
   /** "pr" or "push-main" */
   target: string;
   fixLabel: string;
@@ -66,7 +75,7 @@ export function reviewPrompt(i: ReviewPromptInput): string {
     You are the tCon review agent, card ${i.cardId}. Use the tcon-tasks skill: read ${proto(root, "review-agent.md")} and follow it.
     Tasks: ${list}. Integration worktree ${i.worktree} on ${i.branch} (from ${i.base}). ${conflictText}
     Card file (not in this worktree): ${root}/.tcon/tasks/${i.cardId}.md. Fix tasks get the label ${i.fixLabel}; verified result gets the label ${i.verifiedLabel}.
-    ${i.autoFix ? "tCon starts fix tasks automatically." : "The user starts fix tasks (they stay in Todo)."} Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
+    ${i.autoFix ? "tCon starts fix tasks automatically." : "The user starts fix tasks (they stay in Todo)."} A task may fail review ${i.rounds} times at most. Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
   `);
 }
 
@@ -81,10 +90,27 @@ export function fixesBackPrompt(
   root: string,
   fixIds: string[],
   branches: string[],
-  verifiedLabel: string,
+  ship = false,
 ): string {
   return oneLine(`
-    The fixes you asked for (${fixIds.join(", ")}) are back in Review. Continue as review agent ${cardId}: merge ${branches.join(", ") || "their branches"} into the integration branch
-    (git merge --no-ff), rerun the checks and continue with step 2 of ${proto(root, "review-agent.md")}; finish with the "${verifiedLabel}" label. Card: ${trimRoot(root)}/.tcon/tasks/${cardId}.md.
+    The fixes you asked for (${fixIds.join(", ")}) are back in Review. Continue as ${ship ? "ship" : "review"} agent ${cardId}: merge ${branches.join(", ") || "their branches"} into the integration branch
+    (git merge --no-ff), rerun the checks and continue with ${proto(root, ship ? "ship-agent.md" : "review-agent.md")}; finish as it says. Card: ${trimRoot(root)}/.tcon/tasks/${cardId}.md.
+  `);
+}
+
+export function shipPrompt(i: {
+  cardId: string;
+  root: string;
+  worktree: string;
+  branch: string;
+  base: string;
+  /** "branch" or "push-main" */
+  target: string;
+}): string {
+  const root = trimRoot(i.root);
+  return oneLine(`
+    You are the tCon ship agent, card ${i.cardId}. Use the tcon-tasks skill: read ${proto(root, "ship-agent.md")} and follow it.
+    Worktree ${i.worktree} on ${i.branch} (from ${i.base}). Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
+    Card file (not in this worktree): ${root}/.tcon/tasks/${i.cardId}.md.
   `);
 }

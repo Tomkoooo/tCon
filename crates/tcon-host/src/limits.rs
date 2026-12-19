@@ -10,6 +10,7 @@ use tcon_core::agent::accounts::{config_dir, host_accounts};
 use tcon_core::agent::budget::{AccountLimit, next_account};
 use tcon_core::agent::limit_machine::LimitMachine;
 use tcon_core::agent::usage::UsageGuard;
+use tcon_core::agent::window;
 use tcon_core::limits::{detect, detect_usage};
 use tcon_core::tasks::{self, TaskPatch};
 
@@ -26,6 +27,11 @@ const QUIET_MS: i64 = 5 * 60 * 1000;
 struct AccountState {
     active: String,
     limits: HashMap<String, AccountLimit>,
+}
+
+/// A scheduled card whose window is closed: it waits for the next one instead of resuming.
+fn outside_window(s: &tasks::BoardSettings, t: &tasks::Task) -> bool {
+    !t.schedule().is_empty() && !window::open_at(s, window::now())
 }
 
 pub struct Limits {
@@ -59,7 +65,7 @@ impl Limits {
             Err(_) => true,
         }
     }
-    fn now_ms(&self) -> i64 {
+    pub(crate) fn now_ms(&self) -> i64 {
         Local::now().timestamp_millis() + self.skew_ms.load(std::sync::atomic::Ordering::Relaxed)
     }
 
@@ -169,11 +175,21 @@ impl Limits {
         let (Ok(from_cfg), Ok(to_cfg)) = (cfg(&from), cfg(&to)) else {
             return Some(to);
         };
-        for t in tasks::load(root)
-            .tasks
-            .into_iter()
-            .filter(|t| t.agent == "limited")
-        {
+        let state = tasks::load(root);
+        // Cards waiting for their next window continue on the new account too.
+        for t in state.tasks.iter().filter(|t| {
+            t.agent == "queued"
+                && t.schedule() == window::PAUSED
+                && tcon_core::sessions::valid_session_id(&t.session)
+        }) {
+            let cwd = if t.worktree.is_empty() {
+                root
+            } else {
+                &t.worktree
+            };
+            let _ = tcon_core::sessions::copy_session(&from_cfg, &to_cfg, cwd, &t.session);
+        }
+        for t in state.tasks.into_iter().filter(|t| t.agent == "limited") {
             let cwd = if t.worktree.is_empty() {
                 root.to_string()
             } else {
@@ -181,6 +197,10 @@ impl Limits {
             };
             if tcon_core::sessions::valid_session_id(&t.session) {
                 let _ = tcon_core::sessions::copy_session(&from_cfg, &to_cfg, &cwd, &t.session);
+            }
+            if outside_window(&tasks::load(root).board.settings, &t) {
+                let _ = runner.park(root, &t.id);
+                continue;
             }
             runner.kill(&crate::runner::session_of(root, &t));
             if runner.resume(root, &t.id, None).is_ok() {
@@ -217,7 +237,12 @@ impl Limits {
             return vec![];
         }
         let mut done = vec![];
+        let state = tasks::load(root).board;
         for t in limited {
+            if outside_window(&state.settings, &t) {
+                let _ = runner.park(root, &t.id);
+                continue;
+            }
             let name = crate::runner::session_of(root, &t);
             let ok = if runner.alive(&name) {
                 runner

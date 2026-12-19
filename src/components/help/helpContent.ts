@@ -270,7 +270,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Switch accounts",
-        how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones.",
+        how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones. A moved session continues its conversation on the new account without asking, also in another organization.",
       },
       {
         title: "Usage and limits",
@@ -453,6 +453,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],
       },
       {
+        title: "Scheduled tasks",
+        how: "For work that can wait: set a time window under Board header → Queue → Scheduled tasks run, then use Schedule in the task drawer, Queue for the Time Window on the card menu, or the clock on a queue row. When the window closes agents are told to save, then stopped, and their sessions continue next time. The clock is the machine that runs the queue; a sleeping computer runs nothing.",
+      },
+      {
         title: "Add to queue",
         how: "While the board's agents are busy, the card menu offers Add to Agent Queue and the task drawer Add to queue, so the task waits its turn. Remove it with Remove from Agent Queue or the ✕ in the Queue panel.",
       },
@@ -472,7 +476,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Review agent",
-        how: "Queue panel → Review agent: Manual or Auto. Select Review cards and choose Integrate with review agent: tCon merges their tcon/T-n branches, an agent reviews the diffs and runs the checks, creates fix tasks if needed, and tCon lands the result as a pull request or with Push to base (never forced).",
+        how: "Queue panel → Review agent: Manual or Auto. Select Review cards and choose Integrate with review agent: tCon merges their tcon/T-n branches, an agent reviews the diffs and runs the checks, sends failing tasks back to Todo (or creates fix tasks), and tCon lands the result as a pull request or with Push to base (never forced). Start review (the ▶ on the Review column) keeps going until every card is Done or sent back, including cards that arrive meanwhile; Review rounds limits how often a task may fail. Ship (the ✓ on the Done column, or Ship after review) starts an agent that checks everything together once no card is in progress or in review and follows GitHub; it never pushes, merges or releases by itself.",
       },
       {
         title: "Usage reserve",

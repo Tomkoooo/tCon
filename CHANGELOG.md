@@ -26,6 +26,16 @@ Each release's section becomes its GitHub release notes.
 - Code graph, off by default and switched on per project under Project Settings: Claude looks code up
   in a local graph (built by graphify, no LLM) and only reads through the project when that isn't
   enough. The same place compares tokens per session with and without it.
+- Scheduled tasks: set a time window (days and hours) and queue less important tasks for it. When the window
+  closes, agents are told to commit and note their progress, then stopped; the same sessions continue in the
+  next window. Agents use `tcon queue add --scheduled`. A project on a host follows the host's clock (update
+  the host too).
+- Start review on the Review column: one run that checks every finished card, sends failures back to Todo
+  and keeps going, including cards that arrive meanwhile, until each is Done or sent back. Agents start it
+  with `tcon review start`.
+- Ship agent: once no card is in progress or in review, it checks everything together and follows GitHub
+  (Ship on the Done column, `tcon ship`, or the Ship after review setting). It never pushes or releases by itself.
+- Review rounds setting (default 3): a task that keeps failing review is blocked for you.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
@@ -39,6 +49,15 @@ Each release's section becomes its GitHub release notes.
 
 - Board sync missed boards created after their project was opened, and projects you had closed.
 - The phone app did not show projects added to the host while it was open.
+- The review agent checks each task against its own text, tries the change and adds tests, not only the diff.
+- Review and ship agent terminals, and those of cards a review moved to Done, close even while you're viewing them.
+
+### Fixed
+
+- Tasks the review agent sends back to Todo are now restarted automatically like its fix tasks.
+- Sessions moved to another Claude account no longer stop at "This session belongs to another account".
+  With two or more accounts they continue on the new one, so automatic account switching works unattended
+  again. Restart terminals that are already open to pick this up.
 
 ## [0.4.0-alpha.6] - 2026-12-06
 

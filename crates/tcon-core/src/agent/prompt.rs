@@ -4,6 +4,9 @@
 use super::plans::StreamRef;
 use crate::tasks::Task;
 
+/// Added to the work and resume prompts of a scheduled card.
+pub const SCHEDULED_NOTE: &str = "This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current.";
+
 /// The git worktree a work agent runs in (`isolation: worktree`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct WorktreeInfo {
@@ -43,8 +46,13 @@ pub fn build_prompt(task: &Task, root: &str, wt: Option<&WorktreeInfo>) -> Strin
     one_line(&format!(
         r#"
     Work on tCon task {id} ("{title}") with the tcon-tasks skill: read {work} and follow it. {where_}
-    Commit message prefix: "{id}:". If you need a decision from me, set agent: blocked and ask me here.
+    Commit message prefix: "{id}:". If you need a decision from me, set agent: blocked and ask me here. {note}
   "#,
+        note = if task.schedule().is_empty() {
+            ""
+        } else {
+            SCHEDULED_NOTE
+        },
         title = one_line(&task.title),
         work = proto(root, "work.md"),
     ))
@@ -141,6 +149,8 @@ mod tests {
     struct FTask {
         id: String,
         title: String,
+        #[serde(default)]
+        schedule: String,
     }
     #[derive(Deserialize)]
     struct Wt {
@@ -199,6 +209,7 @@ mod tests {
                 .map(|t| Task {
                     id: t.id.clone(),
                     title: t.title.clone(),
+                    extra: vec![("schedule".into(), t.schedule.clone())],
                     ..Default::default()
                 })
                 .collect();

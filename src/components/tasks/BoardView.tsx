@@ -25,6 +25,7 @@ import {
 import { Icon } from "../icons";
 import { QueueControl, RunQueuePanel, queueCounts } from "./RunQueue";
 import { BulkBar } from "./BulkBar";
+import { ColumnRunButton } from "./ColumnRunButton";
 import { AgentStrip, PhaseChip } from "./AgentStatus";
 import "./tasks.css";
 
@@ -350,6 +351,7 @@ export function BoardView({ project }: { project: Project }) {
                   )}
                   <span className="tkb-col-count">{ids.length}</span>
                   <span className="sb-spacer" />
+                  {state && <ColumnRunButton root={root} state={state} column={col.id} />}
                   <button
                     className="sb-icon-btn"
                     title={`Add to ${col.title}`}

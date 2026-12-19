@@ -142,6 +142,8 @@ pub struct SchedTask {
     pub agent: String,
     pub priority: String,
     pub meta: PlanMeta,
+    /// Why it can't start now whatever else is free (outside the schedule window).
+    pub held: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -218,6 +220,10 @@ pub fn schedule(input: &SchedInput) -> SchedResult {
             continue;
         };
         if t.agent != "queued" || t.status == "done" {
+            continue;
+        }
+        if let Some(why) = &t.held {
+            waiting.insert(id.clone(), why.clone());
             continue;
         }
         let blocked = deps_pending(t, &input.tasks);
@@ -610,6 +616,7 @@ mod tests {
             agent: "queued".into(),
             priority: "none".into(),
             meta: meta(files),
+            held: None,
         }
     }
     fn input(tasks: Vec<SchedTask>) -> SchedInput {

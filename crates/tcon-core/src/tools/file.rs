@@ -307,7 +307,18 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|t| ["running", "blocked", "planning"].contains(&t.agent.as_str()))
                 .map(summary)
                 .collect();
+            let s = &st.board.settings;
+            let now = crate::agent::window::now();
+            let scheduled: Vec<&str> = st
+                .tasks
+                .iter()
+                .filter(|t| !t.schedule().is_empty() && t.agent == "queued")
+                .map(|t| t.id.as_str())
+                .collect();
             Ok(json!({
+                "scheduled": scheduled,
+                "scheduleOpen": crate::agent::window::open_at(s, now),
+                "scheduleWaits": crate::agent::window::waits(s, now),
                 "queue": st.board.run_queue,
                 "batch": st.board.batch,
                 "paused": st.board.settings.paused,
@@ -360,6 +371,21 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .map_err(|e| ToolError::Invalid(format!("bad setting value: {e}")))?;
             let board = tasks::save_settings(&root, next).map_err(fail)?;
             serde_json::to_value(board.settings).map_err(|e| fail(e.to_string()))
+        }
+        "review_start" | "ship_start" => {
+            let on = args["stop"].as_bool() != Some(true);
+            let mut s = tasks::load(&root).board.settings;
+            if name == "review_start" {
+                s.review_run = on;
+            } else {
+                s.ship_requested = on;
+            }
+            let board = tasks::save_settings(&root, s).map_err(fail)?;
+            Ok(json!({
+                "reviewRun": board.settings.review_run,
+                "shipRequested": board.settings.ship_requested,
+                "note": "tCon (the app with this project open, or the host) starts the agent",
+            }))
         }
         "worktrees_list" => {
             let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;

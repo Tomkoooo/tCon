@@ -261,8 +261,18 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
             .filter(|l| !l.is_empty())
             .collect();
     }
+    let mut schedule = patch.schedule;
     if let Some(v) = patch.agent {
+        if v == "queued" && t.agent != "queued" && schedule.is_none() {
+            schedule = Some(String::new());
+        }
         t.agent = v;
+    }
+    if let Some(v) = schedule {
+        t.extra.retain(|(k, _)| k != "schedule");
+        if !v.trim().is_empty() {
+            t.extra.push(("schedule".into(), quote(v.trim())));
+        }
     }
     if let Some(v) = patch.branch {
         t.branch = v;

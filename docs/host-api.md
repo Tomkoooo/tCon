@@ -263,6 +263,12 @@ that are still running.
 
 **Run queue.** Tasks with `agent: queued` start by themselves, in `run_queue` order, as the
 board's settings allow (`maxAgents`, `runMode`, `batchSize`, `paused`, dependencies, `Files:` conflicts):
+A task with `schedule: "window"` (`task_update` patch) only starts inside the board's time window
+(`scheduleStart`, `scheduleEnd` as `HH:MM` host time, `scheduleDays`, 0 = Monday). When it closes the
+host tells the agent to save, kills its tmux session after `scheduleGraceMin` minutes and queues the
+card as `schedule: "paused"`; the next window resumes the session. `agent_start` and `agent_resume`
+take a card off the schedule. A paired device may set `schedule` to `window` or `""`.
+
 the host pumps the queue after `tasks_set_queue`, `tasks_save_settings`, `agent_stop`, a
 `task_update` that sets `agent: queued`, and every 30 s. `queue_pump` does the same on request;
 `oneShot` starts one task even while the queue is paused. A task that can't start becomes

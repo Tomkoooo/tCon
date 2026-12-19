@@ -494,7 +494,8 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
 
 /// Fields of a task patch a device may set. Branch, worktree, pane, session, PR and plan keys
 /// decide where an agent runs and what it resumes, so only the desktop sets them; `agent` is
-/// limited to queueing and unqueueing (the desktop's run queue starts the agent).
+/// limited to queueing and unqueueing (the desktop's run queue starts the agent), and `schedule`
+/// to "window" or "" (`paused` picks a session to resume).
 const DEVICE_PATCH_FIELDS: &[&str] = &[
     "title",
     "status",
@@ -503,6 +504,7 @@ const DEVICE_PATCH_FIELDS: &[&str] = &[
     "description",
     "log",
     "agent",
+    "schedule",
 ];
 
 /// Check a patch a device sends (`task_update`, each op of `task_bulk`).
@@ -514,6 +516,11 @@ pub fn check_device_patch(patch: &serde_json::Value) -> Result<(), String> {
         if !DEVICE_PATCH_FIELDS.contains(&k.as_str()) {
             return Err(format!("a paired device can't set {k}"));
         }
+    }
+    if let Some(v) = obj.get("schedule")
+        && !matches!(v.as_str(), Some("" | "window"))
+    {
+        return Err("a paired device may only set schedule to window or empty".into());
     }
     if let Some(a) = obj.get("agent").and_then(|v| v.as_str())
         && a != "queued"

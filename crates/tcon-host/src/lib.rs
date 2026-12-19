@@ -53,6 +53,7 @@ use error::ApiError;
 use events::{Bus, Watchers};
 use runner::{BusSink, Runner};
 use tcon_core::agent::pump::{self, PumpReport};
+use tcon_core::agent::window::{self, Closer};
 
 /// How often watched agents' terminals are tailed for `agent.output`.
 pub const OUTPUT_EVERY: Duration = Duration::from_secs(1);
@@ -82,6 +83,8 @@ pub struct AppState {
     /// Tasks `restore` already tried to resume automatically (once per run).
     tried_resume: parking_lot::Mutex<std::collections::HashSet<String>>,
     pump_lock: parking_lot::Mutex<()>,
+    /// Scheduled agents told to save because their window closed.
+    closer: parking_lot::Mutex<Closer>,
     review: tcon_core::agent::review::ReviewDriver,
     /// Host mode in the desktop app: projects, agents and terminals come from there.
     pub desktop: Option<desktop::DesktopRef>,
@@ -167,6 +170,7 @@ impl AppState {
             asked_resume: Default::default(),
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
+            closer: Default::default(),
             review: Default::default(),
             desktop: o.desktop,
             remote: o.remote,
@@ -215,9 +219,52 @@ impl AppState {
             self.runner.reap_terminals(&p.root, term::IDLE_REAP);
             self.limits.scan(&self.runner, &p.root);
             self.limits.resume_due(&self.runner, &p.root);
+            self.schedule_tick(&p.root);
             self.pump(&p.root, false);
         }
         self.sweep_checkouts();
+    }
+
+    /// Scheduled agents whose time window closed: tell them to save, and after the grace time
+    /// stop them and queue them for the next window. The desktop app does this itself.
+    pub fn schedule_tick(&self, root: &str) {
+        use tcon_core::agent::pump::AgentLauncher;
+        if self.desktop.is_some() {
+            return;
+        }
+        let state = tcon_core::tasks::load(root);
+        // Cards with a desktop terminal are the desktop's.
+        let tasks: Vec<_> = state
+            .tasks
+            .into_iter()
+            .filter(|t| t.pane_id.is_empty() || t.pane_id.starts_with(runner::PANE_PREFIX))
+            .collect();
+        if tasks.iter().all(|t| t.schedule().is_empty()) {
+            return;
+        }
+        let s = &state.board.settings;
+        let steps = self.closer.lock().steps(
+            root,
+            &tasks,
+            window::open_at(s, window::now()),
+            &self.runner.live(root),
+            i64::from(s.schedule_grace_min) * 60_000,
+            self.limits.now_ms(),
+        );
+        for step in steps {
+            match step {
+                window::Step::Warn(id) => {
+                    // Text typed into a permission prompt would answer it.
+                    if matches!(self.runner.agent_prompt(root, &id), Ok(None)) {
+                        let msg = window::save_message(s.schedule_grace_min);
+                        let _ = self.runner.nudge(root, &id, &msg);
+                    }
+                }
+                window::Step::Stop(id) | window::Step::Park(id) => {
+                    let _ = self.runner.park(root, &id);
+                }
+            }
+        }
     }
 
     /// Release the leases of agents that ended, then delete clones that stayed idle past the
@@ -273,7 +320,12 @@ impl AppState {
         let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
         let mut resumed = vec![];
         for id in ids {
-            if auto {
+            // Scheduled cards run unattended: never wait for someone to say resume.
+            let scheduled = state
+                .tasks
+                .iter()
+                .any(|t| t.id == id && !t.schedule().is_empty());
+            if auto || scheduled {
                 self.tried_resume.lock().insert(id.clone());
                 if self.runner.resume(root, &id, None).is_ok() {
                     resumed.push(id);
@@ -314,7 +366,7 @@ impl AppState {
             self.limits.usage.now_ms(),
             &stamp,
         );
-        if r.started.is_some() || !r.fixes_queued.is_empty() {
+        if r.started.is_some() || r.shipped.is_some() || !r.fixes_queued.is_empty() {
             // New cards may have joined the queue.
             let more = pump::pump_gated(root, &self.runner, &sink, Some(&self.limits.usage), false);
             report.started.extend(more.started);
@@ -343,6 +395,7 @@ impl AppState {
             self.watchers.ensure(&p.root);
             self.runner.adopt(&p.root);
             self.runner.reap(&p.root);
+            self.schedule_tick(&p.root);
             self.restore(&p.root);
         }
     }

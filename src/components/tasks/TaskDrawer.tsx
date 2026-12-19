@@ -15,6 +15,7 @@ import {
   projectForRoot,
   startAgent,
   stopAgent,
+  taskStreamKey,
 } from "../../tasks/agent";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
@@ -346,6 +347,17 @@ export function TaskDrawer({
               >
                 <Icon name="queue" size={14} />
                 Add to queue
+              </button>
+            )}
+            {!running && canQueue(task) && !taskStreamKey(task) && (
+              <button
+                className="btn small"
+                disabled={!project}
+                title="Queue it for the board's time window (set it under Queue)"
+                onClick={() => void enqueue(root, [task.id], undefined, true)}
+              >
+                <Icon name="clock" size={14} />
+                Schedule
               </button>
             )}
             {!running && !queued && task.status !== "done" && (
