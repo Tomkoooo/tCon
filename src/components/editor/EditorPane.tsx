@@ -7,6 +7,7 @@ import { basicSetup } from "codemirror";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import type { Extension, Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { indentWithTab } from "@codemirror/commands";
 import { syntaxHighlighting } from "@codemirror/language";
 import { themedHighlightStyle } from "../../theming/syntax";
 import MarkdownIt from "markdown-it";
@@ -16,6 +17,9 @@ import { useIsDark } from "../../theme";
 import { editorSavers } from "./editorActions";
 import { isMarkdownPath, languageFor } from "./languages";
 import "./editor.css";
+import { detectIndent, indentation } from "./indent";
+import type { Indent } from "./indent";
+import { createCursorChannel, cursorInfo, StatusBar } from "./StatusBar";
 import { Breadcrumb } from "./Breadcrumb";
 import { useFsChanged } from "./useFsChanged";
 import { mediaKindOf } from "./mediaKind";
@@ -120,6 +124,8 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
   const [diskChanged, setDiskChanged] = useState(false);
   const [mdMode, setMdMode] = useState<MdMode>("split");
   const [previewSrc, setPreviewSrc] = useState("");
+  const [fileInfo, setFileInfo] = useState<{ indent: Indent; language: string } | null>(null);
+  const [cursor] = useState(createCursorChannel);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -181,6 +187,9 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
         }
         const host = hostRef.current;
         if (!host) return;
+        const language = languageFor(path);
+        const indent = detectIndent(fc.content, language.name);
+        const languageComp = new Compartment();
         const state = EditorState.create({
           doc: fc.content,
           extensions: [
@@ -197,10 +206,13 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
               ]),
             ),
             basicSetup,
-            languageFor(path),
+            keymap.of([indentWithTab]),
+            languageComp.of(language.extension ?? []),
+            indentation(indent),
             baseTheme,
             themeComp.current.of(themeFor(darkRef.current)),
             EditorView.updateListener.of((u) => {
+              if (u.selectionSet || u.docChanged) cursor.set(cursorInfo(u.state));
               if (!u.docChanged) return;
               const saved = savedDocRef.current;
               setDirty(saved ? !u.state.doc.eq(saved) : true);
@@ -216,6 +228,14 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
         viewRef.current = new EditorView({ state, parent: host });
         const created = viewRef.current;
         requestAnimationFrame(() => created.requestMeasure());
+        cursor.set(cursorInfo(created.state));
+        setFileInfo({ indent, language: language.name });
+        language
+          .load?.()
+          .then((extension) => {
+            if (viewRef.current === created) created.dispatch({ effects: languageComp.reconfigure(extension) });
+          })
+          .catch((e: unknown) => console.warn(`No highlighting for ${path}:`, e));
         setPreviewSrc(fc.content);
         setDirty(false);
         setLoad({ kind: "ready" });
@@ -231,7 +251,7 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       viewRef.current = null;
       savedDocRef.current = null;
     };
-  }, [path, hasPreview]);
+  }, [path, hasPreview, cursor]);
 
   // "Open at line" requests for this file (search results) while it's already open.
   useEffect(() => onRevealRequest((p) => p === path && applyReveal(path, viewRef.current)), [path]);
@@ -358,6 +378,7 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
           )}
         </div>
       </div>
+      {ready && showEditor && fileInfo && <StatusBar channel={cursor} {...fileInfo} />}
     </div>
   );
 }

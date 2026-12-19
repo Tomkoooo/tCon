@@ -331,6 +331,14 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Cycle through editor and terminal tabs.",
         commands: ["workbench.action.nextTab", "workbench.action.previousTab"],
       },
+      {
+        title: "Syntax colors",
+        how: "Code is colored by your color theme: JavaScript/TypeScript, Python, Rust, Go, Java, C/C++, PHP, SQL, YAML, TOML, shell, Dockerfile and many more. The bar under the editor shows line, column, indentation and language.",
+      },
+      {
+        title: "Edit code",
+        how: "Tab / ⇧Tab indent and outdent, ⌘/ toggles comments, ⌘F finds and replaces, ⌘D selects the next occurrence, ⌥↑ / ⌥↓ move a line. Indentation is detected per file. Press Esc, then Tab, to leave the editor.",
+      },
       { title: "Markdown", how: "Markdown files have edit, split and preview modes in the editor header." },
       {
         title: "Images and PDFs",

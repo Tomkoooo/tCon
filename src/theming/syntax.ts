@@ -35,18 +35,25 @@ export const SYN_CLASSES: SynClass[] = [
   { name: "string", tags: [t.string, t.special(t.string), t.character, t.docString], scopes: ["string"] },
   { name: "regexp", tags: [t.regexp], scopes: ["string.regexp", "string"] },
   { name: "escape", tags: [t.escape], scopes: ["constant.character.escape", "constant.character", "string"] },
-  { name: "number", tags: [t.number, t.integer, t.float], scopes: ["constant.numeric", "constant"] },
+  { name: "number", tags: [t.number, t.integer, t.float, t.unit], scopes: ["constant.numeric", "constant"] },
   { name: "bool", tags: [t.bool, t.null, t.atom], scopes: ["constant.language", "constant"] },
   {
     name: "constant",
-    tags: [t.constant(t.variableName)],
+    tags: [t.constant(t.variableName), t.color],
     scopes: ["variable.other.constant", "constant.other", "variable"],
   },
   {
     name: "function",
-    tags: [t.function(t.variableName), t.function(t.propertyName), t.function(t.definition(t.variableName))],
+    tags: [
+      t.function(t.variableName),
+      t.function(t.propertyName),
+      t.function(t.definition(t.variableName)),
+      t.function(t.definition(t.propertyName)),
+    ],
     scopes: ["entity.name.function", "support.function"],
   },
+  // Language built-ins (shell commands, PHP and Lua functions, …).
+  { name: "builtin", tags: [t.standard(t.variableName)], scopes: ["support.function", "support", "variable"] },
   { name: "macro", tags: [t.macroName], scopes: ["entity.name.function.macro", "entity.name.function"] },
   { name: "type", tags: [t.typeName], scopes: ["entity.name.type", "support.type", "storage.type"] },
   {
