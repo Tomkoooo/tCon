@@ -13,6 +13,12 @@ Each release's section becomes its GitHub release notes.
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
+### Fixed
+
+- Sessions moved to another Claude account no longer stop at "This session belongs to another account".
+  With two or more accounts they continue on the new one, so automatic account switching works unattended
+  again. Restart terminals that are already open to pick this up.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

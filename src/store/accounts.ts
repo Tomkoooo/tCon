@@ -61,11 +61,16 @@ function envPrefix(a: Account) {
   return claudeEnvPrefix(a.configDir);
 }
 
-/** Env applied to every pane for the active account. */
+/** Env applied to every pane for the active account. With several accounts, moving a session
+ *  between them is intended, so Claude Code must not stop to ask about it ("This session
+ *  belongs to another account", exit preselected): that would stall every switched session. */
 export function accountEnv(): Record<string, string> {
   const { accounts, activeId } = useAccounts.getState();
   const a = accounts.find((x) => x.id === activeId);
-  return a?.configDir ? { CLAUDE_CONFIG_DIR: a.configDir } : {};
+  return {
+    ...(a?.configDir ? { CLAUDE_CONFIG_DIR: a.configDir } : {}),
+    ...(accounts.length > 1 ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: "1" } : {}),
+  };
 }
 
 export function accountLabel(a: Account, st?: StatusEntry): string {

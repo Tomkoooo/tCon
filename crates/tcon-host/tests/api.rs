@@ -929,7 +929,7 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
     fs::write(
         &p,
         format!(
-            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR ARGS=$*\"\necho \"NODIALOG=$CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG\"\necho \"Claude AI usage limit reached|{reset}\"\nexec sleep 600\n"
         ),
     )
     .unwrap();
@@ -993,6 +993,7 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(text.contains(&format!("CFG={acc}")), "{text}");
+    assert!(text.contains("NODIALOG=1"), "{text}");
     assert!(text.contains("--model sonnet"), "{text}");
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])

@@ -59,6 +59,9 @@ The account chip and **Settings → Accounts** show the 5-hour and weekly usage 
 To switch automatically when an account hits its limit, use **Account chip → Auto-Switch on Usage Limit**. For agents only,
 use the board's run queue: see [Run queue and usage reserve](run-queue.md).
 
+With two or more accounts, a moved session continues without Claude Code's "This session belongs to another account"
+question. The conversation so far is then sent under the new account, also when that account is in another organization.
+
 ## Credentials
 
 tCon does not store Claude credentials. **Settings → Security** audits where each account's login lives and can fix loose file permissions.

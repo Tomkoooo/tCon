@@ -266,7 +266,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Switch accounts",
-        how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones.",
+        how: "Click the account chip in the tab bar and pick another account, or use Switch in Settings → Accounts. New sessions use it; tCon offers to restart idle ones. A moved session continues its conversation on the new account without asking, also in another organization.",
       },
       {
         title: "Usage and limits",

@@ -176,7 +176,7 @@ impl Runner {
     }
 
     /// The `claude` command with the active account and the project's model:
-    /// `[CLAUDE_CONFIG_DIR=<dir> ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
+    /// `[CLAUDE_CONFIG_DIR=<dir> ][account dialog off ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
     /// With a heavy-job limit the agent also gets the small-host environment (see [`small_host_env`]).
     fn claude_cmd(&self, root: &str, id: &str) -> String {
         self.claude_cmd_inner(root, Some(id), None, None)
@@ -205,6 +205,13 @@ impl Runner {
             .or_else(|| self.config_dir())
             .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
             .unwrap_or_default();
+        // With several accounts a session moving between them is intended: Claude Code must
+        // not stop at its "belongs to another account" dialog, which nobody would answer.
+        let dialog = if tcon_core::agent::accounts::host_accounts(&self.home).len() > 1 {
+            "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 "
+        } else {
+            ""
+        };
         let limit = self.heavy_limit(root);
         let small = match task {
             Some(id) if limit > 0 => {
@@ -225,7 +232,7 @@ impl Runner {
             .map(|p| format!(" --settings {}", shq(&p.to_string_lossy())))
             .unwrap_or_default();
         format!(
-            "{env}{small}{}{}{settings}",
+            "{env}{dialog}{small}{}{}{settings}",
             shq(&self.claude),
             tcon_core::agent::model::model_flag(model.as_deref())
         )
@@ -1003,6 +1010,23 @@ mod tests {
             "tcon-my_proj_x-T-12"
         );
         assert_eq!(shq("it's"), r"'it'\''s'");
+    }
+
+    #[test]
+    fn account_dialog_is_off_only_with_several_accounts() {
+        let home = std::env::temp_dir().join(format!("tcon-dlg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join(".tcon")).unwrap();
+        let r = Runner::new(None, "claude".into(), home.clone(), crate::events::bus());
+        let cmd = || r.claude_cmd_with("/nonexistent", None, Some("sonnet"));
+        assert!(!cmd().contains("ACCOUNT_DIALOG"), "{}", cmd());
+        let settings = home.join(".tcon/settings.json");
+        std::fs::write(settings, r#"{"agents.accounts":["/x/b"]}"#).unwrap();
+        assert!(
+            cmd().starts_with("CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 'claude'"),
+            "{}",
+            cmd()
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
