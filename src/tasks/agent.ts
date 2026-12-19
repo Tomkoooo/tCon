@@ -767,11 +767,11 @@ function checkDrained(root: string, state: BoardState) {
     stopping.delete(root);
     const text = `Queue stopped — ${waiting} waiting`;
     useTasks.getState().setNotice(`${name}: ${text}. Resume it from the board header.`);
-    void notifyTask("queueStopped", `${name} · ${text}`, "The running agents have finished.");
+    void notifyTask("queueStopped", `${name} · ${text}`, "The running agents have finished.", { root });
   }
   if (busy > 0 || waiting > 0) hadWork.add(root);
   else if (hadWork.delete(root) && !state.board.settings.paused) {
-    void notifyTask("queueDrained", `${name} · run queue finished`, "Every queued task has been worked on.");
+    void notifyTask("queueDrained", `${name} · run queue finished`, "Every queued task has been worked on.", { root });
   }
 }
 
@@ -981,6 +981,7 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
       "usageReserve",
       `${name} · usage reserve`,
       `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`,
+      { root },
     );
   }
   if (!resume) {
@@ -1211,6 +1212,7 @@ async function reapDeadAgents(root: string) {
           "agentFailed",
           `${projectForRoot(root)?.name ?? root} · ${t.id} failed`,
           "Claude kept exiting with an error.",
+          { root, taskId: t.id },
         );
       } else {
         await useTasks.getState().update(root, t.id, {
@@ -1291,6 +1293,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
         "usageLimit",
         `${name} · usage limit`,
         `${t.id} paused${when ? ` until ${when}` : ""}.${outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`,
+        { root, taskId: t.id, paneId },
       );
     }
     if (resetAt) {
@@ -1307,7 +1310,10 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
   const found = findPane(useWorkspace.getState(), paneId);
   const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, window: limitWin });
   if (found && (outcome.kind === "off" || outcome.kind === "foreign"))
-    void notifyTask("usageLimit", `${found[0].name} · Claude usage limit`, message);
+    void notifyTask("usageLimit", `${found[0].name} · Claude usage limit`, message, {
+      root: found[0].rootPath,
+      paneId,
+    });
 }
 
 /** Continue agents paused by a usage limit (after the reset, or on another account). */
@@ -1369,16 +1375,19 @@ function notifyTransitions(root: string, prev: BoardState, next: BoardState) {
   for (const t of next.tasks) {
     const was = before.get(t.id);
     if (was === undefined || was === t.agent) continue;
-    if (t.agent === "blocked") void notifyTask("agentBlocked", `${name} · ${t.id} needs you`, t.title, t.paneId);
-    else if (t.agent === "failed") void notifyTask("agentFailed", `${name} · ${t.id} failed`, t.title);
+    const target = { root, taskId: t.id, paneId: t.paneId || undefined };
+    if (t.agent === "blocked")
+      void notifyTask("agentBlocked", `${name} · ${t.id} needs you`, t.title, target, t.paneId);
+    else if (t.agent === "failed") void notifyTask("agentFailed", `${name} · ${t.id} failed`, t.title, target);
     else if (t.agent === "interrupted")
       void notifyTask(
         "agentInterrupted",
         `${name} · ${t.id} was interrupted`,
         `${t.title} — resume it from the board.`,
+        target,
       );
     else if (t.agent === "done" && (was === "running" || was === "blocked"))
-      void notifyTask("agentFinished", `${name} · ${t.id} is ready for review`, t.title);
+      void notifyTask("agentFinished", `${name} · ${t.id} is ready for review`, t.title, target);
   }
 }
 

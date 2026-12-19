@@ -4,6 +4,7 @@ import { listen } from "./transport";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useWorkspace } from "./store/workspace";
 import { notifyPaneStatus } from "./notify";
+import { installNotifyClicks } from "./notifyOpen";
 import { installFileDrop } from "./terminal/fileDrop";
 import { installSessionTracker } from "./claudeSessionTracker";
 import { scheduleGitRefresh } from "./store/gitRefresh";
@@ -57,12 +58,14 @@ function useBackendEvents() {
     const offFocus = installFocusRefresh();
     const offDrop = installFileDrop();
     const offSessions = installSessionTracker();
+    const offNotify = installNotifyClicks();
     return () => {
       unsubs.forEach((u) => u.then((f) => f()));
       offRefresh();
       offFocus();
       offDrop();
       offSessions();
+      offNotify();
     };
   }, []);
 }

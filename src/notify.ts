@@ -8,6 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { findPane, isPaneVisible, useWorkspace } from "./store/workspace";
 import type { NotifyKind } from "./notifyKinds";
+import type { NotifyTarget } from "./notifyOpenLogic";
 import { useTheming } from "./theming/store";
 import type { ProgramStatus } from "./types";
 
@@ -32,12 +33,12 @@ async function appFocused(): Promise<boolean> {
   }
 }
 
-/** Send one desktop notification (asks for permission the first time). */
-export async function desktopNotify(title: string, body: string): Promise<void> {
+/** Send one desktop notification (asks for permission the first time). `target`: what a click opens. */
+export async function desktopNotify(title: string, body: string, target?: NotifyTarget): Promise<void> {
   try {
     let ok = await isPermissionGranted();
     if (!ok) ok = (await requestPermission()) === "granted";
-    if (ok) sendNotification({ title, body });
+    if (ok) sendNotification({ title, body, extra: target });
   } catch {
     /* notifications unavailable */
   }
@@ -67,15 +68,25 @@ export async function notifyPaneStatus(paneId: string, status: ProgramStatus): P
       : status.state === "done"
         ? "is done"
         : "hit an error";
-  await desktopNotify(`${project.name} · ${status.title || pane.title} ${what}`, status.msg || project.rootPath);
+  await desktopNotify(`${project.name} · ${status.title || pane.title} ${what}`, status.msg || project.rootPath, {
+    root: project.rootPath,
+    paneId,
+  });
 }
 
 /** Task-agent events (blocked, finished, queue stopped…). `kind` is a row of `notifyKinds`: the host raises the same kinds for the phone and web app. */
-export async function notifyTask(kind: NotifyKind, title: string, body: string, paneId?: string | null): Promise<void> {
+export async function notifyTask(
+  kind: NotifyKind,
+  title: string,
+  body: string,
+  target?: NotifyTarget,
+  /** the terminal that, if on screen, makes the notification unnecessary */
+  paneId?: string | null,
+): Promise<void> {
   if (!setting(NOTIFY_TASKS, true) || !setting(`${NOTIFY_KIND_PREFIX}${kind}`, true)) return;
   // An agent's terminal can be hidden (grouped, other tab, panel closed): then tCon being focused
   // doesn't mean you can see it, so notify anyway. Events without a terminal keep the old rule.
   const watching = paneId ? isPaneVisible(useWorkspace.getState(), paneId) : true;
   if (watching && (await appFocused())) return;
-  await desktopNotify(title, body);
+  await desktopNotify(title, body, target);
 }

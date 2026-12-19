@@ -80,8 +80,8 @@ async function applyNow() {
   }
 }
 
-/** Open a project (and optionally its board / a task) asked for by the quick panel or tray. */
-function openFromQuick(root: string, taskId: string | null, board: boolean) {
+/** Open a project (and optionally its board / a task) asked for by the quick panel, tray or a notification. */
+export function openFromQuick(root: string, taskId: string | null, board: boolean) {
   const ws = useWorkspace.getState();
   const r = trim(root);
   const existing = Object.values(ws.projects).find((p) => trim(p.rootPath) === r);
