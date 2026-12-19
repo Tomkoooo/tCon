@@ -23,6 +23,9 @@ Each release's section becomes its GitHub release notes.
 - New projects with a board and a git remote are added to the connected host by themselves (Settings → Sync).
 - The desktop now notifies you about agents running on the host, and when the host stops answering.
 - Phone app: a bottom navigation bar, and **Done** / **Move all to Done** for cards in Review.
+- Code graph, off by default and switched on per project under Project Settings: Claude looks code up
+  in a local graph (built by graphify, no LLM) and only reads through the project when that isn't
+  enough. The same place compares tokens per session with and without it.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.

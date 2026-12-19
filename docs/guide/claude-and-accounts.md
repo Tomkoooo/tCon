@@ -43,6 +43,26 @@ them into your other accounts; new sessions that tCon starts also get the rules.
 overwrites a file of yours: if you already have an `Explore.md` agent, yours stays. Unattended agents
 never ask about Opus.
 
+## Code graph
+
+A new session often reads through a lot of a project before it starts working. With a code graph,
+Claude can look up where things are instead. It is **off by default** and switched on per project:
+**Project Settings → Code graph**, then **Install graphify** if it isn't there yet. tCon installs the
+pinned [graphify](https://github.com/Graphify-Labs/graphify) release into `~/.tcon/graphify/venv`
+(Python 3.11.5 to 3.14 needed), and never without that click.
+
+- The graph is built on your machine from the code alone: no LLM, nothing is sent anywhere.
+- It lives in the project's `graphify-out/`, which tCon adds to `.git/info/exclude`. Worktrees use the
+  main checkout's graph. It refreshes in the background when a Claude session starts.
+- New sessions that tCon starts are told to look code up in the graph first, and to read the code
+  themselves when the answer is unclear or not enough. They get the `tcon-graphify` skill.
+- Switching it off removes the folder tCon created. A committed `graphify-out/` is used as it is.
+
+The saving depends on the project and the question, so compare: the same setting shows the average
+tokens read per session with and without the graph (counted from Claude's own transcripts, for
+sessions tCon started after you first switched the project). Different tasks cost different amounts,
+so look at many sessions. From a terminal: `tcon graphify status | on | off | build`.
+
 ## Accounts
 
 1. Open **Settings → Accounts → Add account**. The login runs in a terminal of the current project.

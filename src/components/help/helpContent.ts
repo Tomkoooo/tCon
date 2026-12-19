@@ -215,6 +215,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Claude hands broad searches and mechanical edits to Haiku agents and asks before using Opus for heavy work, to save tokens. The session's own model doesn't change. On by default: Settings → Claude → Model routing.",
       },
       {
+        title: "Code graph",
+        how: "Project Settings → Code graph: Claude looks code up in a local graph (graphify) instead of reading through the project. Off by default, per project; the same place shows token use with and without it.",
+      },
+      {
         title: "Session status",
         how: "Claude tabs show working, needs you, done or error. The same state appears in the status bar and on the Dock badge.",
       },

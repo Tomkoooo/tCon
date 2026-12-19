@@ -19,6 +19,7 @@ pub mod ansi;
 pub mod checkout;
 pub mod env;
 pub mod fsutil;
+pub mod graphify;
 pub mod jobs;
 pub mod jsonc;
 pub mod limits;

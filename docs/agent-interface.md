@@ -116,6 +116,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Heavy jobs and memory guard: Run queue panel, board settings `heavyJobs` / `minFreeMemMb` | `jobs_status`, `board_settings_get`, `board_settings_set`; running a job is the CLI `tcon job -- <cmd>` (it starts a process, so it is not a registry tool) |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
+| Code graph switch, Rebuild and token comparison (Project Settings) | `graphify_set`, `graphify_build`, `graphify_status` |
+| Install graphify (Project Settings) | UI only: it downloads and installs software, which a person decides |
 | Install tCon Task Skill / Update Claude Integration | `skill_status`, `skill_update` |
 | Notifications: kinds, quiet hours, test (phone menu, Settings → Notifications) | `notify_settings_get`, `notify_settings_set`, `notify_test` |
 | Turn notifications on for one phone/browser (permission prompt, Web Push subscription) | UI only: the browser asks the person for permission; agents set host defaults with `notify_settings_set` and a device's own switches with the host API `notify_settings_set {device}` |

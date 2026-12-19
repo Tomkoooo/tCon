@@ -14,6 +14,7 @@ mod fs_media;
 mod fs_ops;
 mod fs_paths;
 mod git;
+mod graphify;
 mod net;
 mod overview;
 mod plans;
@@ -388,6 +389,10 @@ pub fn run() {
                 tasks::tasks_save_settings,
                 skill::skill_status,
                 skill::skill_sync,
+                graphify::graphify_status,
+                graphify::graphify_set,
+                graphify::graphify_build,
+                graphify::graphify_install,
                 skill::skill_install_repo,
                 tasks::tasks_set_queue,
                 tasks::task_bulk,

@@ -3,6 +3,8 @@ import { PALETTE, useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
 import { MODEL_SETTING, modelLabel, normalizeModel } from "../claudeModel";
 import { Modal } from "./Modal";
+import { GraphifySetting } from "./GraphifySetting";
+import { isRemotePath } from "../remote/paths";
 import { ModelPicker } from "./ProfilesModal";
 import { ColorPicker, Field, Segmented } from "./ui";
 import { normalizeUrl } from "../browser/api";
@@ -104,6 +106,8 @@ export function ProjectSettingsModal({ projectId }: { projectId: string }) {
             {modelMode === "override" && <ModelPicker value={model} onChange={setModel} />}
           </div>
         </Field>
+
+        {!isRemotePath(project.rootPath) && <GraphifySetting root={project.rootPath} />}
 
         <Field
           label="Dev server URL"

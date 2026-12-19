@@ -326,6 +326,23 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .collect();
             Ok(json!({"paused": st.board.settings.paused, "agents": active}))
         }
+        "graphify_status" | "graphify_set" | "graphify_build" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            let dir = Path::new(&root);
+            let mut built = None;
+            if name == "graphify_set" {
+                let on = args["enabled"].as_bool().unwrap_or(false);
+                crate::graphify::set_enabled(&home, dir, on).map_err(fail)?;
+            } else if name == "graphify_build" {
+                built = Some(crate::graphify::build(&home, dir).map_err(fail)?);
+            }
+            let mut v = serde_json::to_value(crate::graphify::status(&home, dir))
+                .map_err(|e| fail(e.to_string()))?;
+            if let Some(b) = built {
+                v["built"] = json!(b);
+            }
+            Ok(v)
+        }
         "board_settings_get" => {
             serde_json::to_value(tasks::load(&root).board.settings).map_err(|e| fail(e.to_string()))
         }

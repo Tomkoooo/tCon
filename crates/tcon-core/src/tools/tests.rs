@@ -284,6 +284,7 @@ fn mcp_lists_and_calls_tools() {
 fn cli_recognises_its_commands() {
     let a = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
     assert!(cli::is_cli(&a("tasks list")));
+    assert!(cli::is_cli(&a("graphify on")));
     assert!(cli::is_cli(&a("--version")));
     assert!(!cli::is_cli(&a("")) && !cli::is_cli(&[]));
     assert!(!cli::is_cli(&a("/some/folder")));

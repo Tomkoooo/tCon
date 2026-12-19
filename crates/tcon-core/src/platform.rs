@@ -258,24 +258,29 @@ pub fn write_session_settings(home: &Path, exe: &Path) -> std::io::Result<PathBu
 pub fn run_hook(name: &str) -> i32 {
     match name {
         "session-start" => {
+            let Some(home) = dirs::home_dir() else {
+                return 1;
+            };
+            let mut input = Vec::new();
+            let read = std::io::stdin().read_to_end(&mut input).is_ok();
+            let hook: serde_json::Value = serde_json::from_slice(&input).unwrap_or_default();
             // Claude adds a SessionStart hook's stdout to the session's context.
-            if let Some(home) = dirs::home_dir() {
-                let config = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
-                if let Some(rules) = crate::tasks::router_context(&home, config.as_deref()) {
-                    print!("{rules}");
-                }
+            let config = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+            if let Some(rules) = crate::tasks::router_context(&home, config.as_deref()) {
+                print!("{rules}");
             }
+            use crate::graphify::session;
+            if let Some(graph) = session::context(&home, config.as_deref(), &hook) {
+                print!("{graph}");
+            }
+            session::refresh_in_background(&home, &hook);
             let Ok(pane) = std::env::var("TCON_PANE_ID") else {
                 return 0;
             };
             if !crate::sessions::valid_pane_id(&pane) {
                 return 0;
             }
-            let Some(home) = dirs::home_dir() else {
-                return 1;
-            };
-            let mut input = Vec::new();
-            if std::io::stdin().read_to_end(&mut input).is_err() {
+            if !read {
                 return 1;
             }
             let dir = crate::sessions::sessions_dir(&home);
@@ -283,6 +288,13 @@ pub fn run_hook(name: &str) -> i32 {
                 return 1;
             }
             i32::from(std::fs::write(dir.join(format!("{pane}.json")), input).is_err())
+        }
+        // Started detached by `session-start`, in the project it should build.
+        "graphify-build" => {
+            let (Some(home), Ok(dir)) = (dirs::home_dir(), std::env::current_dir()) else {
+                return 1;
+            };
+            i32::from(crate::graphify::build(&home, &dir).is_err())
         }
         _ => 2,
     }

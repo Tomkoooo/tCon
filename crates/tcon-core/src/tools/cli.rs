@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "projects",
     "checkouts",
     "skill",
+    "graphify",
     "sync",
     "tools",
     "doctor",
@@ -55,6 +56,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon job status                          who holds the slots and who waits
   tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
   tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
+  tcon graphify [status] | on | off | build   code graph of this project
   tcon skill status | update
   tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
@@ -340,6 +342,12 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             }
             "projects_match"
         }
+        ["graphify"] | ["graphify", "status"] => "graphify_status",
+        ["graphify", "on" | "off"] => {
+            set("enabled", json!(w[1] == "on"));
+            "graphify_set"
+        }
+        ["graphify", "build"] => "graphify_build",
         ["skill"] | ["skill", "status"] => "skill_status",
         ["skill", "update"] => "skill_update",
         _ => return Err(format!("unknown command: tcon {}", w.join(" "))),

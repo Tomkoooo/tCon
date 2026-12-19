@@ -482,6 +482,27 @@ pub fn registry() -> Vec<Tool> {
             schema(vec![], &[]),
         ),
         tool(
+            "graphify_status",
+            "The project's code graph: on or off, whether graphify is installed and built, and average token use per Claude session with and without it.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "graphify_set",
+            "Switch the code graph on or off for this project (off by default). Installing graphify is the user's job (Project Settings).",
+            Write,
+            File,
+            schema(vec![("enabled", json!({"type": "boolean"}))], &["enabled"]),
+        ),
+        tool(
+            "graphify_build",
+            "Build or refresh the code graph now (local parsing, no LLM). `built` is false when another build is running or the repository tracks its own graph.",
+            Write,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "skill_status",
             "State of the tcon-tasks skill and of model routing (Haiku / Opus agents) in every Claude account.",
             Read,
