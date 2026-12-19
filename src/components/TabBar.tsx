@@ -1,6 +1,7 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
-import { INACTIVE_AFTER_MS, PALETTE, projectStatus, useWorkspace } from "../store/workspace";
+import { PALETTE, projectStatus, useWorkspace } from "../store/workspace";
+import { isProjectIdle } from "../store/interaction";
 import type { Project } from "../types";
 import { StatusDot, statusLabel } from "./StatusDot";
 import { useContextMenu } from "./ContextMenu";
@@ -33,9 +34,7 @@ export function TabBar() {
 
   const isInactive = (p: Project) => {
     if (p.id === activeProjectId) return false;
-    const st = projectStatus(p, statuses);
-    if (st && (st.state === "working" || st.state === "blocked" || (st.state === "done" && !st.seen))) return false;
-    return now - p.lastInteracted > INACTIVE_AFTER_MS;
+    return isProjectIdle(p.lastInteracted, projectStatus(p, statuses)?.state, now);
   };
 
   const active = order.filter((id) => projects[id] && !isInactive(projects[id]));
@@ -52,7 +51,7 @@ export function TabBar() {
           <button
             className="tab-section"
             onClick={() => setShowInactive(!showInactive)}
-            title="Projects idle for 30 minutes or more"
+            title="Nothing done in these for 30 minutes or more"
           >
             <Icon name={showInactive ? "chevronDown" : "chevronRight"} size={12} /> Inactive {inactive.length}
           </button>

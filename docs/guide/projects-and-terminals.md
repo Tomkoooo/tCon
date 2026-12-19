@@ -8,6 +8,11 @@
 2. Switch with a click, or jump by number. Tabs and layouts are restored on relaunch.
 3. Right-click a tab for **Project Settings…**, **Rename…** or **Close Project**. Closing asks first if sessions are still running.
 
+A tab moves under **Inactive** when nothing has been done in its project for 30 minutes. Typing in a terminal, editing
+a file, a Claude session starting or finishing, a commit or other git change and a new terminal count. Looking at
+the project and terminal output don't. A project whose session is working or needs you stays listed, and so does the
+one you're on.
+
 Project settings hold the name, colour, account, Claude model, dev server URL and environment variables.
 Add `KEY=value` lines under **Environment variables**. They apply to new terminals.
 

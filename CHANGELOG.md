@@ -61,6 +61,13 @@ Each release's section becomes its GitHub release notes.
   With two or more accounts they continue on the new one, so automatic account switching works unattended
   again. Restart terminals that are already open to pick this up.
 
+### Changed
+
+- A project tab moves under **Inactive** 30 minutes after the last thing done in it: typing in a
+  terminal, editing a file, a Claude session starting or finishing, a commit or other git change, or a new
+  terminal. Opening or switching to a project and terminal output no longer count. A finished session you
+  haven't looked at no longer keeps its project listed.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

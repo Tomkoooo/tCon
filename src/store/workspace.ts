@@ -20,7 +20,8 @@ import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
 import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
 import { isRemotePath } from "../remote/paths";
-import { answerEffect, isTerminalReply, noteInputAt } from "../terminal/promptAnswer";
+import { answerEffect, noteInputAt } from "../terminal/promptAnswer";
+import { gitActed, isUserTyping, sessionActed } from "./interaction";
 
 export const PALETTE = [
   "#6aa7ff",
@@ -33,7 +34,6 @@ export const PALETTE = [
   "#e57ab8",
   "#9aa3ad",
 ];
-export const INACTIVE_AFTER_MS = 30 * 60 * 1000;
 const CLAUDE_CMD = "claude";
 const MAX_EDITOR_GROUPS = 4;
 
@@ -324,6 +324,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     terminals.ensure(withSessionTracking(withClaudeModel(project, pane)), env);
   };
 
+  /** You did something in this project (see interaction.ts). Coarse, so typing doesn't re-render. */
+  const touch = (id: string) => {
+    const now = Date.now();
+    if (now - (get().projects[id]?.lastInteracted ?? now) > 10_000)
+      patchProject(id, (p) => ({ ...p, lastInteracted: now }));
+  };
+
   const dropStatuses = (ids: string[]) =>
     set((s) => {
       const statuses = { ...s.statuses };
@@ -455,7 +462,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     setActive(id) {
       if (!get().projects[id]) return;
       set({ activeProjectId: id });
-      patchProject(id, (p) => ({ ...p, lastInteracted: Date.now() }));
       const p = get().projects[id];
       if (p.focusedPaneId) get().markSeen(p.focusedPaneId);
     },
@@ -560,7 +566,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
         focusedPaneId,
         focusArea: "terminal",
         panelHidden: false,
-        lastInteracted: Date.now(),
       }));
       ids.forEach((id) => get().markSeen(id));
       requestAnimationFrame(() => terminals.focus(focusedPaneId));
@@ -610,7 +615,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
           activeTerminalTabId: tab.id,
           focusArea: "terminal",
           panelHidden: false,
-          lastInteracted: Date.now(),
         }));
       }
       get().markSeen(paneId);
@@ -854,7 +858,11 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       set((s) => ({ dirtyEditors: { ...s.dirtyEditors, [tabId]: dirty } }));
       if (dirty) {
         // Editing a preview tab pins it (VS Code behaviour).
-        for (const p of Object.values(get().projects)) if (findEditorTab(p, tabId)) get().pinEditorTab(p.id, tabId);
+        for (const p of Object.values(get().projects)) {
+          if (!findEditorTab(p, tabId)) continue;
+          get().pinEditorTab(p.id, tabId);
+          touch(p.id);
+        }
       }
     },
 
@@ -906,14 +914,15 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const [project, pane] = found;
       patchProject(project.id, (p) => ({
         ...p,
-        lastInteracted: Math.max(p.lastInteracted, now),
         panes: { ...p.panes, [paneId]: { ...pane, lastActivity: now } },
       }));
     },
 
     noteUserInput(paneId, data) {
-      if (isTerminalReply(data)) return; // xterm's own answers, not your keys
+      if (!isUserTyping(data)) return; // xterm's own answers and the mouse, not your keys
       noteInputAt(paneId);
+      const found = findPane(get(), paneId);
+      if (found) touch(found[0].id);
       const was = get().statuses[paneId];
       if (was?.state !== "blocked") return;
       const effect = answerEffect(was.kind, data);
@@ -959,6 +968,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const known: SessionState[] = ["idle", "working", "blocked", "done", "error"];
       const state = (known.includes(st.state as SessionState) ? st.state : "unknown") as SessionState;
       const visible = isPaneVisible(get(), paneId);
+      if (found && sessionActed(get().statuses[paneId]?.state, state)) touch(found[0].id);
       set((prev) => {
         const was = prev.statuses[paneId];
         const blockedAt =
@@ -1005,6 +1015,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     },
 
     setGitStatus(projectId, st) {
+      if (gitActed(get().gitStatus[projectId], st)) touch(projectId);
       set((s) => ({ gitStatus: { ...s.gitStatus, [projectId]: st } }));
     },
 
