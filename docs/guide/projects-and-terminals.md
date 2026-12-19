@@ -48,6 +48,8 @@ remote host, only web links open.
   split and preview modes. Other binary files show their size and type, with **Reveal in Finder** and **Copy path**.
   Files over 50 MB are not shown. Viewers reload when the file changes on disk.
 - When another program changes an open file, tCon reloads it, or asks first if you have unsaved edits.
+- Unsaved edits stay while you switch tabs or projects and move tabs between groups. They aren't kept
+  across restarts, so quitting tCon or installing an update with unsaved files asks first.
 
 ## If something is wrong
 

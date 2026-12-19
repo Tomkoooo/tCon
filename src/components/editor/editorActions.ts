@@ -1,10 +1,27 @@
 import { message } from "@tauri-apps/plugin-dialog";
+import { api } from "../../api";
 import { findEditorTab, useWorkspace } from "../../store/workspace";
+import { peekBuffer } from "./buffers";
 
 /** Save handlers of mounted file editors, by editor tab id. */
 export const editorSavers = new Map<string, () => Promise<boolean>>();
 
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+
+/** Save a tab whose editor isn't mounted (its project isn't the one shown). */
+async function saveBuffered(tabId: string): Promise<boolean> {
+  const b = peekBuffer(tabId);
+  if (!b) return false;
+  try {
+    await api.fsWriteText(b.path, b.state.doc.toString());
+  } catch (e) {
+    await message(`Save failed: ${String(e)}`, { title: baseName(b.path), kind: "error" }).catch(() => {});
+    return false;
+  }
+  b.saved = b.state.doc;
+  useWorkspace.getState().setEditorDirty(tabId, false);
+  return true;
+}
 
 /** Ask what to do with unsaved changes. Returns false if the user cancelled. */
 async function resolveDirty(tabId: string, path: string): Promise<boolean> {
@@ -22,7 +39,7 @@ async function resolveDirty(tabId: string, path: string): Promise<boolean> {
   } catch {
     answer = window.confirm(`Discard unsaved changes in ${baseName(path)}?`) ? "No" : "Cancel";
   }
-  if (answer === "Yes" || answer === "Save") return (await editorSavers.get(tabId)?.()) ?? false;
+  if (answer === "Yes" || answer === "Save") return (editorSavers.get(tabId) ?? (() => saveBuffered(tabId)))();
   return answer === "No" || answer === "Don't Save";
 }
 

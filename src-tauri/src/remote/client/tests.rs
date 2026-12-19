@@ -150,6 +150,7 @@ fn host_store_is_private_and_drops_stale_pairings() {
 /// classified.
 const LOCAL_COMMANDS: &[&str] = &[
     "app_set_icon",
+    "app_set_unsaved",
     "tool_reply",
     "integration_cli_status",
     "integration_install_cli",

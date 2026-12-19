@@ -121,6 +121,7 @@ export const api = {
 
   // FS
   fsListDir: (path: string, showHidden = false) => invoke<FsEntry[]>("fs_list_dir", { path, showHidden }),
+  appSetUnsaved: (count: number) => invoke<void>("app_set_unsaved", { count }),
   fsReadText: (path: string) => invoke<FileContent>("fs_read_text", { path }),
   /** Explorer: create an empty file or a folder in `dir`; never overwrites. Returns the new path. */
   fsCreate: (dir: string, name: string, isDir: boolean) => invoke<string>("fs_create", { dir, name, isDir }),

@@ -15,6 +15,7 @@ import type {
 } from "../types";
 import { equal, insertPane, paneIds, removePane, sanitize, setSizes, uid } from "./layout";
 import { terminals } from "../terminal/registry";
+import { dropBuffer } from "../components/editor/buffers";
 import { accountEnv, useAccounts } from "./accounts";
 import { withClaudeModel } from "../claudeModel";
 import { isSessionId, resumeCommand, sessionsApi, withSessionTracking } from "../claudeSessions";
@@ -434,6 +435,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const p = get().projects[id];
       if (!p) return;
       Object.keys(p.panes).forEach((pid) => terminals.dispose(pid));
+      p.editorGroups.forEach((g) => g.tabs.forEach((t) => dropBuffer(t.id)));
       api.fsUnwatch(p.rootPath).catch(() => {});
       set((s) => {
         const projects = { ...s.projects };
@@ -735,6 +737,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
       const found = p && findEditorTab(p, tabId);
       if (!p || !found) return;
       const [group] = found;
+      dropBuffer(tabId);
       patchProject(projectId, (pr) => {
         const groups = pr.editorGroups.map((g) => {
           if (g.id !== group.id) return g;

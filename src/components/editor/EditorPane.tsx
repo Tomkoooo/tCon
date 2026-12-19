@@ -7,6 +7,7 @@ import { basicSetup } from "codemirror";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import type { Extension, Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import type { StateEffect } from "@codemirror/state";
 import { syntaxHighlighting } from "@codemirror/language";
 import { themedHighlightStyle } from "../../theming/syntax";
 import MarkdownIt from "markdown-it";
@@ -14,6 +15,8 @@ import { api } from "../../api";
 import { useWorkspace } from "../../store/workspace";
 import { useIsDark } from "../../theme";
 import { editorSavers } from "./editorActions";
+import { rewire, stashBuffer, takeBuffer } from "./buffers";
+import { findEditorTab } from "../../store/workspace";
 import { isMarkdownPath, languageFor } from "./languages";
 import "./editor.css";
 import { Breadcrumb } from "./Breadcrumb";
@@ -130,6 +133,10 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
   const darkRef = useRef(dark);
   darkRef.current = dark;
   const previewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scrollRef = useRef<StateEffect<unknown> | null>(null);
+  const mdModeRef = useRef(mdMode);
+  mdModeRef.current = mdMode;
+  const reloadRef = useRef<(force: boolean) => void>(() => {});
 
   const save = useCallback(async (): Promise<boolean> => {
     const view = viewRef.current;
@@ -161,77 +168,118 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       if (editorSavers.get(tabId) === fn) editorSavers.delete(tabId);
     };
   }, [tabId]);
-  useEffect(() => setEditorDirty(tabId, dirty), [tabId, dirty, setEditorDirty]);
+  // Only once loaded: while loading, the store still holds the flag of a buffer about to be restored.
+  const ready = load.kind === "ready";
+  useEffect(() => {
+    if (ready) setEditorDirty(tabId, dirty);
+  }, [ready, tabId, dirty, setEditorDirty]);
 
-  // Create the editor once the file is loaded; destroy it on unmount.
+  // Create the editor from the tab's kept buffer, else from disk; keep the buffer on unmount.
   useEffect(() => {
     let cancelled = false;
-    setLoad({ kind: "loading" });
-    api
-      .fsReadText(path)
-      .then((fc) => {
-        if (cancelled) return;
-        if (fc.isBinary) {
-          setLoad({ kind: "binary", size: fc.size });
-          return;
+    let shown: ResizeObserver | undefined;
+    const extensions: Extension = [
+      Prec.highest(
+        keymap.of([
+          {
+            key: "Mod-s",
+            preventDefault: true,
+            run: () => {
+              void saveRef.current();
+              return true;
+            },
+          },
+        ]),
+      ),
+      basicSetup,
+      languageFor(path),
+      baseTheme,
+      themeComp.current.of(themeFor(darkRef.current)),
+      EditorView.domEventHandlers({
+        scroll: (_, view) => {
+          scrollRef.current = view.scrollSnapshot();
+        },
+      }),
+      EditorView.updateListener.of((u) => {
+        if (!u.docChanged) return;
+        scrollRef.current = scrollRef.current?.map(u.changes) ?? null;
+        const saved = savedDocRef.current;
+        setDirty(saved ? !u.state.doc.eq(saved) : true);
+        if (hasPreview) {
+          clearTimeout(previewTimer.current);
+          previewTimer.current = setTimeout(() => setPreviewSrc(u.state.doc.toString()), 150);
         }
-        if (fc.tooLarge) {
-          setLoad({ kind: "tooLarge", size: fc.size });
-          return;
-        }
-        const host = hostRef.current;
-        if (!host) return;
-        const state = EditorState.create({
-          doc: fc.content,
-          extensions: [
-            Prec.highest(
-              keymap.of([
-                {
-                  key: "Mod-s",
-                  preventDefault: true,
-                  run: () => {
-                    void saveRef.current();
-                    return true;
-                  },
-                },
-              ]),
-            ),
-            basicSetup,
-            languageFor(path),
-            baseTheme,
-            themeComp.current.of(themeFor(darkRef.current)),
-            EditorView.updateListener.of((u) => {
-              if (!u.docChanged) return;
-              const saved = savedDocRef.current;
-              setDirty(saved ? !u.state.doc.eq(saved) : true);
-              if (hasPreview) {
-                clearTimeout(previewTimer.current);
-                previewTimer.current = setTimeout(() => setPreviewSrc(u.state.doc.toString()), 150);
-              }
-            }),
-          ],
+      }),
+    ];
+    const mount = (state: EditorState, saved: Text) => {
+      const host = hostRef.current;
+      if (!host) return;
+      savedDocRef.current = saved;
+      viewRef.current?.destroy();
+      const created = new EditorView({ state, parent: host });
+      viewRef.current = created;
+      requestAnimationFrame(() => created.requestMeasure());
+      setPreviewSrc(state.doc.toString());
+      dirtyRef.current = !state.doc.eq(saved);
+      setDirty(dirtyRef.current);
+      setLoad({ kind: "ready" });
+      // A kept scroll position applies only once the editor is visible (it may be a background tab).
+      const scroll = scrollRef.current;
+      if (scroll) {
+        shown = new ResizeObserver(() => {
+          if (!created.scrollDOM.clientHeight) return;
+          shown?.disconnect();
+          created.dispatch({ effects: scroll });
         });
-        savedDocRef.current = state.doc;
-        viewRef.current?.destroy();
-        viewRef.current = new EditorView({ state, parent: host });
-        const created = viewRef.current;
-        requestAnimationFrame(() => created.requestMeasure());
-        setPreviewSrc(fc.content);
-        setDirty(false);
-        setLoad({ kind: "ready" });
-        requestAnimationFrame(() => applyReveal(path, created));
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setLoad({ kind: "error", message: String(e) });
+        shown.observe(created.scrollDOM);
+      }
+      requestAnimationFrame(() => {
+        if (applyReveal(path, created)) shown?.disconnect();
       });
+    };
+
+    const kept = takeBuffer(tabId, path);
+    if (kept) {
+      scrollRef.current = kept.scroll;
+      setMdMode(kept.mdMode);
+      mount(rewire(kept.state, extensions), kept.saved);
+      reloadRef.current(false); // the file may have changed meanwhile
+    } else {
+      setLoad({ kind: "loading" });
+      api
+        .fsReadText(path)
+        .then((fc) => {
+          if (cancelled) return;
+          if (fc.isBinary) {
+            setLoad({ kind: "binary", size: fc.size });
+          } else if (fc.tooLarge) {
+            setLoad({ kind: "tooLarge", size: fc.size });
+          } else {
+            const state = EditorState.create({ doc: fc.content, extensions });
+            mount(state, state.doc);
+          }
+        })
+        .catch((e: unknown) => {
+          if (!cancelled) setLoad({ kind: "error", message: String(e) });
+        });
+    }
     return () => {
       cancelled = true;
+      shown?.disconnect();
       clearTimeout(previewTimer.current);
-      viewRef.current?.destroy();
+      const view = viewRef.current;
+      const saved = savedDocRef.current;
+      // Keep the buffer unless the tab itself is gone.
+      const open = Object.values(useWorkspace.getState().projects).some(
+        (p) => findEditorTab(p, tabId)?.[1].path === path,
+      );
+      if (view && saved && open)
+        stashBuffer(tabId, { path, state: view.state, saved, scroll: scrollRef.current, mdMode: mdModeRef.current });
+      view?.destroy();
       viewRef.current = null;
       savedDocRef.current = null;
     };
-  }, [path, hasPreview]);
+  }, [tabId, path, hasPreview]);
 
   // "Open at line" requests for this file (search results) while it's already open.
   useEffect(() => onRevealRequest((p) => p === path && applyReveal(path, viewRef.current)), [path]);
@@ -249,14 +297,14 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
       try {
         const fc = await api.fsReadText(path);
         if (fc.isBinary || fc.tooLarge) return;
-        content = fc.content;
+        content = fc.content.replace(/\r\n?/g, "\n"); // as CodeMirror holds it
       } catch {
         return; // deleted or unreadable — keep the buffer
       }
       if (viewRef.current !== view) return;
       const saved = savedDocRef.current;
       if (!force && saved && saved.toString() === content) return; // our own save, or no real change
-      if (!force && dirtyRef.current) {
+      if (!force && dirtyRef.current && view.state.doc.toString() !== content) {
         setDiskChanged(true);
         return;
       }
@@ -275,6 +323,8 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
     },
     [path, hasPreview],
   );
+
+  reloadRef.current = (force) => void reloadFromDisk(force);
 
   useFsChanged((ev) => {
     // Empty `paths` = the watcher lost events and asks for a full rescan.
@@ -298,7 +348,6 @@ function FileEditor({ tabId, path, root }: { tabId: string; path: string; root: 
     if (/^(https?:|mailto:)/i.test(href)) void openUrl(href).catch(() => {});
   };
 
-  const ready = load.kind === "ready";
   const showEditor = !hasPreview || mdMode !== "preview";
   const showPreview = hasPreview && mdMode !== "edit";
 
