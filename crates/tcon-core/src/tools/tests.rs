@@ -394,6 +394,7 @@ fn host_tools_need_no_root_and_refuse_unsafe_remotes() {
         "project_unregister",
         "checkouts_list",
         "checkouts_dispose",
+        "code_status",
     ] {
         assert!(find(n).is_some(), "{n}");
         assert!(is_host_tool(n), "{n}");

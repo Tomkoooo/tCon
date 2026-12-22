@@ -8,7 +8,7 @@ Status: **experimental**. The API follows the desktop app's Tauri commands, so t
 can reuse the same types (`src/tasks/types.ts`).
 
 ```
-tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals]
+tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals] [--fetch-every 15m|off]
 tcon-host token        # print the bearer token (creates it on first use)
 ```
 
@@ -77,6 +77,7 @@ The folders directly under the work folder that contain a `.tcon` folder.
 Projects registered by git remote (`project_register`) are listed too, with their normalized `remote` and
 `checkout`: `none` (no clone now), `present` or `busy` (an agent uses it). Their `root` is a folder under the
 checkouts folder (`~/.tcon/checkouts/<id>`) that always holds the board, so board calls work with no clone.
+Once the headless host has checked a project's code, its entry has `code` (see [Project code](#project-code)).
 
 ## `GET /api/appearance`
 
@@ -217,6 +218,32 @@ credentials, `file://` and local paths are refused.
 
 Options: `--checkouts <dir>` (default `~/.tcon/checkouts`), `--checkout-ttl 30m|0|keep`.
 
+### Project code
+
+The host keeps each project's checked-out branch current with `origin`, fast-forward only (docs/sync.md
+"Keeping the host's code current"): every `--fetch-every` and before an agent starts.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `code_status` | none | `Code[]` for every project checked so far |
+| `code_update` | `root` | check that project now; its `Code` (not in desktop host mode) |
+
+```ts
+interface Code {
+  root: string;
+  state: "current" | "updated" | "skipped" | "fetch-failed" | "no-remote" | "not-git" | "on-demand";
+  reason: "" | "dirty" | "diverged" | "detached" | "no-upstream" | "busy" | "merge"; // for "skipped"
+  message: string;
+  branch: string;
+  behind: number;
+  ahead: number;
+  checked: string;
+}
+```
+
+A new problem (a skip other than `busy`, `fetch-failed`, `not-git`) sends the `code.stale` event
+(`{ root, reason, message }`) and the `codeStale` notification, once until the project is fine again.
+
 ### Terminals
 
 Terminals are tmux sessions too, so they survive closing the page and any device can attach again.
@@ -339,6 +366,7 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 | `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
 | `notify` | `{ "kind", "root", "project", "task", "title", "body", "url", "tag", "at", "host" }` (`host`: about work running on this host, not a desktop agent whose board synced here): something the user should know (see [Notifications](#notifications)) |
 | `account.exhausted` | `{ "root" }`: every Claude account is limited |
+| `code.stale` | `{ "root", "reason", "message" }`: a project's code couldn't be updated ([Project code](#project-code)) |
 | `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
 | `host.update_available` | `{ "version", "current" }`: a newer release exists (once per version; with `--auto-update apply` only after it could not be installed for 24 h) |
 | `host.updated` | `{ "from", "to" }`: an update or rollback was installed; the host restarts in a moment |

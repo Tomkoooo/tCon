@@ -11,6 +11,7 @@ export const notifyKinds = [
   { kind: "usageReserve", label: "The usage reserve holds the queue", default: true },
   { kind: "accountSwitched", label: "Claude account switched", default: true },
   { kind: "accountsExhausted", label: "Every Claude account is limited", default: true },
+  { kind: "codeStale", label: "The host couldn't update a project's code", default: true },
   { kind: "queueStopped", label: "The queue stopped after the running agents", default: true },
   { kind: "queueDrained", label: "The run queue finished", default: true },
   { kind: "prMerged", label: "A pull request was merged", default: true },
@@ -22,3 +23,5 @@ export type NotifyKind = (typeof notifyKinds)[number]["kind"];
 
 /** Kinds only the desktop app can raise (a host can't say that it is unreachable). */
 export const DESKTOP_ONLY: readonly NotifyKind[] = ["hostUnreachable"];
+/** Kinds only a host raises; the desktop shows them as they arrive (src/sync/live.ts). */
+export const HOST_ONLY: readonly NotifyKind[] = ["codeStale"];

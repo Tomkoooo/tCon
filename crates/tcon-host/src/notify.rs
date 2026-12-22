@@ -461,6 +461,18 @@ impl Notifier {
                     )
                 }
             }
+            "code.stale" => {
+                let mut n = Notification::new(
+                    "codeStale",
+                    &root,
+                    &project,
+                    "",
+                    format!("{project} · code not updated"),
+                    s("message"),
+                );
+                n.host = true;
+                n
+            }
             "review.landing_failed" => {
                 let id = s("id");
                 Notification::new(

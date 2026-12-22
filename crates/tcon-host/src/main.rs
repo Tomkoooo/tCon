@@ -12,6 +12,7 @@ Usage:
   tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]...
                   [--tmux-socket <name>] [--claude <bin>] [--token-file <path>] [--no-terminals]
                   [--checkouts <dir>] [--checkout-ttl 30m|0|keep]
+                  [--fetch-every 15m|off]
                   [--max-heavy-jobs <n>]
                   [--auto-update off|notify|apply] [--update-window HH:MM-HH:MM]
                   [--update-check-hours <n>] [--update-url <manifest-url>]
@@ -29,7 +30,9 @@ restart the host afterwards (the supervisor does it when the process exits).
 machine for every board, overriding their `heavyJobs` setting. Use 1 on a small VM; 0 = no limit.
 --work defaults to $TCON_WORK, then /work. Projects registered by git remote are cloned into
 --checkouts (default ~/.tcon/checkouts) when an agent needs them and deleted --checkout-ttl
-after the last agent ended (default 30m; `0` right away, `keep` never), unless work is unpushed. The bearer token lives in ~/.tcon/host-token.
+after the last agent ended (default 30m; `0` right away, `keep` never), unless work is unpushed.
+Every --fetch-every (default 15m) the host fetches each project and fast-forwards it; it never
+touches uncommitted or unpushed work, and tells you when it can't update one. The bearer token lives in ~/.tcon/host-token.
 API: docs/host-api.md in the tCon repository.";
 
 struct Args {
@@ -54,6 +57,7 @@ struct Args {
     bin: Option<PathBuf>,
     checkouts: Option<PathBuf>,
     checkout_ttl: Option<Duration>,
+    fetch_every: Option<Duration>,
     allow_local_remotes: bool,
 }
 
@@ -102,6 +106,7 @@ fn parse_args() -> Result<Args, String> {
         checkouts: None,
         checkout_ttl: Some(Duration::from_secs(30 * 60)),
         allow_local_remotes: false,
+        fetch_every: Some(Duration::from_secs(15 * 60)),
     };
     while let Some(flag) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -139,6 +144,18 @@ fn parse_args() -> Result<Args, String> {
             "--bin" => a.bin = Some(PathBuf::from(val()?)),
             "--checkouts" => a.checkouts = Some(PathBuf::from(val()?)),
             "--checkout-ttl" => a.checkout_ttl = parse_ttl(&val()?)?,
+            "--fetch-every" => {
+                let v = val()?;
+                a.fetch_every = match v.as_str() {
+                    "off" | "0" => None,
+                    _ => parse_ttl(&v)
+                        .ok()
+                        .flatten()
+                        .filter(|d| d.as_secs() >= 60)
+                        .map(Some)
+                        .ok_or("--fetch-every: use 15m, 1h (at least 1m) or off")?,
+                }
+            }
             "--allow-local-remotes" => a.allow_local_remotes = true,
             "-h" | "--help" => return Err(String::new()),
             other => return Err(format!("unknown option: {other}")),
@@ -198,6 +215,7 @@ fn main() {
     let update = update_config(&args, &home);
     let check_every = update.as_ref().map(|c| c.check_every);
     let auto = args.auto_update != Policy::Off;
+    let fetch_every = args.fetch_every;
     let st = AppState::new(Options {
         work: args.work,
         token: tok,
@@ -248,6 +266,19 @@ fn main() {
                 let _ = tokio::task::spawn_blocking(move || s.tail_watched()).await;
             }
         });
+        if let Some(every) = fetch_every {
+            // Its own task: a slow remote must not hold up the reaper.
+            let s = st.clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(every);
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    tick.tick().await;
+                    let s = s.clone();
+                    let _ = tokio::task::spawn_blocking(move || s.sweep_code()).await;
+                }
+            });
+        }
         if let (true, Some(every)) = (auto, check_every) {
             let s = st.clone();
             tokio::spawn(async move {

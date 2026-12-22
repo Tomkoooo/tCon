@@ -73,6 +73,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("project_unregister", project_unregister),
     ("checkout_status", checkout_status),
     ("checkout_dispose", checkout_dispose),
+    ("code_status", code_status),
+    ("code_update", code_update),
 ];
 
 pub async fn rpc(
@@ -873,6 +875,29 @@ fn checkout_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
         })
         .collect();
     to_json(list)
+}
+
+/// The last code check of every project (headless host).
+fn code_status(st: &AppState, _: Value) -> Result<Value, ApiError> {
+    let list: Vec<_> = st.projects().into_iter().filter_map(|p| p.code).collect();
+    to_json(list)
+}
+
+#[derive(Deserialize)]
+struct CodeArgs {
+    root: String,
+}
+
+/// Fetch and fast-forward one project now.
+fn code_update(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CodeArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    match st.check_code(&root) {
+        Some(f) => to_json(f),
+        None => Err(ApiError::bad(
+            "only a tcon-host server updates project code",
+        )),
+    }
 }
 
 /// Delete a project's clone now. It never deletes unpushed or uncommitted work, or a clone an

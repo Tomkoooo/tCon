@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DESKTOP_ONLY, notifyKinds } from "../src/notifyKinds.ts";
+import { DESKTOP_ONLY, HOST_ONLY, notifyKinds } from "../src/notifyKinds.ts";
 import { defaultPrefs, kindOn, parsePayload, quietCovers, wanted } from "../src/pwa/notifyLogic.ts";
 
 const files = (dir: string): string[] =>
@@ -41,7 +41,8 @@ test("every kind is raised by a desktop notifyTask call and by the host", () => 
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");
   for (const k of notifyKinds) {
-    assert.match(src, new RegExp(`notifyTask\\(\\s*"${k.kind}"`), `no desktop notifyTask("${k.kind}", …)`);
+    if (!(HOST_ONLY as readonly string[]).includes(k.kind))
+      assert.match(src, new RegExp(`notifyTask\\(\\s*"${k.kind}"`), `no desktop notifyTask("${k.kind}", …)`);
     if ((DESKTOP_ONLY as readonly string[]).includes(k.kind)) continue;
     assert.ok(hostSrc.includes(`"${k.kind}"`), `host never raises ${k.kind}`);
   }

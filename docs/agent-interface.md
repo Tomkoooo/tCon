@@ -87,6 +87,7 @@ with the same task and agent operations.
 | `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
 | `projects_match` | read | file | find this project on the host by git remote |
 | `sync_workspace_status` / `sync_workspace_push` / `sync_workspace_pull` | read / write / write | file | copy a non-git workspace to and from the host, never overwriting; first transfer needs `yes` (`tcon sync workspace …`) |
+| `code_status` / `code_update` | read / write | file | on a host: is each project's code current and why not; fetch and fast-forward one now (never over uncommitted or unpushed work) |
 | `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
 | `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
 

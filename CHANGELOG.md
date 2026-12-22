@@ -12,6 +12,9 @@ Each release's section becomes its GitHub release notes.
 - Workspace sync for projects that aren't git repositories: `tcon sync workspace status|push|pull` (and buttons in
   Settings → Sync) copy their files to your host and bring back what it created, without overwriting anything.
   Nested repositories are cloned on the host from their remote, and unpushed work in them is reported.
+- The host keeps your projects' code current: it fetches them every 15 minutes (`--fetch-every`) and before an agent
+  starts, and fast-forwards them. Uncommitted or unpushed work is never touched; you get a notification when a project
+  can't be updated or fetched, and `tcon code` on the host and the phone app's Projects screen say why.
 
 ### Changed
 

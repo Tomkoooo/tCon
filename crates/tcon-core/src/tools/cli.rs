@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "notify",
     "projects",
     "checkouts",
+    "code",
     "skill",
     "graphify",
     "sync",
@@ -56,6 +57,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon job status                          who holds the slots and who waits
   tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
   tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
+  tcon code [status] | update              is this machine's project code current (fetch, fast-forward only)
   tcon graphify [status] | on | off | build   code graph of this project
   tcon skill status | update
   tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
@@ -339,6 +341,8 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("id", json!(need(2, "project id")?));
             "checkouts_dispose"
         }
+        ["code"] | ["code", "status"] => "code_status",
+        ["code", "update"] => "code_update",
         ["sync"] | ["sync", "status"] => "sync_status",
         ["sync", "now"] => {
             if p.opts.contains_key("by-name") {

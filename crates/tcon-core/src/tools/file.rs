@@ -148,6 +148,11 @@ fn host_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
             .map_err(|why| fail(format!("not deleted: {}", why.join("; "))))
     };
     match name {
+        "code_status" => {
+            let all = crate::freshen::Store::default_for(&home).load();
+            let list: Vec<_> = all.into_values().collect();
+            serde_json::to_value(list).map_err(|e| fail(e.to_string()))
+        }
         "projects_list" => {
             let list: Vec<Value> = reg
                 .load()
@@ -208,6 +213,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
     }
     let root = root_of(args)?;
     match name {
+        "code_update" => {
+            let update = crate::freshen::may_update(&root);
+            let f = crate::freshen::freshen(std::path::Path::new(&root), update);
+            if let Some(home) = dirs::home_dir() {
+                crate::freshen::Store::default_for(&home).record(&f);
+            }
+            serde_json::to_value(f).map_err(|e| fail(e.to_string()))
+        }
         "dashboard_get" => {
             let roots = strings(args, "roots").unwrap_or_default();
             let roots = if roots.is_empty() { vec![root] } else { roots };

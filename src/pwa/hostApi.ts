@@ -31,6 +31,8 @@ export interface HostProject {
   /** projects registered by git remote only */
   remote?: string;
   checkout?: "none" | "present" | "busy";
+  /** How the host's last code update went. */
+  code?: { state: string; reason: string; message: string };
 }
 
 export const hostApi = {

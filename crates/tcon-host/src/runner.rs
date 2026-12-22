@@ -15,6 +15,7 @@ use tcon_core::agent::prompt::{
 };
 use tcon_core::agent::pump::{AgentLauncher, EventSink};
 use tcon_core::agent::window;
+use tcon_core::freshen::{Freshness, State, Store};
 use tcon_core::tasks::{self, Task, TaskPatch};
 
 use crate::events::{self, Bus};
@@ -334,8 +335,54 @@ impl Runner {
         let Some(repo) = c.repo_of(root) else {
             return Ok(());
         };
-        tcon_core::checkout::ensure(&c.layout, &repo)?;
+        let (dir, fresh) = tcon_core::checkout::ensure_fresh(&c.layout, &repo)?;
+        // A clone just made is current: an earlier failure no longer counts.
+        self.record_code(&fresh.unwrap_or_else(|| Freshness {
+            root: dir.to_string_lossy().into_owned(),
+            message: "Up to date.".into(),
+            ..Default::default()
+        }));
         tcon_core::checkout::lease(&c.layout, &repo.id, key)
+    }
+
+    /// Keep the result of a code check and announce a problem the user hasn't heard of.
+    pub(crate) fn record_code(&self, f: &Freshness) {
+        if Store::default_for(&self.home).record(f) {
+            let _ = self.bus.send(events::HostEvent {
+                name: "code.stale",
+                data: serde_json::json!({
+                    "root": f.root, "reason": f.reason, "message": f.message,
+                }),
+            });
+        }
+    }
+
+    /// Bring the code an agent is about to work on up to date (fetch, fast-forward only). The
+    /// agent starts either way; its card says when the code is not current.
+    fn freshen_for(&self, root: &str, id: &str) {
+        let c = self.checkouts.as_ref();
+        // A registered project was just updated by `hold`.
+        if c.is_none_or(|c| c.repo_of(root).is_none()) {
+            let update = tcon_core::freshen::may_update(root);
+            let f = tcon_core::freshen::freshen(Path::new(root), update);
+            self.record_code(&f);
+        }
+        let Some(f) = Store::default_for(&self.home).load().remove(root) else {
+            return;
+        };
+        let note = match f.state {
+            State::Updated => f.message,
+            State::Skipped | State::FetchFailed => format!("Code not updated: {}", f.message),
+            _ => return,
+        };
+        let _ = tasks::update(
+            root,
+            id,
+            TaskPatch {
+                log: Some(note),
+                ..Default::default()
+            },
+        );
     }
 
     fn unhold(&self, root: &str, key: &str) {
@@ -362,7 +409,13 @@ impl Runner {
 
     /// Start a work agent (`mode` "work") or a planner ("plan") for task `id`.
     pub fn start(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
-        self.held(root, id, || self.start_inner(root, id, mode))
+        self.held(root, id, || {
+            // Fetching can take a while: before the runner lock, not under it.
+            if !self.alive(&session_name(root, id)) {
+                self.freshen_for(root, id);
+            }
+            self.start_inner(root, id, mode)
+        })
     }
 
     fn start_inner(&self, root: &str, id: &str, mode: &str) -> Result<AgentInfo, String> {
@@ -545,7 +598,12 @@ impl Runner {
             })
             .cloned()
             .unwrap_or_else(|| stream.key.clone());
-        self.held(root, &key, || self.start_stream_inner(root, stream))
+        self.held(root, &key, || {
+            if !self.alive(&session_name(root, &key)) {
+                self.freshen_for(root, &key);
+            }
+            self.start_stream_inner(root, stream)
+        })
     }
 
     fn start_stream_inner(&self, root: &str, stream: &StreamRef) -> Result<AgentInfo, String> {

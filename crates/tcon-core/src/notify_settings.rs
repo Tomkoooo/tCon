@@ -56,6 +56,11 @@ pub const KINDS: &[KindInfo] = &[
         label: "Every Claude account is limited",
     },
     KindInfo {
+        kind: "codeStale",
+        default: true,
+        label: "The host couldn't update a project's code",
+    },
+    KindInfo {
         kind: "queueStopped",
         default: true,
         label: "The queue stopped after the running agents",
