@@ -10,11 +10,11 @@
 //! * profile `env` values are dropped on export and never overwritten on import.
 use std::path::Path;
 
-use argon2::Argon2;
+use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
+use chacha20poly1305::ChaCha20Poly1305;
 use chacha20poly1305::aead::{Aead, KeyInit};
-use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -69,7 +69,10 @@ struct Envelope {
 
 fn derive(passphrase: &str, salt: &[u8]) -> Result<[u8; 32], String> {
     let mut key = [0u8; 32];
-    Argon2::default()
+    // Part of the file format: written out so a library default can't change it.
+    let params = Params::new(19 * 1024, 2, 1, Some(32))
+        .map_err(|e| format!("key derivation failed: {e}"))?;
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
         .hash_password_into(passphrase.as_bytes(), salt, &mut key)
         .map_err(|e| format!("key derivation failed: {e}"))?;
     Ok(key)
@@ -88,8 +91,8 @@ pub fn seal(bundle: &Bundle, passphrase: &str) -> Result<String, String> {
     getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
     let key = derive(passphrase, &salt)?;
     let plain = serde_json::to_vec(bundle).map_err(|e| e.to_string())?;
-    let ct = ChaCha20Poly1305::new(Key::from_slice(&key))
-        .encrypt(Nonce::from_slice(&nonce), plain.as_ref())
+    let ct = ChaCha20Poly1305::new(&key.into())
+        .encrypt(&nonce.into(), plain.as_ref())
         .map_err(|_| "encryption failed".to_string())?;
     serde_json::to_string(&Envelope {
         format: FORMAT.into(),
@@ -112,12 +115,15 @@ pub fn open(text: &str, passphrase: &str) -> Result<Bundle, String> {
     }
     let dec = |s: &str| B64.decode(s).map_err(|_| "Corrupt sync file.".to_string());
     let (salt, nonce, ct) = (dec(&env.salt)?, dec(&env.nonce)?, dec(&env.ct)?);
-    if nonce.len() != 12 || salt.len() < 8 {
+    let nonce: [u8; 12] = nonce
+        .try_into()
+        .map_err(|_| "Corrupt sync file.".to_string())?;
+    if salt.len() < 8 {
         return Err("Corrupt sync file.".into());
     }
     let key = derive(passphrase, &salt)?;
-    let plain = ChaCha20Poly1305::new(Key::from_slice(&key))
-        .decrypt(Nonce::from_slice(&nonce), ct.as_ref())
+    let plain = ChaCha20Poly1305::new(&key.into())
+        .decrypt(&nonce.into(), ct.as_ref())
         .map_err(|_| "Wrong passphrase or damaged file.".to_string())?;
     let bundle: Bundle = serde_json::from_slice(&plain)
         .map_err(|_| "Sync file has unexpected content.".to_string())?;
@@ -335,6 +341,14 @@ mod tests {
         let sealed = seal(&sample(), "correct horse").unwrap();
         assert!(!sealed.contains("autoCheck"));
         assert_eq!(open(&sealed, "correct horse").unwrap(), sample());
+    }
+
+    /// Written with argon2 0.5.3 and chacha20poly1305 0.10.1, the versions of tCon 0.4.0-alpha.7:
+    /// files exported by earlier releases must keep opening.
+    #[test]
+    fn opens_a_file_exported_by_an_earlier_release() {
+        const OLD: &str = r#"{"format":"tcon-sync-v1","salt":"BwcHBwcHBwcHBwcHBwcHBw==","nonce":"CQkJCQkJCQkJCQkJ","ct":"Vmpbf1ACnR/9kqdn6KPGcrBdJJCSo8KdmkDEdIbCiRqPjVi5M3VTXUcrr6VzKJre5CoMDvCgYXbkePxuUrKvrJOdBW+bJl0V5goHMO2F6ysePpG5o1TybCODzXBvVa3XIpLBEdI+rKs938nwxEccWSGiAxWWJ3SoTUda7IQ3QPRUPPXDah1oI6qGR6XwIscF7/6KZ5wCzmP7vhpe4DoyPOULJKcltTShmc7+rT7QXeveKKCqfwu98xVnnJ2k6hyhuwoFbir2cojAGzb1nyNB153AhZowscoOVkCDD3r7BB4cXFhORqQsJ9fxGAfWu+m83/jpvL3UC7hdmjCGtSYlLerk0bMdaw7JAFvu1Gmd1LvYbL0zk8Rl2UxEovcH"}"#;
+        assert_eq!(open(OLD, "correct horse").unwrap(), sample());
     }
 
     #[test]
