@@ -98,7 +98,8 @@ async function wake() {
 
 /**
  * A pane printed Claude's usage-limit message. Records it on the pane's account and, when
- * auto-switch applies (`everywhere`, or `boardOptIn` for a task agent), switches accounts.
+ * auto-switch applies (`everywhere`, or `boardOptIn` for a task agent), switches accounts
+ * (never for a `pinned` board's agent).
  * Task agents are moved by the agent runtime (it watches account switches); for other
  * sessions pass `restartPane` and the session is resumed on the new account here.
  */
@@ -106,14 +107,15 @@ export async function handleLimit(
   paneId: string,
   message: string,
   resetAtSec: number | null,
-  opts: { boardOptIn?: boolean; restartPane?: boolean; window?: UsageWindow } = {},
+  opts: { boardOptIn?: boolean; pinned?: boolean; restartPane?: boolean; window?: UsageWindow } = {},
 ): Promise<LimitOutcome> {
   const acc = useAccounts.getState();
   const prevConfig = paneDir(paneId);
   const account = accountForConfigDir(prevConfig);
   if (!account) return { kind: "foreign" };
   acc.markLimited(account.id, resetAtSec ? resetAtSec * 1000 : null, message, opts.window);
-  if (autoSwitchMode() !== "everywhere" && !opts.boardOptIn) return { kind: "off" };
+  // A board pinned to an account waits for that account, whatever the settings say.
+  if (opts.pinned || (autoSwitchMode() !== "everywhere" && !opts.boardOptIn)) return { kind: "off" };
 
   const now = Date.now();
   const order = acc.accounts.map((a) => a.id);

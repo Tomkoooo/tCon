@@ -346,6 +346,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 "running": running,
             }))
         }
+        "queue_account_get" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            Ok(crate::agent::accounts::describe(&home, &root))
+        }
+        "queue_account_set" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            crate::agent::accounts::pin_by_name(&home, &root, s(args, "account")).map_err(fail)
+        }
         "plan_get" => plan_get(&root, args),
         "agent_status" => {
             let st = tasks::load(&root);

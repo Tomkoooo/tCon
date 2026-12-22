@@ -771,7 +771,7 @@ async fn usage_reserve_holds_the_queue() {
     e.st.limits
         .usage
         .tracker
-        .record(&note, now.timestamp_millis());
+        .record("", &note, now.timestamp_millis());
     let mut rx = e.st.bus.subscribe();
     rpc(
         &e.st,
@@ -1869,4 +1869,129 @@ async fn host_socket_resumes_agents_and_reconciles_dead_ones() {
         .args(["-L", &socket, "kill-server"])
         .output();
     let _ = std::fs::remove_dir_all(&run);
+}
+
+#[tokio::test]
+async fn a_pinned_board_uses_its_own_account_and_never_switches() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let home = e.dir.join("home");
+    fs::create_dir_all(home.join(".tcon")).unwrap();
+    let dir = |n: &str| e.dir.join(n).to_string_lossy().into_owned();
+    let (acc_b, acc_c) = (dir("acc-b"), dir("acc-c"));
+    fs::create_dir_all(&acc_b).unwrap();
+    fs::create_dir_all(&acc_c).unwrap();
+    fs::write(
+        home.join(".tcon/settings.json"),
+        json!({ "agents.accounts": [acc_b, acc_c] }).to_string(),
+    )
+    .unwrap();
+    // A stand-in that prints its config dir; only account b is at its limit.
+    let reset = chrono::Local::now().timestamp() + 3600;
+    let p = e.dir.join("pin-claude");
+    fs::write(
+        &p,
+        format!(
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR.\"\ncase \"$CLAUDE_CONFIG_DIR\" in *acc-b) echo \"Claude AI usage limit reached|{reset}\";; esac\nexec sleep 600\n"
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = p.to_string_lossy().into_owned();
+
+    let pinned = e.proj.clone();
+    let other = e.work.join("other");
+    fs::create_dir_all(other.join(".tcon")).unwrap();
+    let other = other.to_string_lossy().into_owned();
+    for r in [&pinned, &other] {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": "x", "status": "todo" }),
+        )
+        .await;
+        let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+        let mut settings = st["board"]["settings"].clone();
+        settings["autoSwitchAccount"] = json!(true);
+        rpc(
+            &e.st,
+            "tasks_save_settings",
+            json!({ "root": r, "settings": settings }),
+        )
+        .await;
+    }
+    let (s, v) = rpc(
+        &e.st,
+        "queue_account_set",
+        json!({ "root": pinned, "account": "acc-b" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"], acc_b.as_str());
+
+    for r in [&pinned, &other] {
+        let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    let tail = |r: String| {
+        let st = e.st.clone();
+        async move {
+            let mut text = String::new();
+            for _ in 0..50 {
+                let (_, t) = rpc(&st, "agent_tail", json!({ "root": r, "id": "T-1" })).await;
+                text = t["text"].as_str().unwrap_or("").to_string();
+                if text.contains("CFG=") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            text
+        }
+    };
+    let text = tail(pinned.clone()).await;
+    assert!(text.contains("acc-b."), "{text}");
+    let text = tail(other.clone()).await;
+    assert!(text.contains("CFG=."), "{text}");
+
+    let mut hit = false;
+    for _ in 0..50 {
+        if !e.st.limits.scan(&e.st.runner, &pinned).is_empty() {
+            hit = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(hit, "the pinned board's agent hits the limit");
+    assert!(e.st.limits.scan(&e.st.runner, &other).is_empty());
+    assert_eq!(e.st.runner.config_dir(), None, "no account switch");
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": pinned })).await;
+    assert_eq!(st["tasks"][0]["agent"], "limited");
+    assert_eq!(st["board"]["settings"]["paused"], true);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": other })).await;
+    assert_eq!(st["tasks"][0]["agent"], "running");
+    assert_eq!(st["board"]["settings"]["paused"], false);
+
+    // A pinned account that is gone: nothing starts on another one.
+    fs::remove_dir_all(&acc_b).unwrap();
+    rpc(&e.st, "agent_stop", json!({ "root": pinned, "id": "T-1" })).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (_, v) = rpc(&e.st, "queue_account_get", json!({ "root": pinned })).await;
+    assert_eq!(v["missing"], true);
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-session", "-a"])
+        .output();
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": pinned, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("pinned"), "{v}");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
 }

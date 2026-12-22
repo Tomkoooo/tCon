@@ -370,6 +370,20 @@ pub fn registry() -> Vec<Tool> {
             schema(vec![], &[]),
         ),
         tool(
+            "queue_account_get",
+            "The Claude account this project's agents are pinned to on this machine (null = they follow the active account), and the accounts it knows.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "queue_account_set",
+            "Pin this project's queue and agents to one Claude account on this machine: `default`, a config dir or its folder name. Empty = follow the active account again.",
+            Agents,
+            File,
+            schema(vec![("account", s())], &["account"]),
+        ),
+        tool(
             "plan_create",
             "Start the planner agent on tasks: it writes their plans and groups them into phases and streams.",
             Agents,

@@ -22,6 +22,7 @@ Each release's section becomes its GitHub release notes.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
+- **Tie a run queue to one Claude account**: pick **Claude account** in a project's Run queue and all its agents run on it, while other projects keep using the active account. A pinned board never switches accounts; at a usage limit, or when the account is logged out, its queue waits. On `tcon-host` (and from any terminal) use `tcon queue account <name>` or the `queue_account_set` tool.
 
 ### Changed
 

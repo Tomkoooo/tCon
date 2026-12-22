@@ -76,6 +76,25 @@ so look at many sessions. From a terminal: `tcon graphify status | on | off | bu
 Each account has its own `CLAUDE_CONFIG_DIR` under `~/.claude-accounts/`. The default account uses `~/.claude`.
 Settings, `CLAUDE.md`, commands, agents, skills, plugins and project history are shared. Only the login is separate.
 
+To give one project's run queue and agents their own account, use **Claude account** in the
+[run queue](run-queue.md#tie-a-queue-to-one-account).
+
+## Several accounts on a host
+
+A `tcon-host` server has its own logins. Add a second one in a terminal on the server:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.claude-b claude auth login
+```
+
+and list it in `~/.tcon/settings.json`:
+
+```json
+{ "agents.accounts": ["~/.claude-b"] }
+```
+
+Then, in a project folder, `tcon queue account .claude-b` ties that board's agents to it. The phone app has no account picker yet.
+
 ## Usage and limits
 
 The account chip and **Settings → Accounts** show the 5-hour and weekly usage Claude Code last printed, and when a hit limit resets.

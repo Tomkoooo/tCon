@@ -1,13 +1,14 @@
 //! The agent runner: one tmux session per agent (`tcon-<project>-<task id>`), so agents run
 //! without a terminal window and survive the host restarting. A task started here gets
 //! `pane: tmux:<session>`; the reaper only touches tasks with such a pane.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
+use tcon_core::agent::accounts;
 use tcon_core::agent::plans::{self, StreamRef};
 use tcon_core::agent::prompt::{
     SCHEDULED_NOTE, WorktreeInfo, build_plan_prompt, build_prompt, build_resume_prompt,
@@ -52,6 +53,8 @@ pub struct Runner {
     pub checkouts: Option<crate::projects::Checkouts>,
     /// This binary, for `claude --settings` hooks (`tcon-host --hook …`); `None` = no hooks.
     pub hook_exe: Option<PathBuf>,
+    /// tmux session → the account its agent was started on (pins can change while it runs).
+    ran_on: Mutex<HashMap<String, String>>,
 }
 
 /// `nice -n 10 ` (on Linux `ionice -c3 nice -n 10 `), so the host API and terminals stay
@@ -155,6 +158,7 @@ impl Runner {
             max_heavy_jobs: Mutex::new(None),
             checkouts: None,
             hook_exe: None,
+            ran_on: Default::default(),
         }
     }
 
@@ -178,11 +182,52 @@ impl Runner {
             .min(tcon_core::jobs::MAX_SLOTS as u32)
     }
 
-    /// The `claude` command with the active account and the project's model:
-    /// `[CLAUDE_CONFIG_DIR=<dir> ][account dialog off ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`.
-    /// With a heavy-job limit the agent also gets the small-host environment (see [`small_host_env`]).
-    fn claude_cmd(&self, root: &str, id: &str) -> String {
-        self.claude_cmd_inner(root, Some(id), None, None)
+    /// The account agents of `root` start on: the board's pin, else the active one (`""` = default).
+    pub fn board_account(&self, root: &str) -> String {
+        accounts::pin(&self.home, root).unwrap_or_else(|| self.config_dir().unwrap_or_default())
+    }
+
+    /// The account a task's agent runs (or last ran) on.
+    pub fn account_of(&self, root: &str, t: &Task) -> String {
+        if let Some(id) = self.ran_on.lock().get(&session_of(root, t)) {
+            return id.clone();
+        }
+        // Started before the host did: the transcript says where.
+        accounts::session_account(&self.home, &t.session)
+            .unwrap_or_else(|| self.board_account(root))
+    }
+
+    /// Claude's config dir of an account.
+    pub fn account_dir(&self, id: &str) -> PathBuf {
+        match std::env::var("CLAUDE_CONFIG_DIR") {
+            Ok(d) if id.is_empty() && !d.trim().is_empty() => PathBuf::from(d),
+            _ => accounts::account_dir(&self.home, id),
+        }
+    }
+
+    /// The `claude` command of an agent: the board's account, the project's model, and with a
+    /// heavy-job limit the small-host environment (see [`small_host_env`]):
+    /// `[CLAUDE_CONFIG_DIR=<dir> ][account dialog off ][small-host env ][nice -n 10 ]'claude'[ --model <m>]`,
+    /// and that account. Fails when the board is pinned to an account this machine doesn't
+    /// have: never run on another one.
+    fn claude_cmd(&self, root: &str, id: &str) -> Result<(String, String), String> {
+        let pin = accounts::pin(&self.home, root);
+        if let Some(id) = pin
+            .as_deref()
+            .filter(|id| accounts::is_missing(&self.home, id))
+        {
+            return Err(format!(
+                "the pinned Claude account {id} isn't set up on this machine (tcon queue account)"
+            ));
+        }
+        let id_account = self.board_account(root);
+        let env = match accounts::config_dir(&id_account) {
+            Some(d) => format!("CLAUDE_CONFIG_DIR={} ", shq(&d)),
+            // Pinned to the default account: drop an inherited config dir.
+            None if pin.is_some() => "env -u CLAUDE_CONFIG_DIR ".into(),
+            None => String::new(),
+        };
+        Ok((self.claude_cmd_inner(root, Some(id), env, None), id_account))
     }
 
     /// Like [`Self::claude_cmd`], with an explicit Claude config dir (account) and model
@@ -194,20 +239,20 @@ impl Runner {
         config_dir: Option<String>,
         model: Option<&str>,
     ) -> String {
-        self.claude_cmd_inner(root, None, config_dir, model)
+        let env = config_dir
+            .or_else(|| self.config_dir())
+            .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
+            .unwrap_or_default();
+        self.claude_cmd_inner(root, None, env, model)
     }
 
     fn claude_cmd_inner(
         &self,
         root: &str,
         task: Option<&str>,
-        config_dir: Option<String>,
+        env: String,
         model: Option<&str>,
     ) -> String {
-        let env = config_dir
-            .or_else(|| self.config_dir())
-            .map(|d| format!("CLAUDE_CONFIG_DIR={} ", shq(&d)))
-            .unwrap_or_default();
         // With several accounts a session moving between them is intended: Claude Code must
         // not stop at its "belongs to another account" dialog, which nobody would answer.
         let dialog = if tcon_core::agent::accounts::host_accounts(&self.home).len() > 1 {
@@ -239,6 +284,10 @@ impl Runner {
             shq(&self.claude),
             tcon_core::agent::model::model_flag(model.as_deref())
         )
+    }
+
+    fn remember(&self, tmux: &str, account: String) {
+        self.ran_on.lock().insert(tmux.to_string(), account);
     }
 
     /// Kill an agent's tmux session now (used when it moves to another account).
@@ -437,6 +486,7 @@ impl Runner {
                 "{id} already has a running agent (tmux session {name})"
             ));
         }
+        let (claude, account) = self.claude_cmd(root, id)?;
         let settings = &state.board.settings;
         let mut wt: Option<tcon_core::agent_worktree::AgentWorktree> = None;
         if mode == "work" && settings.isolation == "worktree" {
@@ -496,11 +546,12 @@ impl Runner {
         let command = format!(
             "{} && {}{} {}",
             prep.join(" && "),
-            self.claude_cmd(root, id),
+            claude,
             session_flag,
             shq(&prompt)
         );
         self.spawn(&name, &cwd, &command)?;
+        self.remember(&name, account);
 
         let pane = format!("{PANE_PREFIX}{name}");
         let patch = if mode == "plan" {
@@ -622,6 +673,7 @@ impl Runner {
         if self.alive(&name) {
             return Err(format!("stream {} already has a running agent", stream.key));
         }
+        let (claude, account) = self.claude_cmd(root, &first.id)?;
         let all = plans::approved_streams(root);
         let deps = plans::start_branches(&all, stream, &open);
         let wt = tcon_core::agent_worktree::add(&self.home, root, &stream.key, &deps)
@@ -648,10 +700,11 @@ impl Runner {
         let command = format!(
             "{} && {} --session-id {session} {}",
             prep.join(" && "),
-            self.claude_cmd(root, &first.id),
+            claude,
             shq(&prompt)
         );
         self.spawn(&name, &wt.path, &command)?;
+        self.remember(&name, account);
         // Every card of the stream shows its branch; the first owns the terminal and session.
         for t in open.iter().skip(1) {
             let _ = tasks::update(
@@ -731,13 +784,14 @@ impl Runner {
             return Err(format!("{id} already has a running agent"));
         }
         let session = uuid::Uuid::new_v4().to_string();
+        let (claude, account) = self.claude_cmd(root, id)?;
         let command = format!(
-            "cd {} && {} --session-id {session} {}",
+            "cd {} && {claude} --session-id {session} {}",
             shq(cwd),
-            self.claude_cmd(root, id),
             shq(prompt)
         );
         self.spawn(&name, cwd, &command)?;
+        self.remember(&name, account);
         let t = tasks::update(
             root,
             id,
@@ -867,14 +921,16 @@ impl Runner {
             .filter(|p| !p.trim().is_empty())
             .unwrap_or_else(|| build_resume_prompt(id, root.trim_end_matches('/')));
         let session = task.session.trim().to_string();
+        let (claude, account) = self.claude_cmd(root, id)?;
+        // The session may live on the account it last ran on.
+        accounts::bring_session(&self.home, &self.account_dir(&account), &cwd, &session)?;
         let command = format!(
-            "cd {} && {} --resume {} {}",
+            "cd {} && {claude} --resume {session} {}",
             shq(&cwd),
-            self.claude_cmd(root, id),
-            session,
             shq(&prompt)
         );
         self.spawn(&name, &cwd, &command)?;
+        self.remember(&name, account);
         let t = tasks::update(
             root,
             id,

@@ -79,6 +79,7 @@ by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never a
 | `queue_get` | read | file | queue order, paused, running agents |
 | `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue; `queue_add` with `scheduled: true` runs cards only in the board's time window |
 | `queue_pause` / `queue_stop_after_current` / `queue_resume` | agents | app | stop or resume starting new agents |
+| `queue_account_get` / `queue_account_set` | read / agents | file | the Claude account the project's agents are pinned to on this machine |
 | `plan_create` | agents | app | planner agent on tasks |
 | `plan_get` | read | file | list or read plans |
 | `plan_approve` | agents | app | approve a draft plan |
@@ -125,6 +126,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Plan with Claude, Plan Inbox with Claude (menu, command) | `plan_create` (inbox: `tasks_list --status inbox` + `plan_create`) |
 | Approve / discard a plan (Plan view) | `plan_approve`; discard is UI only: delete the draft file under `.tcon/plans/` |
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
+| Run queue: Claude account of the board | `queue_account_get`, `queue_account_set` |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
@@ -176,6 +178,10 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `plans_load` | `plan_get` |
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
+| `queue_account_get` | `queue_account_get` |
+| `queue_account_set` | `queue_account_set` |
+| `queue_account_bring` | UI only: copies a session to the board's account before the desktop resumes it; `agent_resume` does it |
+| `queue_account_publish` | UI only: tells the CLI which accounts the desktop app has; nothing for an agent to decide |
 | `skill_status` | `skill_status` |
 | Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
 | **Start on host** on a card | `sync_start` |

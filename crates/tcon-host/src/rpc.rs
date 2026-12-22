@@ -13,6 +13,7 @@ use axum::{Extension, Json};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::agent::accounts;
 use tcon_core::agent::memory;
 use tcon_core::agent::pump::{self, AgentLauncher};
 use tcon_core::sync;
@@ -79,6 +80,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("checkout_dispose", checkout_dispose),
     ("code_status", code_status),
     ("code_update", code_update),
+    ("queue_account_get", queue_account_get),
+    ("queue_account_set", queue_account_set),
 ];
 
 pub async fn rpc(
@@ -947,4 +950,22 @@ fn checkout_dispose(st: &AppState, v: Value) -> Result<Value, ApiError> {
         Ok(removed) => Ok(json!({ "disposed": removed })),
         Err(why) => Err(ApiError::conflict(why.join("; "))),
     }
+}
+
+#[derive(Deserialize)]
+struct AccountArgs {
+    root: String,
+    account: String,
+}
+/// The account the board is pinned to on this host, and the accounts it knows.
+fn queue_account_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    Ok(accounts::describe(&st.runner.home, &st.root(&a.root)?))
+}
+fn queue_account_set(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: AccountArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let out = accounts::pin_by_name(&st.runner.home, &root, &a.account).map_err(ApiError::bad)?;
+    st.pump(&root, false);
+    Ok(out)
 }

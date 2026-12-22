@@ -173,6 +173,16 @@ folder name, non-alphanumerics replaced by `_`). The task's `pane` field is set 
 | `agent_watch` | `root, id` | `{ text: string }` (the last 60 lines now; `""` when no agent runs) |
 | `agent_queue_preview` | `root` | `{ order: string[], waiting: { [id]: reason }, groups: string[][], phases }`; starts nothing |
 | `queue_pump` | `root, oneShot?: boolean` | `{ started: string[], failed: [id, reason][], waiting: { [id]: reason } }` |
+| `queue_account_get` | `root` | `QueueAccount` |
+| `queue_account_set` | `root, account: string` (`""` unpins) | `QueueAccount` |
+
+```ts
+interface QueueAccount {
+  account: string | null; // pinned: "default" or a config dir; null = follows the active account
+  missing: boolean;       // the pinned account isn't set up on this host: nothing starts
+  accounts: string[];     // what this host knows ("default" first)
+}
+```
 
 ```ts
 interface AgentInfo {
@@ -337,7 +347,12 @@ terminal for Claude's limit message. On a hit the task becomes `limited`, the qu
 (unless you had paused it) and `agent.limited` is sent. After the reset time plus a minute
 (one hour when the message has no time) the host types "Continue where you left off" into the
 live terminal, or resumes the session, sets `running`, sends `agent.resumed` and unpauses the
-queue if the limit paused it. Not on the host yet: usage reserve and switching accounts.
+queue if the limit paused it.
+
+**Accounts.** `agents.accounts` in `~/.tcon/settings.json` lists extra Claude config dirs. A board
+can switch between them at a limit (`autoSwitchAccount`), or be pinned to one with
+`queue_account_set` / `tcon queue account <name>`: all its agents run there, it never switches, and
+its queue waits while that account is limited or missing.
 
 **Dead agents.** Every sweep (30 s) and on start, a `running` or `blocked` card, whoever started
 it, becomes `interrupted` when no process on the machine has its session id on the command line

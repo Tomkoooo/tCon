@@ -18,6 +18,7 @@ mod graphify;
 mod net;
 mod overview;
 mod plans;
+mod queue_account;
 mod quit;
 mod remote;
 mod search;
@@ -408,6 +409,10 @@ pub fn run() {
                 tasks::tasks_set_queue,
                 tasks::task_bulk,
                 overview::tasks_dashboard,
+                queue_account::queue_account_get,
+                queue_account::queue_account_set,
+                queue_account::queue_account_bring,
+                queue_account::queue_account_publish,
                 background::background_apply,
                 background::background_status,
                 background::background_check_shortcut,
