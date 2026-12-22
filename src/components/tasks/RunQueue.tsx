@@ -31,11 +31,15 @@ import { ScheduleSettings } from "./ScheduleSettings";
 import { boardAccount, useQueuePins } from "../../tasks/queueAccount";
 import { QueueAccountRow } from "./QueueAccountRow";
 import { useTasks } from "../../tasks/store";
-import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
+import type { AutoPickup, BoardSettings, BoardState, PickupPosition, Task } from "../../tasks/types";
 import { Icon } from "../icons";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
 import { PlanSection } from "./PlanView";
+import { RunOnRows } from "./RunOnRows";
+import { useRunnerLabel } from "./runnerLabel";
+import { runOnRunner } from "../../tasks/machine";
+import { runnerOf } from "../../tasks/runnerLogic";
 import { formatReset, usageText } from "../../accountRotation";
 import { useAccounts } from "../../store/accounts";
 import { useSetting } from "../settingsKit";
@@ -52,6 +56,12 @@ export function queueCounts(state: BoardState | null) {
   const planning = tasks.filter((t) => t.agent === "planning" && livePane(t)).length;
   const queued = tasks.filter(isQueued).length;
   return { running, planning, queued, paused: !!state?.board.settings.paused };
+}
+
+/** "Queued for Host" on a queue row of a board connected to a host. */
+function QueueRunner({ root, task }: { root: string; task: Task }) {
+  const where = useRunnerLabel(root, task);
+  return where ? <Badge>{where.text}</Badge> : null;
 }
 
 /** Stop / Resume button for the board header. */
@@ -225,6 +235,7 @@ export function RunQueuePanel({
       <div className="tkq-body">
         <PlanSection root={root} state={state} />
         <div className="tkq-grid">
+          <RunOnRows root={root} state={state} />
           <span className="tkq-label" title="What happens when a task enters Todo">
             When a task enters Todo
           </span>
@@ -589,6 +600,7 @@ export function RunQueuePanel({
                 {preview.phases.get(id) && (
                   <Badge>{`Phase ${preview.phases.get(id)!.phase}${preview.phases.get(id)!.after.length ? ` · after ${preview.phases.get(id)!.after.join(", ")}` : ""}`}</Badge>
                 )}
+                <QueueRunner root={root} task={t} />
                 {scheduleOf(t) && <Badge>{scheduleOf(t) === "paused" ? "Paused" : "Scheduled"}</Badge>}
                 <span className="sb-spacer" />
                 <span className="tkq-why" title={preview.waiting.get(id)}>
@@ -614,7 +626,7 @@ export function RunQueuePanel({
                       aria-label={`Run ${t.id} only in the time window`}
                       aria-pressed={!!scheduleOf(t)}
                       title={scheduleOf(t) ? "Run as soon as there is room" : "Run only in the time window"}
-                      onClick={() => void enqueue(root, [id], undefined, !scheduleOf(t))}
+                      onClick={() => void enqueue(root, [id], undefined, !scheduleOf(t), runnerOf(t) || undefined)}
                     >
                       <Icon name="clock" size={12} />
                     </button>
@@ -641,7 +653,7 @@ export function RunQueuePanel({
             ariaLabel="Add a task to the queue"
             title={`Adds the task ${s.pickupPosition === "front" ? "at the front of" : s.pickupPosition === "priority" ? "by priority to" : "at the end of"} the queue`}
             value=""
-            onChange={(id) => id && void enqueue(root, [id])}
+            onChange={(id) => id && void enqueue(root, [id], undefined, false, runOnRunner(root))}
           >
             <option value="" disabled>
               Add a task to the queue…
@@ -663,7 +675,7 @@ export function RunQueuePanel({
         {todoIdle.length > 0 && (
           <button
             className="btn small"
-            onClick={() => void enqueue(root, todoIdle, "end")}
+            onClick={() => void enqueue(root, todoIdle, "end", false, runOnRunner(root))}
             title="Add every Todo task without an agent to the queue"
           >
             <Icon name="plus" size={12} />

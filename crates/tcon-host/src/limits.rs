@@ -168,11 +168,10 @@ impl Limits {
                 data: json!({ "root": root, "from": from, "to": to }),
             });
         }
-        for t in tasks::load(root)
-            .tasks
-            .into_iter()
-            .filter(|t| t.agent == "limited")
-        {
+        for t in tasks::load(root).tasks.into_iter().filter(|t| {
+            t.agent == "limited"
+                && tcon_core::machine::runs_here(t.runner(), tcon_core::machine::HOST)
+        }) {
             if outside_window(&tasks::load(root).board.settings, &t) {
                 let _ = runner.park(root, &t.id);
                 continue;
@@ -205,7 +204,10 @@ impl Limits {
         let limited: Vec<_> = tasks::load(root)
             .tasks
             .into_iter()
-            .filter(|t| t.agent == "limited")
+            .filter(|t| {
+                t.agent == "limited"
+                    && tcon_core::machine::runs_here(t.runner(), tcon_core::machine::HOST)
+            })
             .collect();
         self.machine.lock().rearm(root, !limited.is_empty(), now);
         if limited.is_empty() || !self.machine.lock().due(root, now) {

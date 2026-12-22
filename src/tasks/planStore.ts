@@ -5,6 +5,7 @@ import { hasBackend, tasksApi } from "./api";
 import { parsePlan, planMarkdown, serializePlan, allStreams, type Plan, type PlanCheck } from "./plan.ts";
 import type { BoardState } from "./types";
 import { useTasks } from "./store";
+import { loadMachine } from "./machine";
 
 export interface LoadedPlan {
   id: string;
@@ -49,8 +50,9 @@ export function approvedPlans(root: string): Plan[] {
 }
 
 /** Approve a draft plan: its tasks move to Todo, get their `plan`/`phase`/`stream` keys and join the queue as streams. */
-export async function approvePlan(root: string, id: string): Promise<boolean> {
+export async function approvePlan(root: string, id: string, runner?: string): Promise<boolean> {
   root = trim(root);
+  const target = runner ?? (await loadMachine(root))?.id;
   const store = useTasks.getState();
   const plan = plansOf(root).find((p) => p.id === id)?.check.plan;
   if (!plan || plan.status !== "draft") return false;
@@ -69,6 +71,7 @@ export async function approvePlan(root: string, id: string): Promise<boolean> {
           ],
           ...(t.status === "inbox" ? { status: "todo" } : {}),
           ...(idle ? { agent: "queued" } : {}),
+          ...(target && (idle || t.agent === "queued") ? { runner: target } : {}),
           log: `Plan ${plan.id} approved: stream ${r.stream.id} (${r.branch}), phase ${r.phase.id}`,
         });
       }

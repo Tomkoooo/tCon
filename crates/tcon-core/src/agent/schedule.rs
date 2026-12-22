@@ -152,6 +152,8 @@ pub struct SchedInput {
     pub tasks: HashMap<String, SchedTask>,
     /// Ids with a live agent occupying a slot.
     pub running: Vec<String>,
+    /// Ids another machine is working: no slot here, but their files and conflicts count.
+    pub elsewhere: Vec<String>,
     pub max_agents: usize,
     pub run_mode: RunMode,
     pub batch_size: usize,
@@ -332,6 +334,11 @@ pub fn schedule(input: &SchedInput) -> SchedResult {
             ..Default::default()
         };
     }
+    for t in input.elsewhere.iter().filter_map(|id| input.tasks.get(id)) {
+        // Listed files only: a card without them must not stop this machine's whole queue.
+        busy_files.extend(t.meta.files.iter().flatten().cloned());
+        busy.push(t);
+    }
     let mut start: Vec<String> = Vec::new();
     for (i, t) in eligible.iter().enumerate() {
         if start.len() >= free {
@@ -475,6 +482,8 @@ pub struct StreamInput {
     /// task id -> (status, agent)
     pub tasks: HashMap<String, (String, String)>,
     pub running: Vec<String>,
+    /// Streams this machine must not start (key -> why): another machine runs them.
+    pub elsewhere: BTreeMap<String, String>,
     pub max_agents: usize,
     pub paused: bool,
     pub one_shot: bool,
@@ -554,7 +563,10 @@ pub fn schedule_streams(input: &StreamInput) -> StreamResult {
     let mut busy: Vec<&StreamSched> = input
         .streams
         .iter()
-        .filter(|s| input.running.contains(&s.key))
+        .filter(|s| {
+            input.running.contains(&s.key)
+                || (input.elsewhere.contains_key(&s.key) && stream_owned(s, &input.tasks))
+        })
         .collect();
     let mut start: Vec<String> = Vec::new();
     for s in open.iter().filter(|x| x.phase == phase) {
@@ -564,6 +576,10 @@ pub fn schedule_streams(input: &StreamInput) -> StreamResult {
         let mut wait = |m: String| {
             waiting.insert(s.key.clone(), m);
         };
+        if let Some(why) = input.elsewhere.get(&s.key) {
+            wait(why.clone());
+            continue;
+        }
         if stream_owned(s, &input.tasks) {
             wait("Has an agent session to resume".into());
             continue;
@@ -624,6 +640,7 @@ mod tests {
             queue: tasks.iter().map(|t| t.id.clone()).collect(),
             tasks: tasks.into_iter().map(|t| (t.id.clone(), t)).collect(),
             running: vec![],
+            elsewhere: Default::default(),
             max_agents: 2,
             run_mode: RunMode::Rolling,
             batch_size: 2,
@@ -814,6 +831,7 @@ mod tests {
             streams: streams.clone(),
             tasks: tasks.clone(),
             running: vec![],
+            elsewhere: Default::default(),
             max_agents: 3,
             paused: false,
             one_shot: false,
@@ -831,6 +849,7 @@ mod tests {
             streams,
             tasks: owned,
             running: vec![],
+            elsewhere: Default::default(),
             max_agents: 3,
             paused: false,
             one_shot: false,

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { parsePlan, planState, planStats } from "../../tasks/plan";
 import { approvePlan, discardPlan, loadPlans, usePlans, type LoadedPlan } from "../../tasks/planStore";
+import { runOnRunner } from "../../tasks/machine";
 import { taskById } from "../../tasks/store";
 import type { BoardState } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -120,7 +121,7 @@ function PlanCard({
               disabled={busy}
               onClick={() => {
                 setBusy(true);
-                void approvePlan(root, plan.id).finally(() => setBusy(false));
+                void approvePlan(root, plan.id, runOnRunner(root)).finally(() => setBusy(false));
               }}
               title="Moves the tasks to Todo and queues the streams"
             >

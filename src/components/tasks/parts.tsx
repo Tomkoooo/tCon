@@ -2,6 +2,7 @@
 import { useWorkspace } from "../../store/workspace";
 import { agentView, livePane, type AgentView } from "../../tasks/agent";
 import type { Task } from "../../tasks/types";
+import { useRunnerLabel } from "./runnerLabel";
 import { ClaudeMark } from "../icons";
 
 export { ClaudeMark };
@@ -109,14 +110,28 @@ export function useAgentView(task: Task): AgentView {
   return agentView(task, pane, alive);
 }
 
-export function AgentChip({ task, compact }: { task: Task; compact?: boolean }) {
+export function AgentChip({ root, task, compact }: { root: string; task: Task; compact?: boolean }) {
   const v = useAgentView(task);
-  if (v.kind === "none") return null;
-  return (
-    <span className={`tk-agent tk-agent-${v.kind}${compact ? " tk-agent-compact" : ""}`} title={v.title}>
+  const where = useRunnerLabel(root, task);
+  // A queued card says it all in one label ("Queued for Host").
+  const queued = v.kind === "queued" && !!where && !compact;
+  const chip = v.kind !== "none" && (
+    <span
+      className={`tk-agent tk-agent-${v.kind}${compact ? " tk-agent-compact" : ""}`}
+      title={where ? `${v.title} · ${where.name}` : v.title}
+    >
       {v.kind === "working" || v.kind === "planning" ? <Spinner /> : <ClaudeMark size={10} />}
-      {!compact && <span>{v.label}</span>}
+      {!compact && <span>{queued ? where.text : v.label}</span>}
     </span>
+  );
+  if (!where || queued) return chip || null;
+  return (
+    <>
+      <span className="tk-runner" title={`Runs on ${where.name}`}>
+        {where.name}
+      </span>
+      {chip}
+    </>
   );
 }
 

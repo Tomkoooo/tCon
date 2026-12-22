@@ -139,6 +139,16 @@ fn schema(props: Vec<(&str, Value)>, required: &[&str]) -> Value {
     }
     json!({"type": "object", "properties": p, "required": required, "additionalProperties": false})
 }
+fn runner_prop() -> (&'static str, Value) {
+    (
+        "runner",
+        with(
+            "Machine that runs it: `this` (default), `host` (the connected tcon-host), or a machine id",
+            s(),
+        ),
+    )
+}
+
 fn confirm_prop() -> (&'static str, Value) {
     (
         "confirm",
@@ -330,6 +340,7 @@ pub fn registry() -> Vec<Tool> {
                         json!({"type": "string", "enum": ["end", "front", "priority"]}),
                     ),
                     ("scheduled", json!({"type": "boolean"})),
+                    runner_prop(),
                 ],
                 &["ids"],
             ),
@@ -406,10 +417,30 @@ pub fn registry() -> Vec<Tool> {
         ),
         tool(
             "agent_start",
-            "Start (or resume, or queue when all slots are busy) a Claude agent on a task.",
+            "Start (or resume, or queue when all slots are busy) a Claude agent on a task. Refused for a card another machine is working (its `runner`), unless takeOver.",
             Agents,
             Live,
-            schema(vec![id.clone()], &["id"]),
+            schema(
+                vec![
+                    id.clone(),
+                    runner_prop(),
+                    (
+                        "takeOver",
+                        with(
+                            "Take the card from a machine that can't finish it (a dead host); ask the user first",
+                            json!({"type": "boolean"}),
+                        ),
+                    ),
+                ],
+                &["id"],
+            ),
+        ),
+        tool(
+            "agent_handoff",
+            "Send cards from this computer to the host: task branches go as a git bundle, then they are queued there (a plan stream moves as a whole). A running agent is first asked to commit and stop. The Claude transcript stays here; the host continues from the progress log.",
+            Agents,
+            Live,
+            schema(vec![ids.clone()], &["ids"]),
         ),
         tool(
             "agent_stop",

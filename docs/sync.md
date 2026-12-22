@@ -92,6 +92,31 @@ skipped until you renumber it by hand.
 reaches the host. `tcon sync` shows `offline` with the time it started failing. Deleted tasks are not propagated (a file
 missing on one side is copied back), so delete on both sides.
 
+### Which machine runs a card
+
+Both sides see the same queue, so every queued or running card names its machine in `runner:` (`host`, or a computer's
+id from `~/.tcon/machine.json`). Each queue only starts its own cards.
+
+- In the Queue panel of a synced board, **Run on** (This Mac / Host) decides where tasks you add or approve in a plan
+  run. `tcon queue add T-12 --runner host` does the same. A plan stream moves as a whole.
+- A card queued or started without a machine gets one at the next sync: yours if it was queued here, the host's if it
+  arrived from there.
+- Cards, queue rows, the task drawer, the dashboard and the phone app say where each task runs ("Queued for Host",
+  "Host", "This Mac"); a finished card keeps the label.
+- **Send to host** (card menu, drawer, selection, or "Send queue to host" in the Run queue; agents:
+  `tcon agent send T-12`) moves cards that are already here. A plan stream moves as a whole. A running
+  agent is asked to commit, log where it is and stop. The `tcon/…` branches travel to the host as a git
+  bundle over its authenticated API, without a push, and only ever fast-forward there; then the cards are
+  queued for the host. Uncommitted changes, a diverged branch or a base commit the host can't get keep the
+  card here (a stopped agent can be resumed). The Claude transcript stays on this computer: the host's
+  agent continues from the card's progress log. Bringing work back from the host is not automatic.
+- A card another machine is working can't be started, resumed or stopped here. If that machine can't finish it (the host
+  is gone), starting it asks **Take over**; nothing is stopped over there.
+- Auto-pickup, inbox planning, review and ship run on one machine, the one that turned them on. On a synced board where
+  none is chosen, the desktop waits and the Queue panel asks.
+
+Both sides need a tCon release that knows `runner:`: an older `tcon-host` starts every queued card it receives.
+
 ### Live sync in the desktop app
 
 Settings → Sync → **Board sync with a host**: enter the host's address and token and press Connect (tCon checks both

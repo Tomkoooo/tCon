@@ -31,6 +31,8 @@ export interface Attention {
   reason: string;
   /** how long it has been like that (ms) */
   age: number;
+  /** machine that runs the card, "" = not set */
+  runner?: string;
 }
 
 export interface ProjectStats {
@@ -62,6 +64,7 @@ export interface TaskRef {
   title: string;
   status: string;
   agent: string;
+  runner?: string;
 }
 
 export interface Recent extends TaskRef {

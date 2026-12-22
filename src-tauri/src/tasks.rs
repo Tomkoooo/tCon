@@ -56,7 +56,15 @@ pub async fn task_delete(root: String, id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn tasks_save_settings(root: String, settings: BoardSettings) -> Result<Board, String> {
-    blocking(move || save_settings(&root, settings)).await
+    blocking(move || {
+        let old = tcon_core::tasks::load(&root).board.settings;
+        let me = tcon_core::machine::me();
+        save_settings(
+            &root,
+            tcon_core::machine::claim_automation(&old, settings, &me),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
@@ -79,7 +87,12 @@ pub async fn tasks_reconcile(root: String, live: Vec<String>) -> Result<Vec<Stri
     blocking(move || {
         let home = dirs::home_dir().ok_or("no home directory")?;
         let live = live.into_iter().collect();
-        Ok(tcon_core::agent::reconcile::reconcile(&root, &home, &live))
+        Ok(tcon_core::agent::reconcile::reconcile(
+            &root,
+            &home,
+            &live,
+            &tcon_core::machine::me(),
+        ))
     })
     .await
 }

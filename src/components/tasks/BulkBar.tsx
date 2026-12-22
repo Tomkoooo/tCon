@@ -2,6 +2,7 @@
 // add to the run queue, set priority, move, delete (with an in-app confirmation).
 import { useState } from "react";
 import { enqueue, planTasks, startAgent } from "../../tasks/agent";
+import { runOnRunner } from "../../tasks/machine";
 import { isPrOpen, isVerified, landReview, reviewCandidates, startReview } from "../../tasks/review";
 import { prOf } from "../../tasks/landingLogic";
 import { useTasks } from "../../tasks/store";
@@ -9,6 +10,7 @@ import { PRIORITIES, type BoardState } from "../../tasks/types";
 import { Icon } from "../icons";
 import { Select } from "../ui";
 import { ClaudeMark } from "./parts";
+import { SendToHost } from "./SendToHost";
 
 export function BulkBar({
   root,
@@ -61,6 +63,7 @@ export function BulkBar({
         </>
       ) : (
         <>
+          <SendToHost root={root} tasks={state.tasks.filter((t) => ids.includes(t.id))} onSent={onClear} />
           <button
             className="btn small"
             disabled={!open.length}
@@ -85,7 +88,7 @@ export function BulkBar({
             className="btn small"
             disabled={!open.length}
             title="Add to the run queue"
-            onClick={run(() => enqueue(root, open))}
+            onClick={run(() => enqueue(root, open, undefined, false, runOnRunner(root)))}
           >
             <Icon name="queue" size={12} />
             {compact ? "Queue" : "Add to queue"}

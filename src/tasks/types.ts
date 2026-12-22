@@ -84,6 +84,8 @@ export interface BoardSettings {
   /** start the ship agent once no card is in progress or in review */
   shipRequested: boolean;
   shared: boolean;
+  /** machine that does auto-pickup, inbox planning, review and ship; "" = not chosen */
+  autoRunner: string;
   /** time window of scheduled cards, "HH:MM" local time of the machine that runs the queue ("" = none) */
   scheduleStart: string;
   scheduleEnd: string;
@@ -119,6 +121,7 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   shipAfterReview: false,
   shipRequested: false,
   shared: false,
+  autoRunner: "",
   scheduleStart: "",
   scheduleEnd: "",
   scheduleDays: [],
@@ -164,6 +167,8 @@ export interface TaskPatch {
   planKeys?: [string, string][];
   /** `schedule:` key of a scheduled card ("" removes it) */
   schedule?: string;
+  /** `runner:` key: the machine that runs the card ("" removes it) */
+  runner?: string;
   /** line appended to "## Progress log" */
   log?: string;
 }

@@ -34,7 +34,7 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 | Mode | Tools | App closed |
 | --- | --- | --- |
 | `file` | `tasks_*`, `queue_get`, `plan_get`, `agent_status`, `board_settings_*`, `worktrees_*` | works on the `.tcon/` files; the app's watcher updates the board live |
-| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
+| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume\|handoff`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
 
 While the app is open, **every** call goes through its socket (`~/.tcon/run/tcon.sock`), so the
 app stays the single owner of the queue and the agent terminals. Live tools are forwarded to the
@@ -81,6 +81,7 @@ by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never a
 | `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue; `queue_add` with `scheduled: true` runs cards only in the board's time window |
 | `queue_pause` / `queue_stop_after_current` / `queue_resume` | agents | app | stop or resume starting new agents |
 | `queue_account_get` / `queue_account_set` | read / agents | file | the Claude account the project's agents are pinned to on this machine |
+| `agent_handoff` | agents | app | send cards from this computer to the host: branches as a git bundle, then queued there; a running agent saves and stops first |
 | `plan_create` | agents | app | planner agent on tasks |
 | `plan_get` | read | file | list or read plans |
 | `plan_approve` | agents | app | approve a draft plan |
@@ -129,6 +130,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Approve / discard a plan (Plan view) | `plan_approve`; discard is UI only: delete the draft file under `.tcon/plans/` |
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
 | Run queue: Claude account of the board | `queue_account_get`, `queue_account_set` |
+| Run on (This Mac / Host) in the Run queue panel; **Take over** a card | `queue_add`, `agent_start` (their runner and take-over arguments) |
+| Automation runs on | `board_settings_set` (the autoRunner setting) |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
@@ -205,6 +208,8 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `agent_window_steps` | UI only: the engine's own decision to tell scheduled agents to save and stop them (the host does it in its sweep) |
 | `agent_window_park` | UI only: the second half of that step; agents unqueue with `queue_remove` |
 | `agent_plan_meta` | UI only: parses the `Files:`/`Depends:` lines of a plan for the desktop; agents read the task file |
+| `agent_machine` | UI only: this desktop's runner id; agents read `runner:` on a card and `autoRunner` in `board_settings_get` |
+| `agent_take_over` | `agent_start` |
 | `agent_insert_queue` | UI only: queue ordering for the desktop; agents use `queue_add` |
 | `task_worktree_add` | UI only: `agent_start` creates the worktree when the agent starts |
 | `task_worktree_remove` | UI only: used when discarding an agent session; `agent_stop` does it |

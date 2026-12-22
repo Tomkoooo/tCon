@@ -53,7 +53,7 @@ function Row({ e, showProject }: { e: AgentEntry; showProject: boolean }) {
   const live = e.view.kind !== "queued" && e.view.kind !== "detached" && e.view.kind !== "failed";
   return (
     <div className={`tka-row tka-${e.view.kind}`}>
-      <AgentChip task={e.task} compact />
+      <AgentChip root={e.root} task={e.task} compact />
       <button
         className="tka-main"
         onClick={() => e.projectId && openBoard(e.projectId, e.task.id)}
@@ -209,7 +209,7 @@ export function AgentStrip({ root }: { root: string }) {
           title={`${e.task.id} · ${e.task.title}\n${e.view.label} · ${PHASE_LABEL[e.phase]}${e.detail ? `\n${e.detail}` : ""}`}
           onClick={() => !openAgentTerminal(e.root, e.task.id) && e.projectId && openBoard(e.projectId, e.task.id)}
         >
-          <AgentChip task={e.task} compact />
+          <AgentChip root={e.root} task={e.task} compact />
           <span className="tka-id">{e.task.id}</span>
           <span>{e.view.kind === "blocked" ? "needs you" : PHASE_LABEL[e.phase]}</span>
           {e.since && <span className="tka-time">{elapsed(e.since)}</span>}

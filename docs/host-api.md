@@ -143,6 +143,8 @@ The host is a file store for `.tcon/tasks`, `plans`, `reviews` and `board.json`;
 | `sync_manifest` | `root` | `{ [path]: hash }` of the syncable files |
 | `sync_pull` | `root, paths: string[]` | `{ [path]: text }` |
 | `sync_push` | `root, files: { path, text, baseHash? }[]` | `{ path, status: "ok" \| "stale" \| "refused: …" }[]`; `stale` when the file changed since `baseHash` |
+| `handoff_probe` | `root` | `{ have: sha[] }`: commits the checkout has, so a handoff sends only the rest |
+| `handoff_receive` | `root, branches: { name, sha }[], bundle?` | brings `tcon/…` branches in from a base64 git bundle (≤ 16 MB), fast-forward only; an error leaves every branch as it was. Device scope: tasks |
 | `sync_status` | `root` | `{ root, remote, files }` |
 
 Workspace sync, for folders that aren't git repositories ([sync.md](sync.md#workspace-sync-folders-without-git)); paired
