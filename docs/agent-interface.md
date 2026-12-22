@@ -33,7 +33,7 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
 | Mode | Tools | App closed |
 | --- | --- | --- |
 | `file` | `tasks_*`, `queue_get`, `plan_get`, `agent_status`, `board_settings_*`, `worktrees_*` | works on the `.tcon/` files; the app's watcher updates the board live |
-| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
+| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume\|handoff`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
 
 While the app is open, **every** call goes through its socket (`~/.tcon/run/tcon.sock`), so the
 app stays the single owner of the queue and the agent terminals. Live tools are forwarded to the
@@ -80,6 +80,7 @@ by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never a
 | `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue; `queue_add` with `scheduled: true` runs cards only in the board's time window |
 | `queue_pause` / `queue_stop_after_current` / `queue_resume` | agents | app | stop or resume starting new agents |
 | `queue_account_get` / `queue_account_set` | read / agents | file | the Claude account the project's agents are pinned to on this machine |
+| `agent_handoff` | agents | app | send cards from this computer to the host: branches as a git bundle, then queued there; a running agent saves and stops first |
 | `plan_create` | agents | app | planner agent on tasks |
 | `plan_get` | read | file | list or read plans |
 | `plan_approve` | agents | app | approve a draft plan |

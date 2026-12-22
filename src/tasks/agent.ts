@@ -1176,11 +1176,23 @@ function usageHold(root: string, state: BoardState, account: BoardAccount): Usag
 /** Start whatever the scheduler says may start now (run mode, free slots, dependencies,
  *  file conflicts, pause). */
 const pumping = new Set<string>();
+/** Boards whose queue waits while cards are on their way to the host (`handoff.ts`). */
+const held = new Map<string, number>();
+export function holdQueue(root: string): () => void {
+  root = trim(root);
+  held.set(root, (held.get(root) ?? 0) + 1);
+  return () => {
+    const n = (held.get(root) ?? 1) - 1;
+    if (n > 0) held.set(root, n);
+    else held.delete(root);
+  };
+}
+
 export async function pumpQueue(root: string): Promise<void> {
   root = trim(root);
   // The host pumps its own queue whenever its board changes (T-44).
   if (isRemotePath(root)) return;
-  if (pumping.has(root)) return;
+  if (pumping.has(root) || held.has(root)) return;
   pumping.add(root);
   try {
     for (let guard = 0; guard < 32; guard++) {
@@ -1523,7 +1535,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
 }
 
 /** Close an agent's terminal without touching its card (the schedule window closed). */
-function closeAgentPane(task: Task) {
+export function closeAgentPane(task: Task) {
   const pane = livePane(task);
   const ws = useWorkspace.getState();
   const found = pane ? findPane(ws, pane) : null;

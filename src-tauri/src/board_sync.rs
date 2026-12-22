@@ -589,6 +589,19 @@ pub async fn board_sync_start(
     .map_err(|e| e.to_string())?
 }
 
+/// Move cards and their task branches to the host (`tcon_core::sync::handoff`).
+#[tauri::command]
+pub async fn board_sync_handoff(
+    root: String,
+    ids: Vec<String>,
+) -> Result<tcon_core::sync::handoff::Sent, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        tcon_core::sync::handoff::send(Path::new(&root), &ids)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Set the host after checking the URL and the token against it. The token is written to
 /// `~/.tcon/sync-host.json` (0600) and never returned.
 #[tauri::command]

@@ -10,6 +10,7 @@ import { PRIORITIES, type BoardState } from "../../tasks/types";
 import { Icon } from "../icons";
 import { Select } from "../ui";
 import { ClaudeMark } from "./parts";
+import { SendToHost } from "./SendToHost";
 
 export function BulkBar({
   root,
@@ -62,6 +63,7 @@ export function BulkBar({
         </>
       ) : (
         <>
+          <SendToHost root={root} tasks={state.tasks.filter((t) => ids.includes(t.id))} onSent={onClear} />
           <button
             className="btn small"
             disabled={!open.length}

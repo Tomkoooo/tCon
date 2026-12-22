@@ -50,6 +50,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon queue pause | resume | stop-after-current
   tcon queue account [NAME]                which Claude account the queue is pinned to; NAME pins it
                                            (default, a config dir or its folder name; `active` unpins)
+  tcon agent send ID...                    send cards and their branches to the host
   tcon plan ID...                          start the planner on tasks
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
@@ -281,6 +282,10 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
                 set("takeOver", json!(true));
             }
             "agent_start"
+        }
+        ["agent", "send", _, ..] => {
+            set("ids", json!(rest(2)));
+            "agent_handoff"
         }
         ["agent", "stop", ..] => {
             set("id", json!(need(2, "task id")?));

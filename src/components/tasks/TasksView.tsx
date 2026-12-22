@@ -38,6 +38,10 @@ import {
 import { Icon } from "../icons";
 import { BulkBar } from "./BulkBar";
 import "./tasks.css";
+import { sendNow } from "./sendNow";
+import { sendToHost } from "../../tasks/handoff";
+import { canSend } from "../../tasks/handoffLogic";
+import { useMachine } from "../../tasks/machine";
 
 const COLLAPSE_KEY = "tcon.tasks.collapsed";
 function loadCollapsed(): Record<string, boolean> {
@@ -191,6 +195,13 @@ export function taskMenuItems(
       label: "Open Agent Chat",
       title: "Resume the Claude session that worked on this task",
       action: () => openAgentChat(root, task.id),
+    });
+  const machine = useMachine.getState().byRoot[root.replace(/\/+$/, "")];
+  if (machine?.synced && canSend(task, machine.id))
+    items.push({
+      label: "Send to Host",
+      title: "Move the card and its branch to the host and run it there",
+      action: () => void sendNow(() => sendToHost(root, [task.id])),
     });
   items.push("sep");
   for (const c of state?.board.columns ?? []) {

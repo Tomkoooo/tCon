@@ -162,6 +162,7 @@ const LOCAL_COMMANDS: &[&str] = &[
     "board_sync_status",
     "board_sync_now",
     "board_sync_start",
+    "board_sync_handoff",
     "board_sync_connect",
     "board_sync_disconnect",
     "workspace_sync",

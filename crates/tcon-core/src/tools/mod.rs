@@ -436,6 +436,13 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "agent_handoff",
+            "Send cards from this computer to the host: task branches go as a git bundle, then they are queued there (a plan stream moves as a whole). A running agent is first asked to commit and stop. The Claude transcript stays here; the host continues from the progress log.",
+            Agents,
+            Live,
+            schema(vec![ids.clone()], &["ids"]),
+        ),
+        tool(
             "agent_stop",
             "Stop the agent of a task (or take it out of the queue).",
             Agents,

@@ -19,7 +19,7 @@ use std::time::Duration;
 use axum::Extension;
 use axum::Json;
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::HeaderMap;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
@@ -603,7 +603,13 @@ pub fn router(st: Arc<AppState>, web: Option<PathBuf>) -> Router {
         .route("/info", get(info))
         .route("/projects", get(list_projects))
         .route("/appearance", get(appearance))
-        .route("/rpc/{cmd}", post(rpc::rpc))
+        .route(
+            "/rpc/{cmd}",
+            // A handoff carries a git bundle (base64), far over the default 2 MB.
+            post(rpc::rpc).layer(DefaultBodyLimit::max(
+                tcon_core::sync::handoff::MAX_BUNDLE_BYTES / 3 * 4 + 64 * 1024,
+            )),
+        )
         .route("/events", get(events))
         .route("/term", get(desktop_term::term))
         .route("/term/ws", get(termws::ws))

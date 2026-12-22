@@ -103,6 +103,13 @@ id from `~/.tcon/machine.json`). Each queue only starts its own cards.
   arrived from there.
 - Cards, queue rows, the task drawer, the dashboard and the phone app say where each task runs ("Queued for Host",
   "Host", "This Mac"); a finished card keeps the label.
+- **Send to host** (card menu, drawer, selection, or "Send queue to host" in the Run queue; agents:
+  `tcon agent send T-12`) moves cards that are already here. A plan stream moves as a whole. A running
+  agent is asked to commit, log where it is and stop. The `tcon/…` branches travel to the host as a git
+  bundle over its authenticated API, without a push, and only ever fast-forward there; then the cards are
+  queued for the host. Uncommitted changes, a diverged branch or a base commit the host can't get keep the
+  card here (a stopped agent can be resumed). The Claude transcript stays on this computer: the host's
+  agent continues from the card's progress log. Bringing work back from the host is not automatic.
 - A card another machine is working can't be started, resumed or stopped here. If that machine can't finish it (the host
   is gone), starting it asks **Take over**; nothing is stopped over there.
 - Auto-pickup, inbox planning, review and ship run on one machine, the one that turned them on. On a synced board where

@@ -12,6 +12,8 @@ Plans sit at the top of the panel. A plan whose tasks are all in Review or Done 
 
 **Run on** picks where the tasks you add run, this computer or the [host](../sync.md#which-machine-runs-a-card), and **Automation runs on** which of the two picks up, plans, reviews and ships. The other machine shows those cards with "Runs on …" and leaves them alone.
 
+**Send to host** (card menu, drawer, selection bar, or **Send queue to host** here) moves tasks that are already on this computer to the host, with their branches and without pushing to your git remote. A running agent is first asked to commit and stop; its Claude chat stays here and the host continues from the task's progress log. See [which machine runs a card](../sync.md#which-machine-runs-a-card).
+
 ## What happens when a task enters Todo
 
 Choose one:

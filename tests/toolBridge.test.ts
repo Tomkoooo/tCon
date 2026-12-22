@@ -24,6 +24,7 @@ function deps(over: Partial<ToolDeps> = {}) {
     },
     stopAfterCurrent: async () => void calls.push("pause"),
     resumeQueue: async () => void calls.push("resume"),
+    sendToHost: async () => "sent",
     stopAgent: async (_r, id) => {
       queue = queue.filter((x) => x !== id);
       calls.push(`stop ${id}`);

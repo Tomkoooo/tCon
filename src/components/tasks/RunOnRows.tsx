@@ -7,6 +7,7 @@ import { useTasks } from "../../tasks/store";
 import type { BoardState } from "../../tasks/types";
 import { Segmented } from "../ui";
 import { thisMachine } from "./runnerLabel";
+import { SendToHost } from "./SendToHost";
 
 export function RunOnRows({ root, state }: { root: string; state: BoardState }) {
   const key = root.replace(/\/+$/, "");
@@ -44,6 +45,7 @@ export function RunOnRows({ root, state }: { root: string; state: BoardState }) 
         onChange={(v) => void useTasks.getState().saveSettings(key, { autoRunner: v })}
         options={options}
       />
+      <SendToHost root={key} tasks={state.tasks.filter((t) => t.agent === "queued")} queue />
     </>
   );
 }

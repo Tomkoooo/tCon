@@ -25,6 +25,7 @@ export interface ToolDeps {
   startAgent(root: string, id: string, opts?: { takeOver?: boolean; runner?: string }): Promise<void>;
   resumeAgent(root: string, id: string, why: string, prompt?: string): Promise<boolean>;
   plan(root: string, ids: string[]): Promise<number>;
+  sendToHost(root: string, ids: string[]): Promise<string>;
   approvePlan(root: string, id: string): Promise<boolean>;
   skillStatus(): Promise<unknown>;
   skillUpdate(): Promise<string>;
@@ -92,6 +93,8 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
         runner: await d.runner(root, str(args.runner)),
       });
       return brief(d.tasks(root)?.find((t) => t.id === id));
+    case "agent_handoff":
+      return { message: await d.sendToHost(root, ids) };
     case "agent_stop":
       await d.stopAgent(root, id);
       return brief(d.tasks(root)?.find((t) => t.id === id));

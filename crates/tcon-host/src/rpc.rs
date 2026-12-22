@@ -64,6 +64,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("term_send", term_send),
     ("agent_prompt", agent_prompt),
     ("agent_answer", agent_answer),
+    ("handoff_probe", handoff_probe),
+    ("handoff_receive", handoff_receive),
     ("sync_manifest", sync_manifest),
     ("sync_pull", sync_pull),
     ("sync_push", sync_push),
@@ -831,6 +833,35 @@ fn sync_push(st: &AppState, v: Value) -> Result<Value, ApiError> {
     }
     to_json(res)
 }
+/// Tips this checkout already has, so a handoff sends only what is missing.
+fn handoff_probe(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    Ok(json!({"have": sync::handoff::probe(&root)}))
+}
+
+#[derive(Deserialize)]
+struct HandoffArgs {
+    root: String,
+    branches: Vec<sync::handoff::Branch>,
+    /// Base64 git bundle; absent when this checkout has the commits already.
+    #[serde(default)]
+    bundle: Option<String>,
+}
+/// The task branches of cards sent to this host (fast-forward only).
+fn handoff_receive(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let a: HandoffArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let bundle = a
+        .bundle
+        .map(|b| STANDARD.decode(b))
+        .transpose()
+        .map_err(|e| ApiError::bad(format!("bad bundle: {e}")))?;
+    sync::handoff::receive(&root, &a.branches, bundle.as_deref()).map_err(ApiError::bad)?;
+    Ok(Value::Null)
+}
+
 fn sync_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: RootArgs = parse(v)?;
     let root = st.root(&a.root)?;

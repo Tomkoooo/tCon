@@ -16,6 +16,7 @@ import {
   stopAgent,
 } from "./agent";
 import { approvePlan, loadPlans } from "./planStore";
+import { sendToHost } from "./handoff";
 import { loadMachine } from "./machine";
 import { useTasks } from "./store";
 import { runLiveTool, type ToolDeps, type ToolRequest } from "./toolBridgeLogic";
@@ -39,6 +40,7 @@ function realDeps(): ToolDeps {
     startAgent,
     resumeAgent,
     plan: planTasks,
+    sendToHost,
     approvePlan: async (root, id) => {
       const state = board(root);
       if (state) await loadPlans(root, state);
