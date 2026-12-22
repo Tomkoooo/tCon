@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "queue",
     "plan",
     "agent",
+    "review",
+    "ship",
     "settings",
     "worktrees",
     "job",
@@ -54,6 +56,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
   tcon settings get | set KEY=VALUE...
+  tcon review start|stop   tcon ship [start|stop]
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
   tcon job status                          who holds the slots and who waits
@@ -541,9 +544,19 @@ fn human(tool: &str, v: &Value) -> String {
 /// Run the CLI; returns the exit code. Output goes to `out`, errors to `err`.
 pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
-    if args.first().is_some_and(|a| a == "job") && args.get(1).is_some_and(|a| a != "status") {
+    // The global options may come first (`tcon --root X job -- cmd`).
+    let mut job = 0;
+    while let Some(a) = args.get(job) {
+        job += match a.as_str() {
+            "--json" => 1,
+            "--root" => 2,
+            _ => break,
+        };
+    }
+    if args.get(job).is_some_and(|a| a == "job") && args.get(job + 1).is_some_and(|a| a != "status")
+    {
         let home = dirs::home_dir().unwrap_or_default();
-        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
+        return crate::jobs::run_cli(&args[job + 1..], cwd, out, err, &home);
     }
     let p = match parse(args) {
         Ok(p) => p,
@@ -557,7 +570,7 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
         return 0;
     }
-    // Before `--help`: `tcon review --help` must say that there is no `review`.
+    // Before `--help`: `tcon nonsense --help` must say that there is no `nonsense`.
     if !["", "-h"].contains(&first) && !COMMANDS.contains(&first) {
         let _ = writeln!(err, "tcon: unknown command: tcon {first}\n\n{USAGE}");
         return 2;

@@ -354,7 +354,11 @@ fn now_ms() -> u64 {
 
 /// Was tCon started by the login item (show only the tray)?
 pub fn started_hidden() -> bool {
-    std::env::args().any(|a| a == AUTOSTART_ARG || a == "--hidden")
+    is_hidden_launch(&std::env::args().collect::<Vec<_>>())
+}
+
+pub fn is_hidden_launch(args: &[String]) -> bool {
+    args.iter().any(|a| a == AUTOSTART_ARG || a == "--hidden")
 }
 
 // ---------------- plugins ----------------

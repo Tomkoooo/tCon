@@ -288,7 +288,7 @@ fn cli_recognises_its_commands() {
     assert!(cli::is_cli(&a("--version")));
     assert!(!cli::is_cli(&[]));
     // Mistyped commands stay in the CLI: they must not start a second app.
-    assert!(cli::is_cli(&a("review --help")));
+    assert!(cli::is_cli(&a("reviews --help")));
     assert!(cli::is_cli(&a("task-list")));
     for launch in ["--autostart", "--hidden", "-psn_0_123"] {
         assert!(!cli::is_cli(&a(launch)), "{launch}");
@@ -300,14 +300,46 @@ fn cli_recognises_its_commands() {
     assert!(!cli::is_bare_command(&a("--hidden"), "tcon", true));
 }
 
+/// `review` and `ship` are real commands: they must not be rejected as unknown (T-134).
+#[test]
+fn cli_knows_review_and_ship() {
+    let cwd = std::env::temp_dir();
+    for cmd in ["review --help", "ship --help"] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let args: Vec<String> = cmd.split(' ').map(Into::into).collect();
+        assert_eq!(cli::run(&args, &cwd, &mut out, &mut err), 0, "{cmd}");
+        assert!(
+            String::from_utf8(out)
+                .unwrap()
+                .contains("tcon review start|stop")
+        );
+    }
+}
+
+/// A job's command keeps its own options also behind `--root` (T-134).
+#[cfg(unix)]
+#[test]
+fn cli_job_accepts_leading_options() {
+    let cwd = std::env::temp_dir();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let args: Vec<String> = ["--root", "/nowhere", "job", "--bogus"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let code = cli::run(&args, &cwd, &mut out, &mut err);
+    let err = String::from_utf8(err).unwrap();
+    assert!(code != 0 && !err.contains("unknown command"), "{err}");
+    assert!(!err.contains("needs a value"), "{err}");
+}
+
 #[test]
 fn cli_rejects_an_unknown_command_even_with_help() {
     let cwd = std::env::temp_dir();
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let args = ["review".to_string(), "--help".to_string()];
+    let args = ["reviews".to_string(), "--help".to_string()];
     assert_eq!(cli::run(&args, &cwd, &mut out, &mut err), 2);
     let err = String::from_utf8(err).unwrap();
-    assert!(err.contains("unknown command: tcon review") && err.contains("tcon tasks list"));
+    assert!(err.contains("unknown command: tcon reviews") && err.contains("tcon tasks list"));
     for version in ["--version", "-V"] {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(cli::run(&[version.into()], &cwd, &mut out, &mut err), 0);
