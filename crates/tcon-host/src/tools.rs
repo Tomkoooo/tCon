@@ -84,6 +84,9 @@ impl AppState {
                             &t.id == i
                                 && t.status != "done"
                                 && !matches!(t.agent.as_str(), "running" | "blocked" | "planning")
+                                // Plan streams can't be scheduled (as on the desktop).
+                                && !(args["scheduled"].as_bool() == Some(true)
+                                    && t.extra.iter().any(|(k, _)| k == "stream"))
                         })
                     })
                     .collect();
@@ -91,7 +94,8 @@ impl AppState {
                 for i in &fresh {
                     let patch = TaskPatch {
                         agent: Some("queued".into()),
-                        schedule: scheduled.then(|| window::WINDOW.into()),
+                        // As on the desktop: queueing without it takes a card off the schedule.
+                        schedule: Some(if scheduled { window::WINDOW } else { "" }.into()),
                         log: Some("Queued for a Claude agent".into()),
                         ..Default::default()
                     };

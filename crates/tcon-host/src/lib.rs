@@ -46,11 +46,11 @@ pub mod selfupdate;
 pub mod term;
 pub mod termws;
 pub mod token;
+#[cfg(unix)]
+pub mod tools;
 pub mod update;
 pub mod watch;
 mod workspace;
-#[cfg(unix)]
-pub mod tools;
 
 use error::ApiError;
 use events::{Bus, Watchers};

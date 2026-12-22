@@ -142,7 +142,11 @@ impl Socket {
             .mode(0o600)
             .open(&token_path)?
             .write_all(token.as_bytes())?;
-        let owner = if self.owner == Owner::App { "app" } else { "host" };
+        let owner = if self.owner == Owner::App {
+            "app"
+        } else {
+            "host"
+        };
         fs::write(self.dir.join("owner"), owner)?;
         let ino = inode(&sock).ok_or_else(|| std::io::Error::other("the socket file vanished"))?;
         let stop = Arc::new(AtomicBool::new(false));

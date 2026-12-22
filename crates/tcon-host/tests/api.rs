@@ -1443,7 +1443,14 @@ async fn tmux_terminals_open_list_send_reattach_close() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(seen, "the typed command ran in the terminal");
-    let out = pane(&socket, "tcon-demo-term-2");
+    let mut out = String::new();
+    for _ in 0..40 {
+        out = pane(&socket, "tcon-demo-term-2");
+        if out.contains("FAKE CLAUDE") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(
         out.contains(&format!("--resume {sid}")) || out.contains("FAKE CLAUDE"),
         "{out}"
@@ -1994,4 +2001,32 @@ async fn a_pinned_board_uses_its_own_account_and_never_switches() {
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
+}
+
+/// `tcon queue add` through the host's socket schedules a card only with `scheduled`, and takes
+/// it off the schedule without, as the desktop's queue does.
+#[cfg(unix)]
+#[tokio::test]
+async fn socket_queue_add_sets_and_clears_the_schedule() {
+    let e = env("claude", None);
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    // Paused: the card only waits, no agent is started.
+    let mut settings = tcon_core::tasks::load(&r).board.settings;
+    settings.paused = true;
+    tcon_core::tasks::save_settings(&r, settings).unwrap();
+    let schedule = || tcon_core::tasks::load(&r).tasks[0].schedule().to_string();
+    for (scheduled, want) in [(true, "window"), (false, ""), (true, "window")] {
+        e.st.tool_call(
+            "queue_add",
+            &json!({ "root": r, "ids": ["T-1"], "scheduled": scheduled }),
+        )
+        .unwrap();
+        assert_eq!(schedule(), want);
+    }
 }

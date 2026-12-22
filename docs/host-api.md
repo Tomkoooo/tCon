@@ -352,7 +352,8 @@ queue if the limit paused it.
 **Accounts.** `agents.accounts` in `~/.tcon/settings.json` lists extra Claude config dirs. A board
 can switch between them at a limit (`autoSwitchAccount`), or be pinned to one with
 `queue_account_set` / `tcon queue account <name>`: all its agents run there, it never switches, and
-its queue waits while that account is limited or missing.
+its queue waits while that account is limited or missing. A paired device needs the Terminal scope
+to read or set the pin.
 
 **Dead agents.** Every sweep (30 s) and on start, a `running` or `blocked` card, whoever started
 it, becomes `interrupted` when no process on the machine has its session id on the command line

@@ -19,9 +19,6 @@ Each release's section becomes its GitHub release notes.
 - Phone app: a **Run queue** screen per project shows what starts next and why it waits. Move tasks up
   or down, remove or add them, stop after the current ones or resume, start just the next one, and set
   how many agents work at a time.
-- Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
-  agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
-  pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 - **Tie a run queue to one Claude account**: pick **Claude account** in a project's Run queue and all its agents run on it, while other projects keep using the active account. A pinned board never switches accounts; at a usage limit, or when the account is logged out, its queue waits. On `tcon-host` (and from any terminal) use `tcon queue account <name>` or the `queue_account_set` tool.
 
 ### Changed
@@ -32,6 +29,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Fixed
 
+- `tcon job -- <command>` passes the command's own options through instead of failing with "needs a value".
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
   limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
 - Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.

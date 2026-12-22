@@ -290,6 +290,11 @@ const LOCAL_COMMANDS: &[&str] = &[
     "remote_host_disconnect",
     "remote_host_forget",
     "remote_host_projects",
+    "integration_socket_status",
+    "integration_restart_socket",
+    "queue_account_bring",
+    "queue_account_publish",
+    "tasks_reconcile",
 ];
 
 fn registered() -> Vec<String> {

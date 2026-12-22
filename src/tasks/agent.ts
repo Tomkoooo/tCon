@@ -1321,6 +1321,7 @@ async function reconcileAgents() {
   if (!ws.loaded) return;
   for (const project of Object.values(ws.projects)) {
     const root = trim(project.rootPath);
+    if (isRemotePath(root)) continue; // its host reconciles them
     const tasks = useTasks.getState().boards[root]?.state?.tasks ?? [];
     const live = tasks.filter((t) => livePane(t)).map((t) => t.id);
     const changed = await tasksApi.reconcile(root, live).catch(() => []);

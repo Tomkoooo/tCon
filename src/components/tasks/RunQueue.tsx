@@ -25,6 +25,7 @@ import {
   startAgent,
   taskStreamKey,
 } from "../../tasks/agent";
+import { isRemotePath } from "../../remote/paths";
 import { scheduleOf } from "../../tasks/scheduled";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { boardAccount, useQueuePins } from "../../tasks/queueAccount";
@@ -363,7 +364,8 @@ export function RunQueuePanel({
               { value: "auto", label: "Resume automatically" },
             ]}
           />
-          <QueueAccountRow root={key} pin={pin} reading={reading} />
+          {/* A host pins its own boards (`tcon queue account` there). */}
+          {!isRemotePath(root) && <QueueAccountRow root={key} pin={pin} reading={reading} />}
           <span
             className="tkq-label"
             title="When an agent hits a Claude usage limit (5-hour or weekly), switch to the next account that isn't limited and continue there. Settings → Accounts can turn this on for all sessions."

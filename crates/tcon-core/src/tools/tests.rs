@@ -541,3 +541,15 @@ fn host_tools_need_no_root_and_refuse_unsafe_remotes() {
         assert!(matches!(e, ToolError::Invalid(_)), "{bad}: {e:?}");
     }
 }
+
+/// `tcon job -- cmd…` hands the command line over untouched: its options are not the CLI's.
+#[test]
+fn cli_leaves_job_options_to_the_job_command() {
+    let cwd = std::env::temp_dir();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    // Unparsed by the CLI ("--frozen needs a value" before), and no command: a job usage error.
+    let args = ["job", "--frozen"].map(String::from);
+    assert_eq!(cli::run(&args, &cwd, &mut out, &mut err), 2);
+    let err = String::from_utf8(err).unwrap();
+    assert!(err.starts_with("tcon job"), "{err}");
+}

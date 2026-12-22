@@ -491,6 +491,9 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
         | "project_register"
         | "project_unregister"
         | "host_update"
+        // Which Claude account agents spend, and the config dirs of the others.
+        | "queue_account_get"
+        | "queue_account_set"
         // Reads and writes any file of a workspace and clones repositories.
         | "workspace_create"
         | "workspace_scan"
