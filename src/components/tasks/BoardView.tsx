@@ -287,6 +287,7 @@ export function BoardView({ project }: { project: Project }) {
             className={`btn small ghost${queueOpen ? " on" : ""}`}
             title="Run queue: auto-pickup, run mode, order"
             aria-expanded={queueOpen}
+            data-queue-keep
             onClick={() => setQueueOpen((v) => !v)}
           >
             <Icon name="queue" size={14} />
@@ -475,6 +476,7 @@ export function BoardView({ project }: { project: Project }) {
             setQueueOpen(false);
             focusBoard();
           }}
+          onDismiss={() => setQueueOpen(false)}
         />
       )}
       {openTask && state && <TaskDrawer key={openTask.id} root={root} task={openTask} state={state} onClose={close} />}

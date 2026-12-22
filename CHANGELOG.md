@@ -13,6 +13,10 @@ Each release's section becomes its GitHub release notes.
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
+### Fixed
+
+- The Run queue panel now closes when you click outside it.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

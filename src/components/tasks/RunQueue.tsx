@@ -1,7 +1,7 @@
 // Run queue panel (board header): auto-pickup, run mode and agent limits, the queue itself
 // (drag to reorder, add or remove tasks) with why each task waits, a preview of the start
 // groups, and Stop / Resume.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLOSE_AGENT_TERMINALS_SETTING,
   USAGE_RESERVE_5H_SETTING,
@@ -34,6 +34,9 @@ import { useSetting } from "../settingsKit";
 
 const QUEUE_DRAG = "text/tcon-queue";
 
+/** A mousedown on these leaves the panel open: the header's queue controls and context menus. */
+const KEEP_OPEN = "[data-queue-keep], .ctx-menu";
+
 /** Running / queued counts and the pause state of a board. */
 export function queueCounts(state: BoardState | null) {
   const tasks = state?.tasks ?? [];
@@ -49,7 +52,7 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   if (!paused && running === 0 && queued === 0) return null;
   if (paused) {
     return (
-      <span className="tkq-control">
+      <span className="tkq-control" data-queue-keep>
         <span
           className="tkq-state"
           title={running ? "Running agents finish their task; no new ones start" : "No new agents start"}
@@ -75,6 +78,7 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   return (
     <button
       className="btn small ghost"
+      data-queue-keep
       onClick={() => void stopAfterCurrent(root)}
       title="Let running agents finish their task, start no new ones"
     >
@@ -84,7 +88,38 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   );
 }
 
-export function RunQueuePanel({ root, state, onClose }: { root: string; state: BoardState; onClose(): void }) {
+export function RunQueuePanel({
+  root,
+  state,
+  onClose,
+  onDismiss,
+}: {
+  root: string;
+  state: BoardState;
+  onClose(): void;
+  /** Closed by a click elsewhere: the clicked element keeps the focus. */
+  onDismiss(): void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const el = ref.current;
+      const target = e.target as Element;
+      if (!el || el.contains(target) || target.closest(KEEP_OPEN)) return;
+      // Blur first, so a field being edited in the panel is saved before it unmounts.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && el.contains(focused)) focused.blur();
+      onDismiss();
+    };
+    // Esc with nothing focused: neither the panel nor the board gets the key.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && e.target === document.body && onClose();
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose, onDismiss]);
   const s = state.board.settings;
   const save = (patch: Partial<BoardSettings>) => void useTasks.getState().saveSettings(root, patch);
   const [closeTerms, setCloseTerms] = useSetting<boolean>(CLOSE_AGENT_TERMINALS_SETTING, true);
@@ -154,6 +189,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
 
   return (
     <div
+      ref={ref}
       className="tkq"
       role="dialog"
       aria-label="Run queue"

@@ -4,7 +4,7 @@
 
 ## Open the queue
 
-Board header → **Queue**.
+Board header → **Queue**. Close it with Esc, ✕, or a click anywhere outside the panel.
 
 ## What happens when a task enters Todo
 
