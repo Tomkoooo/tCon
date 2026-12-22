@@ -125,6 +125,10 @@ fn integrable(t: &Task, state: &BoardState) -> bool {
     {
         return false;
     }
+    // Already on the base branch: a goal run's ship agent checks it there.
+    if goal::is_landed(t) {
+        return false;
+    }
     let key = super::plans::task_stream_key(t);
     let finished = |x: &Task| x.status == "done" || (x.status == "review" && x.agent == "done");
     key.is_empty()
@@ -160,7 +164,12 @@ pub fn review_candidates(state: &BoardState, auto: bool) -> Vec<&Task> {
 /// A review card that's running, waiting for fixes, verified but not landed, or waiting for a
 /// pull request: auto mode starts no second integration meanwhile.
 pub fn open_review_card(state: &BoardState) -> bool {
-    state.tasks.iter().any(|t| {
+    holding_card(state).is_some()
+}
+
+/// The card [`open_review_card`] is about.
+pub(crate) fn holding_card(state: &BoardState) -> Option<&Task> {
+    state.tasks.iter().find(|t| {
         is_review_card(t)
                 && t.status != "done"
                 && t.agent != "failed"

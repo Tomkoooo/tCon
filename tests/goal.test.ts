@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checksOf, endGoalPatch, goalDone, outOfRounds, startGoalPatch } from "../src/tasks/goalLogic.ts";
-import { openReviewCard, shipReady } from "../src/tasks/reviewSelect.ts";
+import { openReviewCard, reviewCandidates, reviewStage, reviewSummary, shipReady } from "../src/tasks/reviewSelect.ts";
 import { DEFAULT_SETTINGS, type BoardSettings, type BoardState, type Task } from "../src/tasks/types.ts";
 
 const task = (id: string, t: Partial<Task> = {}) =>
@@ -68,4 +68,23 @@ test("the ship agent is out of rounds after asking too often", () => {
   const s = { ...run, runGoalCard: "T-9" };
   assert.equal(outOfRounds(state([card], { ...s, reviewRounds: 2 })), undefined);
   assert.equal(outOfRounds(state([card], { ...s, reviewRounds: 1 }))?.id, "T-9");
+});
+
+test("a goal run neither reviews landed cards again nor waits for pull requests it may merge", () => {
+  const pr: [string, string][] = [["pr", '"https://github.com/x/y/pull/7"']];
+  const b = state(
+    [
+      task("T-1", { extra: [["landed", '"T-8"']] }),
+      task("T-3"),
+      task("T-9", { extra: pr, labels: ["review-agent"], description: "Tasks: T-2" }),
+    ],
+    { ...run, runMayMerge: true, reviewMode: "auto" },
+  );
+  assert.deepEqual(
+    reviewCandidates(b).map((t) => t.id),
+    ["T-3"],
+  );
+  assert.equal(reviewStage(b, b.tasks[0]), "Landed: the ship agent still checks the goal");
+  assert.equal(reviewStage(b, b.tasks[1]), "Final review starts shortly");
+  assert.equal(reviewSummary(b), "Final review starts shortly");
 });
