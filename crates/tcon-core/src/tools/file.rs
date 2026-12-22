@@ -420,6 +420,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             .map_err(fail)?;
             serde_json::to_value(r).map_err(|e| fail(e.to_string()))
         }
+        "sync_workspace_status" | "sync_workspace_push" | "sync_workspace_pull" => {
+            let action = name.trim_start_matches("sync_workspace_");
+            let r = crate::workspace::remote::run(
+                Path::new(&root),
+                action,
+                args["yes"].as_bool() == Some(true),
+            )
+            .map_err(fail)?;
+            serde_json::to_value(r).map_err(|e| fail(e.to_string()))
+        }
         "sync_start" => {
             let mode = if s(args, "mode") == "plan" {
                 "plan"

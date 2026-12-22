@@ -164,6 +164,7 @@ const LOCAL_COMMANDS: &[&str] = &[
     "board_sync_start",
     "board_sync_connect",
     "board_sync_disconnect",
+    "workspace_sync",
     "sync_clone_project",
     "sync_export",
     "sync_import",

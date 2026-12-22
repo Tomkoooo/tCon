@@ -10,6 +10,23 @@ export interface ProjectSync {
   lastSync: string;
   error: string;
   conflicts: string[];
+  /** Not a git repository: its files only reach the host by workspace sync. */
+  workspace: boolean;
+}
+
+export type WorkspaceAction = "status" | "push" | "pull";
+
+export interface WorkspaceReport {
+  action: WorkspaceAction;
+  hostRoot: string;
+  /** Nothing was copied yet: it is the first transfer, repeat with `yes`. */
+  needsConfirm: boolean;
+  toPush: { files: number; bytes: number };
+  toPull: { files: number; bytes: number };
+  copied: { paths: string[]; copies: string[]; bytes: number; failed: [string, string][] };
+  cloned: string[];
+  notes: string[];
+  skipped: [string, string][];
 }
 
 /** Never carries the token. */
@@ -24,6 +41,9 @@ export interface BoardSyncSnapshot {
 }
 
 export const boardSyncApi = {
+  /** Copy a non-git project to or from the host (`status` only counts). */
+  workspace: (root: string, action: WorkspaceAction, yes = false) =>
+    invoke<WorkspaceReport>("workspace_sync", { root, action, yes }),
   set: (roots: string[], recent: string[], enabled: boolean, register: boolean) =>
     invoke<BoardSyncSnapshot>("board_sync_set", { roots, recent, enabled, register }),
   /** Sync the board, then start the card's agent on the host. */

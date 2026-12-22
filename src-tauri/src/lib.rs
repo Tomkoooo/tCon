@@ -28,6 +28,7 @@ mod sync;
 mod tasks;
 mod themes;
 mod tool_bridge;
+mod workspace_sync;
 
 // Tauri-free core (crates/tcon-core): re-exported under the old module paths.
 pub use tcon_core::osc;
@@ -299,6 +300,7 @@ pub fn run() {
                 board_sync::board_sync_start,
                 board_sync::board_sync_connect,
                 board_sync::board_sync_disconnect,
+                workspace_sync::workspace_sync,
                 sync::sync_export,
                 sync::sync_clone_project,
                 sync::sync_import,

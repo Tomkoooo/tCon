@@ -48,6 +48,7 @@ pub mod termws;
 pub mod token;
 pub mod update;
 pub mod watch;
+mod workspace;
 
 use error::ApiError;
 use events::{Bus, Watchers};

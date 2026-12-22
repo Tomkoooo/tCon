@@ -487,7 +487,13 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
         | "tasks_save_settings"
         | "project_register"
         | "project_unregister"
-        | "host_update" => Scope::Terminal,
+        | "host_update"
+        // Reads and writes any file of a workspace and clones repositories.
+        | "workspace_create"
+        | "workspace_scan"
+        | "workspace_read"
+        | "workspace_write"
+        | "workspace_clone" => Scope::Terminal,
         _ => return None,
     })
 }

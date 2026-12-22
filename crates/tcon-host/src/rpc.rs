@@ -64,6 +64,11 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("sync_push", sync_push),
     ("sync_status", sync_status),
     ("projects_match", projects_match),
+    ("workspace_create", crate::workspace::create),
+    ("workspace_scan", crate::workspace::scan),
+    ("workspace_read", crate::workspace::read),
+    ("workspace_write", crate::workspace::write),
+    ("workspace_clone", crate::workspace::clone),
     ("project_register", project_register),
     ("project_unregister", project_unregister),
     ("checkout_status", checkout_status),
@@ -155,11 +160,11 @@ fn check_device_args(cmd: &str, args: &Value) -> Result<(), String> {
     }
 }
 
-fn parse<T: DeserializeOwned>(v: Value) -> Result<T, ApiError> {
+pub(crate) fn parse<T: DeserializeOwned>(v: Value) -> Result<T, ApiError> {
     serde_json::from_value(v).map_err(|e| ApiError::bad(format!("bad arguments: {e}")))
 }
 
-fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ApiError> {
+pub(crate) fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ApiError> {
     serde_json::to_value(v).map_err(|e| ApiError::bad(e.to_string()))
 }
 

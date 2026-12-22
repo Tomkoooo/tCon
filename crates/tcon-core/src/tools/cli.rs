@@ -61,6 +61,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
   tcon sync start ID [--plan]              start a card on the host (syncs first)
+  tcon sync workspace status | push | pull [--yes]   copy a non-git workspace to and from the host
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
   tcon call TOOL [JSON]                    call any tool with JSON arguments
@@ -82,7 +83,15 @@ struct Parsed {
     opts: HashMap<String, String>,
 }
 
-const FLAGS: &[&str] = &["json", "open", "sizes", "help", "by-name", "scheduled"];
+const FLAGS: &[&str] = &[
+    "json",
+    "open",
+    "sizes",
+    "help",
+    "by-name",
+    "scheduled",
+    "yes",
+];
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut pos, mut opts) = (vec![], HashMap::new());
@@ -337,6 +346,17 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             }
             "sync_now"
         }
+        ["sync", "workspace", action @ ("status" | "push" | "pull")] => {
+            if p.opts.contains_key("yes") {
+                set("yes", json!(true));
+            }
+            match *action {
+                "push" => "sync_workspace_push",
+                "pull" => "sync_workspace_pull",
+                _ => "sync_workspace_status",
+            }
+        }
+        ["sync", "workspace"] => "sync_workspace_status",
         ["sync", "start", ..] => {
             set("id", json!(need(2, "task id")?));
             if p.opts.contains_key("plan") {
@@ -457,6 +477,11 @@ fn human(tool: &str, v: &Value) -> String {
                     wait
                 },
             )
+        }
+        "sync_workspace_status" | "sync_workspace_push" | "sync_workspace_pull" => {
+            serde_json::from_value(v.clone())
+                .map(|r| crate::workspace::remote::summary(&r))
+                .unwrap_or_else(|_| v.to_string())
         }
         "sync_status" => {
             let list = |k: &str| -> String {
