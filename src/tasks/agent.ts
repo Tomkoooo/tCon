@@ -228,10 +228,13 @@ export function canQueue(task: Task): boolean {
   return !(livePane(task) && ["running", "blocked", "planning"].includes(task.agent));
 }
 
+/** Waiting for an agent. A card moved to Done while queued is not. */
+export const isQueued = (t: Task) => t.agent === "queued" && t.status !== "done";
+
 /** The run queue in start order: the board's `runQueue` (queued tasks only), then queued
  *  tasks it doesn't list yet (oldest first). */
 export function queueOrder(state: BoardState): string[] {
-  const queued = new Map(state.tasks.filter((t) => t.agent === "queued" && !taskStreamKey(t)).map((t) => [t.id, t]));
+  const queued = new Map(state.tasks.filter((t) => isQueued(t) && !taskStreamKey(t)).map((t) => [t.id, t]));
   const out = (state.board.runQueue ?? []).filter((id) => queued.has(id));
   const rest = [...queued.values()]
     .filter((t) => !out.includes(t.id))

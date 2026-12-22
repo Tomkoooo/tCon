@@ -8,6 +8,8 @@ import { useTasks } from "./store";
 
 export interface LoadedPlan {
   id: string;
+  /** The file's text. */
+  json: string;
   check: PlanCheck;
 }
 
@@ -34,7 +36,7 @@ export async function loadPlans(root: string, state: BoardState): Promise<Loaded
   const files = await tasksApi.plansLoad(root).catch(() => []);
   const known = new Set(state.tasks.map((t) => t.id));
   const deps = dependsOf(state);
-  const plans = files.map((f) => ({ id: f.id, check: parsePlan(f.json, known, deps) }));
+  const plans = files.map((f) => ({ id: f.id, json: f.json, check: parsePlan(f.json, known, deps) }));
   usePlans.setState((s) => ({ byRoot: { ...s.byRoot, [root]: plans } }));
   return plans;
 }

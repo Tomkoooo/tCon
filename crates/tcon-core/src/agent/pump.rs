@@ -66,7 +66,7 @@ pub fn queue_order(state: &BoardState) -> Vec<String> {
     let queued: Vec<&Task> = state
         .tasks
         .iter()
-        .filter(|t| t.agent == "queued" && !is_stream_task(t))
+        .filter(|t| t.agent == "queued" && t.status != "done" && !is_stream_task(t))
         .collect();
     let mut out: Vec<String> = state
         .board
@@ -553,6 +553,23 @@ mod tests {
             pump(&root, &fake, &rec, false).started,
             vec![ids[2].clone()]
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_queued_card_that_is_done_is_not_in_the_queue() {
+        let root = project();
+        let ids = queue_n(&root, 2, 1);
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                status: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(queue_order(&tasks::load(&root)), ids[1..].to_vec());
         let _ = fs::remove_dir_all(&root);
     }
 

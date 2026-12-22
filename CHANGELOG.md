@@ -69,6 +69,13 @@ Each release's section becomes its GitHub release notes.
 - ⌘-click on a relative path from a task agent finds the file in the agent's worktree, not only in the
   main checkout.
 
+### Fixed
+
+- The Run queue panel now closes when you click outside it.
+- Plans with nothing left to do (every task in Review or Done) are folded under **Finished plans** in
+  the Run queue panel, and can no longer be approved by mistake.
+- A card moved to Done while queued no longer shows in the run queue or its count.
+
 ## [0.4.0-alpha.6] - 2026-12-06
 
 ### Fixed

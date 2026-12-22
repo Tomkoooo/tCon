@@ -4,7 +4,9 @@
 
 ## Open the queue
 
-Board header → **Queue**.
+Board header → **Queue**. Close it with Esc, ✕, or a click anywhere outside the panel.
+
+Plans sit at the top of the panel. A plan whose tasks are all in Review or Done is folded under **Finished plans**; a finished draft can only be discarded.
 
 ## What happens when a task enters Todo
 

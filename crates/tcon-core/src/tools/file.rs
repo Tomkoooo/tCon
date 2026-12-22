@@ -315,11 +315,18 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|t| !t.schedule().is_empty() && t.agent == "queued")
                 .map(|t| t.id.as_str())
                 .collect();
+            // A card moved to Done while queued is not waiting any more.
+            let queue: Vec<&String> = st
+                .board
+                .run_queue
+                .iter()
+                .filter(|id| !st.tasks.iter().any(|t| &t.id == *id && t.status == "done"))
+                .collect();
             Ok(json!({
                 "scheduled": scheduled,
                 "scheduleOpen": crate::agent::window::open_at(s, now),
                 "scheduleWaits": crate::agent::window::waits(s, now),
-                "queue": st.board.run_queue,
+                "queue": queue,
                 "batch": st.board.batch,
                 "paused": st.board.settings.paused,
                 "maxAgents": st.board.settings.max_agents,

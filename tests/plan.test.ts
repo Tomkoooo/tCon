@@ -1,7 +1,15 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parsePlan, planStats, streamBranch, streamOfTask, planMarkdown, filesOverlap } from "../src/tasks/plan.ts";
+import {
+  parsePlan,
+  planStats,
+  streamBranch,
+  streamOfTask,
+  planMarkdown,
+  filesOverlap,
+  planState,
+} from "../src/tasks/plan.ts";
 
 const plan = (over: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -86,4 +94,14 @@ test("a 30-task fixture fits in ≤ 8 streams, none over the size limits", () =>
   const st = planStats(c.plan!);
   assert.equal(st.tasks, 30);
   assert.ok(st.branches <= 8 && st.biggest <= 5, JSON.stringify(st));
+});
+
+test("a plan is finished once every task is in Review or Done, or gone", () => {
+  const p = parsePlan(plan()).plan!;
+  const at = (s: Record<string, string>) => planState(p, new Map(Object.entries(s)));
+  assert.equal(at({ "T-1": "review", "T-2": "done", "T-3": "done", "T-4": "review" }), "finished");
+  assert.equal(at({ "T-1": "review", "T-2": "done", "T-3": "done", "T-4": "todo" }), "open");
+  assert.equal(at({ "T-1": "done" }), "finished"); // the other cards were deleted
+  assert.equal(at({ "T-1": "inbox" }), "open");
+  assert.equal(planState({ ...p, status: "done" }, new Map([["T-1", "todo"]])), "finished");
 });

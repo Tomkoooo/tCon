@@ -2,7 +2,7 @@
 // phase of the protocol, and for how long. Used by the status bar popover, the board strip
 // and the card phase chips.
 import { useWorkspace } from "../store/workspace";
-import { agentView, livePane, projectForRoot, type AgentView } from "./agent";
+import { agentView, isQueued, livePane, projectForRoot, type AgentView } from "./agent";
 import { useTasks } from "./store";
 import type { Task } from "./types";
 
@@ -103,6 +103,7 @@ export function collectAgents(): AgentEntry[] {
     const project = projectForRoot(root);
     for (const t of st.tasks) {
       if (t.agent === "idle" || t.agent === "done" || !t.agent) continue;
+      if (t.agent === "queued" && !isQueued(t)) continue;
       const pane = t.paneId ? ws.statuses[t.paneId] : undefined;
       const view = agentView(t, pane, !!livePane(t));
       if (!ACTIVE.has(view.kind)) continue;

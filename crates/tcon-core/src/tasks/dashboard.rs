@@ -107,6 +107,12 @@ pub fn overview_of(root: &str) -> ProjectOverview {
     }
     let board = read_board(root);
     let (tasks, _) = read_tasks(root);
+    // A card moved to Done while queued is not waiting any more.
+    let queued = board
+        .run_queue
+        .iter()
+        .filter(|id| !tasks.iter().any(|t| &t.id == *id && t.status == "done"))
+        .count();
     let tasks = tasks
         .into_iter()
         .map(|t| OverviewTask {
@@ -128,7 +134,7 @@ pub fn overview_of(root: &str) -> ProjectOverview {
         tasks,
         max_agents: board.settings.max_agents.max(1),
         paused: board.settings.paused,
-        queued: board.run_queue.len(),
+        queued,
         columns: board
             .columns
             .iter()
