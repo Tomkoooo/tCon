@@ -345,6 +345,8 @@ mod tests {
 
     /// Written with argon2 0.5.3 and chacha20poly1305 0.10.1, the versions of tCon 0.4.0-alpha.7:
     /// files exported by earlier releases must keep opening.
+    /// Unix only: the fixture's project path isn't absolute on Windows.
+    #[cfg(unix)]
     #[test]
     fn opens_a_file_exported_by_an_earlier_release() {
         const OLD: &str = r#"{"format":"tcon-sync-v1","salt":"BwcHBwcHBwcHBwcHBwcHBw==","nonce":"CQkJCQkJCQkJCQkJ","ct":"Vmpbf1ACnR/9kqdn6KPGcrBdJJCSo8KdmkDEdIbCiRqPjVi5M3VTXUcrr6VzKJre5CoMDvCgYXbkePxuUrKvrJOdBW+bJl0V5goHMO2F6ysePpG5o1TybCODzXBvVa3XIpLBEdI+rKs938nwxEccWSGiAxWWJ3SoTUda7IQ3QPRUPPXDah1oI6qGR6XwIscF7/6KZ5wCzmP7vhpe4DoyPOULJKcltTShmc7+rT7QXeveKKCqfwu98xVnnJ2k6hyhuwoFbir2cojAGzb1nyNB153AhZowscoOVkCDD3r7BB4cXFhORqQsJ9fxGAfWu+m83/jpvL3UC7hdmjCGtSYlLerk0bMdaw7JAFvu1Gmd1LvYbL0zk8Rl2UxEovcH"}"#;
