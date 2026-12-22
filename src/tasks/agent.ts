@@ -27,6 +27,7 @@ import { approvedPlans, loadPlans, nextPlanId } from "./planStore";
 import { notifyTask } from "../notify";
 import { listen } from "../transport";
 import { isSessionId, sessionsApi } from "../claudeSessions";
+import { cardRole, roleAgent } from "./roles";
 import { accountEnv } from "../store/accounts";
 import { confirmLimit, handleLimit, installAutoSwitch } from "../autoSwitch";
 import { useTheming } from "../theming/store";
@@ -195,9 +196,16 @@ export function buildPlanPrompt(
 /** Prompt for one agent session that works a whole stream: its tasks in order, one branch. */
 export function buildStreamPrompt(ref: StreamRef, tasks: Task[], root: string, wt: WorktreeInfo): string {
   const list = tasks
-    .map((t, i) => `${i + 1}. ${t.id} ("${oneLine(t.title)}", file ${root}/.tcon/tasks/${t.id}.md)`)
+    .map((t, i) => {
+      const agent = roleAgent(cardRole(t));
+      const role = agent ? `, role ${cardRole(t)}: subagent ${agent}` : "";
+      return `${i + 1}. ${t.id} ("${oneLine(t.title)}", file ${root}/.tcon/tasks/${t.id}.md${role})`;
+    })
     .join("; ");
   const first = tasks[0];
+  const roles = tasks.some((t) => roleAgent(cardRole(t)))
+    ? "Use the subagent named next to a task for that part of its work (I authorize spawning it); if it isn't available, do it yourself."
+    : "";
   return oneLine(`
     Work on tCon stream ${ref.key} ("${oneLine(ref.stream.title)}") of plan ${ref.plan.id}, phase ${ref.phase.id}. Your tasks, in this order: ${list}.
     You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (made from ${wt.base}${wt.from?.length ? ` + ${wt.from.join(", ")}` : ""}); all tasks of the stream go on this one branch: make and commit your changes there, and don't merge or push.
@@ -206,7 +214,7 @@ export function buildStreamPrompt(ref: StreamRef, tasks: Task[], root: string, w
     and record the results under ## Verification, commit with a message starting with the task id ("${first.id}: …"), then set status: review and agent: done and log "Done — ready for review".
     One commit series per task, so the history shows which commit belongs to which task. As soon as a task is committed, carry on with the next one in this same session (claim it: status: in-progress, agent: running, branch: ${wt.branch});
     don't wait for me between tasks, and don't touch the cards of other streams. When the last task is done, stop.
-    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here.
+    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here. ${roles}
   `);
 }
 

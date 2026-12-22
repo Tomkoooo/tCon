@@ -99,7 +99,7 @@ ship agent to push, merge and deploy, and an agent must not grant itself those r
 | `review_start` / `ship_start` | agents | file | start or stop a review run; request or withdraw the ship agent (`tcon review start`, `tcon ship`) |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
-| `skill_status` / `skill_update` | read / write | app | tcon-tasks skill and model routing per Claude account |
+| `skill_status` / `skill_update` | read / write | app | tcon-tasks skill, model routing and role agents per Claude account |
 | `notify_settings_get` / `notify_settings_set` | read / write | file | host-wide notification kinds and quiet hours (`~/.tcon/notify-settings.json`) |
 | `notify_test` | agents | app | a test notification in the app (on a host: `tcon-host`'s `notify_test` reaches phones too) |
 | `sync_status` | read | file | board sync state: in-sync, pending, conflicts, offline (no network) |
@@ -143,6 +143,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
 | Keep this computer awake for scheduled cards (`agents.scheduleKeepAwake`) | UI-only: a power setting of the user's computer |
+| Card role (task drawer) | `tasks_create` / `tasks_update` `role`; `tasks_list` / `tasks_get` show it |
+| Role agents on/off (`claude.eccAgents`, Settings → Claude) | UI only: it changes the user's Claude setup and token use; `skill_status` shows the state |
 | Heavy jobs and memory guard: Run queue panel, board settings `heavyJobs` / `minFreeMemMb` | `jobs_status`, `board_settings_get`, `board_settings_set`; running a job is the CLI `tcon job -- <cmd>` (it starts a process, so it is not a registry tool) |
 | Branches & Worktrees, Clean up merged | `worktrees_list`, `worktrees_clean` |
 | Code graph switch, Rebuild and token comparison (Project Settings) | `graphify_set`, `graphify_build`, `graphify_status` |

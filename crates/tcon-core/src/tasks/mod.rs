@@ -21,12 +21,14 @@ use crate::fsutil::write_text_sync;
 pub mod board;
 pub mod dashboard;
 pub mod model;
+pub mod roster;
 pub mod router;
 pub mod skill;
 pub mod store;
 
 pub use board::*;
 pub use model::*;
+pub use roster::*;
 pub use router::*;
 pub use skill::*;
 pub use store::*;

@@ -279,6 +279,14 @@ impl Task {
             .map_or("", |(_, v)| v.trim().trim_matches('"'))
     }
 
+    /// Who the card is for (`role:` key, see [`crate::tasks::ROLES`]), "" = not set.
+    pub fn role(&self) -> &str {
+        self.extra
+            .iter()
+            .find(|(k, _)| k == "role")
+            .map_or("", |(_, v)| v.trim().trim_matches('"'))
+    }
+
     /// `window` | `paused` for a scheduled card, else "".
     pub fn schedule(&self) -> &str {
         self.extra
@@ -315,6 +323,8 @@ pub struct TaskPatch {
     pub schedule: Option<String>,
     /// `runner:` key: the machine that runs the card (`crate::machine`); "" removes it.
     pub runner: Option<String>,
+    /// `role:` key: which roster agent does the work (`ROLES`); "" removes it.
+    pub role: Option<String>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }
