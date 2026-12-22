@@ -6,8 +6,7 @@ import { describeRunner, HOST_RUNNER } from "../../tasks/runnerLogic";
 import { useTasks } from "../../tasks/store";
 import type { BoardState } from "../../tasks/types";
 import { Segmented } from "../ui";
-
-export const thisMachine = () => (/Mac/i.test(navigator.platform) ? "This Mac" : "This computer");
+import { thisMachine } from "./runnerLabel";
 
 export function RunOnRows({ root, state }: { root: string; state: BoardState }) {
   const key = root.replace(/\/+$/, "");

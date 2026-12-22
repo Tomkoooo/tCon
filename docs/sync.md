@@ -101,6 +101,8 @@ id from `~/.tcon/machine.json`). Each queue only starts its own cards.
   run. `tcon queue add T-12 --runner host` does the same. A plan stream moves as a whole.
 - A card queued or started without a machine gets one at the next sync: yours if it was queued here, the host's if it
   arrived from there.
+- Cards, queue rows, the task drawer, the dashboard and the phone app say where each task runs ("Queued for Host",
+  "Host", "This Mac"); a finished card keeps the label.
 - A card another machine is working can't be started, resumed or stopped here. If that machine can't finish it (the host
   is gone), starting it asks **Take over**; nothing is stopped over there.
 - Auto-pickup, inbox planning, review and ship run on one machine, the one that turned them on. On a synced board where

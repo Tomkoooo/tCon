@@ -213,7 +213,7 @@ impl AppState {
         }
         let t = now.tasks.iter().find(|t| t.id == id);
         Ok(t.map_or(Value::Null, |t| {
-            json!({ "id": t.id, "title": t.title, "status": t.status, "agent": t.agent, "branch": t.branch })
+            json!({ "id": t.id, "title": t.title, "status": t.status, "agent": t.agent, "branch": t.branch, "runner": t.runner() })
         }))
     }
 }

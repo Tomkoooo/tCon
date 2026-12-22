@@ -385,6 +385,7 @@ export function BoardView({ project }: { project: Project }) {
                     return (
                       <Card
                         key={id}
+                        root={root}
                         task={t}
                         selected={selected === id}
                         multi={picked.has(id)}
@@ -488,6 +489,7 @@ export function BoardView({ project }: { project: Project }) {
 }
 
 function Card(props: {
+  root: string;
   task: Task;
   selected: boolean;
   multi: boolean;
@@ -523,7 +525,7 @@ function Card(props: {
         <PriorityIcon priority={task.priority} size={13} />
         <span className="tkb-card-id">{task.id}</span>
         <span className="sb-spacer" />
-        <AgentChip task={task} />
+        <AgentChip root={props.root} task={task} />
       </div>
       <div className="tkb-card-title">{task.title || "Untitled"}</div>
       {(task.labels.length > 0 || hasNotes || task.commits.length > 0) && (

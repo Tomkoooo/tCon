@@ -470,7 +470,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Which machine runs a task",
-        how: "On a board synced with a host, Queue → Run on picks this computer or the host for the tasks you add, and Automation runs on picks which of them picks up, plans, reviews and ships. A task another machine is working is left alone; starting it asks to take it over, for a machine that can't finish it.",
+        how: "On a board synced with a host, Queue → Run on picks this computer or the host for the tasks you add, and Automation runs on picks which of them picks up, plans, reviews and ships. Cards, queue rows and the dashboard say where each task runs. A task another machine is working is left alone; starting it asks to take it over, for a machine that can't finish it.",
       },
       {
         title: "Add to queue",

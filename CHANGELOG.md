@@ -9,6 +9,8 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- Cards, queue rows, the task drawer, the dashboard and the phone app show whether a task runs on the host or on your
+  computer.
 - Boards synced with a host have a **Run on** choice (this computer or the host) in the Run queue, `tcon queue add --runner host`, and a **Take over** confirmation for work stuck on a dead machine.
 - Workspace sync for projects that aren't git repositories: `tcon sync workspace status|push|pull` (and buttons in
   Settings → Sync) copy their files to your host and bring back what it created, without overwriting anything.

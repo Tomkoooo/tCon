@@ -553,7 +553,7 @@ function TaskRow(props: {
       <span className="tk-row-id">{task.id}</span>
       <span className="tk-row-title">{task.title || "Untitled"}</span>
       <span className="sb-spacer" />
-      <AgentChip task={task} compact={!active} />
+      <AgentChip root={root} task={task} compact={!active} />
       <span className="tk-row-actions">
         {!active && task.status !== "done" && (
           <button
@@ -656,7 +656,7 @@ export function TasksSection({ root }: { root: string }) {
               <span className="tk-row-id">{t.id}</span>
               <span className="tk-row-title">{t.title || "Untitled"}</span>
               <span className="sb-spacer" />
-              <AgentChip task={t} compact />
+              <AgentChip root={root} task={t} compact />
             </div>
           ))}
         </div>

@@ -304,7 +304,7 @@ export function TaskDrawer({
               {view.kind === "none" ? (
                 <span className="tkd-dim">{task.agent === "idle" || !task.agent ? "Not started" : task.agent}</span>
               ) : (
-                <AgentChip task={task} />
+                <AgentChip root={root} task={task} />
               )}
             </span>
 

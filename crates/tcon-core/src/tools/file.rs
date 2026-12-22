@@ -31,7 +31,7 @@ fn summary(t: &Task) -> Value {
     json!({
         "id": t.id, "title": t.title, "status": t.status, "priority": t.priority,
         "agent": t.agent, "labels": t.labels, "depends": t.depends, "branch": t.branch,
-        "updated": t.updated,
+        "updated": t.updated, "runner": t.runner(),
     })
 }
 
@@ -57,6 +57,7 @@ fn task_json(t: &Task) -> Value {
         for k in ["paneId", "session", "extra"] {
             o.remove(k);
         }
+        o.insert("runner".into(), json!(t.runner()));
     }
     v
 }
@@ -336,6 +337,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|id| !st.tasks.iter().any(|t| &t.id == *id && t.status == "done"))
                 .collect();
             Ok(json!({
+                "runners": st.tasks
+                    .iter()
+                    .filter(|t| t.agent == "queued" && !t.runner().is_empty())
+                    .map(|t| (t.id.clone(), json!(t.runner())))
+                    .collect::<serde_json::Map<_, _>>(),
                 "scheduled": scheduled,
                 "scheduleOpen": crate::agent::window::open_at(s, now),
                 "scheduleWaits": crate::agent::window::waits(s, now),

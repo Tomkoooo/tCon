@@ -1,5 +1,6 @@
 // Pure part of the live `tcon` tools (T-71), free of Tauri and store imports so it can be unit
 // tested (tests/toolBridge.test.ts). toolBridge.ts wires it to the real stores.
+import { runnerOf } from "./runnerLogic.ts";
 import type { Task } from "./types";
 
 export interface ToolRequest {
@@ -36,7 +37,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 const brief = (t: Task | undefined) =>
-  t ? { id: t.id, title: t.title, status: t.status, agent: t.agent, branch: t.branch } : null;
+  t ? { id: t.id, title: t.title, status: t.status, agent: t.agent, branch: t.branch, runner: runnerOf(t) } : null;
 
 export async function runLiveTool(tool: string, args: Record<string, unknown>, d: ToolDeps): Promise<unknown> {
   const root = trim(str(args.root));

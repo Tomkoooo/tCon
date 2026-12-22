@@ -7,6 +7,7 @@ import { Header, Menu } from "./screens";
 import { hrefs, type ListKind } from "./route";
 import { usePwa } from "./store";
 import { Empty, Skeleton } from "./ui";
+import { HOST_RUNNER, runnerName } from "../tasks/runnerLogic";
 
 function Tile({ label, value, href }: { label: string; value: React.ReactNode; href: string }) {
   return (
@@ -147,12 +148,22 @@ export function Dashboard() {
 
 const TITLES: Record<ListKind, string> = { running: "Agents working", attention: "Stuck or stale" };
 
+/** Some card of the dashboard runs on the host: then say where each one runs. */
+const useHostSeen = () =>
+  usePwa((s) =>
+    [...(s.dashboard?.running ?? []), ...(s.dashboard?.needsYou ?? []), ...(s.dashboard?.review ?? [])].some(
+      (r) => r.runner === HOST_RUNNER,
+    ),
+  );
+
 function RefRow({ t, note, warn }: { t: TaskRef; note?: string; warn?: boolean }) {
+  const hostSeen = useHostSeen();
   return (
     <a className={`row${warn ? " warn" : ""}`} href={hrefs.card(t.root, t.taskId)}>
       <span className="grow">
         <span className="meta">
           <span className="mono">{t.taskId}</span> · {t.project}
+          {hostSeen && t.runner ? ` · ${runnerName(t.runner, "", "")}` : ""}
         </span>
         <span className="title">{t.title}</span>
         {note ? <span className="dim">{note}</span> : null}

@@ -28,3 +28,23 @@ export function describeRunner(runner: string): string {
   if (runner === HOST_RUNNER) return "the host";
   return runner.replace(/-[0-9a-f]{4}$/, "");
 }
+
+/** "Host", `here` for this machine (`me`, "" when unknown), else the computer's name. */
+export function runnerName(runner: string, me: string, here: string): string {
+  if (runner === HOST_RUNNER) return "Host";
+  return runner === me ? here : describeRunner(runner);
+}
+
+/** The label saying where a card runs or ran, or null: no runner, or nothing happened to it there.
+ *  A finished card keeps it as history. */
+export function runnerLabel(
+  t: Pick<Task, "extra" | "agent" | "status">,
+  me: string,
+  here: string,
+): { text: string; name: string } | null {
+  const runner = runnerOf(t);
+  const idle = !t.agent || t.agent === "idle";
+  if (!runner || (idle && t.status !== "review" && t.status !== "done")) return null;
+  const name = runnerName(runner, me, here);
+  return { name, text: t.agent === "queued" ? `Queued for ${name}` : name };
+}
