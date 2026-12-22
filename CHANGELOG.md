@@ -29,6 +29,7 @@ Each release's section becomes its GitHub release notes.
 
 ### Fixed
 
+- Project search works with git older than 2.38 (it failed with "unknown option max-count").
 - `tcon job -- <command>` passes the command's own options through instead of failing with "needs a value".
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
   limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
