@@ -37,6 +37,8 @@ import { formatReset, type UsageWindow } from "../accountRotation";
 import { checkOnline, installNetworkWatch, isOnline, onBackOnline } from "./network";
 import { syncIntegrationOnStart, useIntegration } from "../integration/store";
 import { installToolBridge } from "./toolBridge";
+import { boardAccount, installQueueAccounts, queueAccountApi, type BoardAccount } from "./queueAccount";
+import { pinHold } from "./queueAccountLogic";
 import { AND, cdOrElse, group, isWindows, shq } from "../shellSyntax";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
@@ -285,6 +287,14 @@ export function sharedDepsPrep(rootPath: string, wtPath: string, win = isWindows
   ];
 }
 
+/** The board's account for a new agent, or null (with a notice) when its pinned one can't be used. */
+async function usableAccount(root: string, what: string): Promise<BoardAccount | null> {
+  const account = await boardAccount(trim(root));
+  if (!account.problem) return account;
+  useTasks.getState().setNotice(`${what}: ${account.problem}. Not started.`, true);
+  return null;
+}
+
 async function launchInner(root: string, task: Task, mode: AgentMode = "work"): Promise<boolean> {
   const project = projectForRoot(root);
   if (!project) {
@@ -293,6 +303,8 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   }
   // Make sure .tcon/protocol/ exists (the prompt points at it).
   if (hasBackend()) await tasksApi.init(root).catch(() => {});
+  const account = await usableAccount(root, task.id);
+  if (!account) return false;
   const ws = useWorkspace.getState();
   const model = projectModel(project);
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
@@ -319,10 +331,11 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   // A known session id lets tCon resume this exact conversation later (restart, usage limit).
   const session = mode === "work" ? crypto.randomUUID() : "";
   const sessionFlag = session ? ` --session-id ${session}` : "";
-  const cmd = `${prep.join(AND)}${AND}claude${modelFlag}${sessionFlag} ${shq(buildPrompt(task, project.rootPath, mode, wt))}`;
+  const cmd = `${prep.join(AND)}${AND}${account.prefix}claude${modelFlag}${sessionFlag} ${shq(buildPrompt(task, project.rootPath, mode, wt))}`;
   const paneId = ws.addTerminal(project.id, {
     claude: true,
     command: cmd,
+    env: account.env,
     title: `${task.id} · ${oneLine(task.title)}`.slice(0, 60),
     // Not restored after a restart: re-running the initial prompt would start the task over.
     ephemeral: true,
@@ -370,10 +383,13 @@ export async function launchCustomAgent(
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const session = crypto.randomUUID();
-    const cmd = `cd ${shq(cwd)} ${AND}claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
+    const account = await usableAccount(root, task.id);
+    if (!account) return false;
+    const cmd = `cd ${shq(cwd)} ${AND}${account.prefix}claude${modelFlag} --session-id ${session} ${shq(prompt)}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,
+      env: account.env,
       title: `${task.id} · ${oneLine(task.title)}`.slice(0, 60),
       ephemeral: true,
       ...AGENT_TAB,
@@ -447,6 +463,8 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     const open = tasks.filter((t) => !["review", "done"].includes(t.status));
     if (!open.length) return false;
     if (hasBackend()) await tasksApi.init(root).catch(() => {});
+    const account = await usableAccount(root, `Stream ${ref.key}`);
+    if (!account) return false;
     let wt: WorktreeInfo;
     try {
       wt = await tasksApi.worktreeAdd(project.rootPath, ref.key, await streamStartBranches(ref.plan, ref, open));
@@ -465,10 +483,11 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const session = crypto.randomUUID();
-    const cmd = `${prep.join(AND)}${AND}claude${modelFlag} --session-id ${session} ${shq(buildStreamPrompt(ref, open, project.rootPath, wt))}`;
+    const cmd = `${prep.join(AND)}${AND}${account.prefix}claude${modelFlag} --session-id ${session} ${shq(buildStreamPrompt(ref, open, project.rootPath, wt))}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,
+      env: account.env,
       title: `${ref.key} · ${oneLine(ref.stream.title)}`.slice(0, 60),
       ephemeral: true,
       ...AGENT_TAB,
@@ -568,6 +587,8 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
     );
   if (!tasks.length) return 0;
   if (hasBackend()) await tasksApi.init(root).catch(() => {});
+  const account = await usableAccount(root, "Planner");
+  if (!account) return 0;
   const model = projectModel(project);
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
   let started = 0;
@@ -591,7 +612,7 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
     if (keys.some((k) => busyKeys.has(k))) continue;
     keys.forEach((k) => busyKeys.add(k));
     try {
-      const cmd = `cd ${shq(project.rootPath)} ${AND}claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
+      const cmd = `cd ${shq(project.rootPath)} ${AND}${account.prefix}claude${modelFlag} ${shq(buildPlanPrompt(group, project.rootPath, planCtx))}`;
       const title =
         group.length === 1
           ? `Plan ${group[0].id} · ${oneLine(group[0].title)}`
@@ -599,6 +620,7 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
       const paneId = useWorkspace.getState().addTerminal(project.id, {
         claude: true,
         command: cmd,
+        env: account.env,
         title: title.slice(0, 60),
         ephemeral: true,
         ...AGENT_TAB,
@@ -788,20 +810,34 @@ export function openAgentChat(root: string, id: string): boolean {
   const task = taskById(root, id);
   const project = projectForRoot(root);
   if (!task || !project || !hasAgentChat(task)) return false;
+  void resumeChat(root, id, task, project);
+  return true;
+}
+
+async function resumeChat(root: string, id: string, task: Task, project: Project) {
+  const account = await usableAccount(root, id);
+  if (!account) return;
   const cwd = task.worktree || project.rootPath;
+  await bringSession(account, project, cwd, task.session);
   // A merged task's worktree may be gone; Claude then looks for the session in the project root.
   const cd = task.worktree ? cdOrElse(cwd, project.rootPath) : `cd ${shq(cwd)}`;
   const model = projectModel(project);
   const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
   const paneId = useWorkspace.getState().addTerminal(project.id, {
     claude: true,
-    command: `${cd} ${AND}claude${modelFlag} --resume ${task.session}`,
+    command: `${cd} ${AND}${account.prefix}claude${modelFlag} --resume ${task.session}`,
+    env: account.env,
     title: `${id} · chat`,
     ephemeral: true,
   });
-  if (!paneId) return false;
-  useWorkspace.getState().setActive(project.id);
-  return true;
+  if (paneId) useWorkspace.getState().setActive(project.id);
+}
+
+/** The session may live on the account it last ran on: copy it to the one it resumes on. */
+async function bringSession(account: BoardAccount, project: Project, cwd: string, session: string) {
+  if (!hasBackend()) return;
+  const dir = account.pinned ? account.dir : (project.env?.CLAUDE_CONFIG_DIR ?? account.dir);
+  await queueAccountApi.bring(dir, cwd, session).catch(() => {});
 }
 
 /** The task has a chat to open: a live agent terminal, or a recorded session that isn't
@@ -917,13 +953,24 @@ const setHold = (root: string, hold: UsageHold | null) =>
     return { holds };
   });
 const holdTimers = new Map<string, number>();
+const PIN_RECHECK_MS = 30_000;
 const holdNotified = new Set<string>();
 
-/** Is the queue held back by the usage reserve right now? Also arms the auto-resume timer. */
-function usageHold(root: string, state: BoardState): UsageHold | null {
-  const { reserve, resume } = boardUsagePolicy(state.board.settings);
+/** Is the queue held back by the usage reserve, or by the board's pinned account, right now?
+ *  Also arms the auto-resume timer. */
+function usageHold(root: string, state: BoardState, account: BoardAccount): UsageHold | null {
+  const policy = boardUsagePolicy(state.board.settings);
+  const { reserve } = policy;
   const acc = useAccounts.getState();
-  const check = reserve.session || reserve.weekly ? checkBudget(reserve, acc.usage[acc.activeId], Date.now()) : null;
+  const accountId = account.id ?? "";
+  const pin = account.pinned ? pinHold(account.problem, acc.limits[accountId], Date.now()) : null;
+  // A pin hold never stops the queue: it carries on by itself once the account is usable again.
+  const resume = pin ? true : policy.resume;
+  const check = pin
+    ? { blocked: true, ...pin }
+    : reserve.session || reserve.weekly
+      ? checkBudget(reserve, acc.usage[accountId], Date.now())
+      : null;
   if (!check?.blocked || queueOrder(state).length === 0) {
     setHold(root, null);
     holdNotified.delete(root);
@@ -938,14 +985,15 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
     holdNotified.add(root);
     const when = check.resetAt ? formatReset(check.resetAt) : null;
     void notifyTask(
-      `${name} · usage reserve`,
+      `${name} · ${pin ? "Claude account" : "usage reserve"}`,
       `${check.reason}. ${resume ? `The queue continues${when ? ` after the reset (${when})` : " once the limit resets"}.` : "The queue is stopped; resume it when you want."}`,
     );
   }
   if (!resume) {
     // No automatic continuation: stop the queue like "Stop after current" so it stays stopped after the reset.
     if (!state.board.settings.paused) void useTasks.getState().saveSettings(root, { paused: true });
-  } else if (check.resetAt && !holdTimers.has(root)) {
+  } else if ((check.resetAt || pin) && !holdTimers.has(root)) {
+    const delay = check.resetAt ? resumeDelay(check.resetAt, Date.now()) : Infinity;
     holdTimers.set(
       root,
       window.setTimeout(
@@ -953,7 +1001,8 @@ function usageHold(root: string, state: BoardState): UsageHold | null {
           holdTimers.delete(root);
           void pumpQueue(root);
         },
-        resumeDelay(check.resetAt, Date.now()),
+        // A pin can change outside the app (`tcon queue account`): look again soon.
+        pin ? Math.min(delay, PIN_RECHECK_MS) : delay,
       ),
     );
   }
@@ -974,7 +1023,8 @@ export async function pumpQueue(root: string): Promise<void> {
       // Offline: the queue waits (paused) and carries on when the connection is back.
       if (!isOnline()) return;
       // Usage reserve: keep the rest of the 5h / weekly limit for the user. "Next only" is an explicit request and goes through.
-      if (!oneShot.has(root) && usageHold(root, state)) {
+      const account = await boardAccount(root);
+      if (!oneShot.has(root) && usageHold(root, state, account)) {
         checkDrained(root, state);
         return;
       }
@@ -1044,14 +1094,18 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
   if (livePane(task)) return false;
   busyKeys.add(key);
   try {
+    const account = await usableAccount(root, id);
+    if (!account) return false;
     const model = projectModel(project);
     const modelFlag = model === "default" ? "" : ` --model ${shq(model)}`;
     const cwd = task.worktree || project.rootPath;
+    await bringSession(account, project, cwd, task.session);
     const prompt = customPrompt ?? resumePrompt(id, project.rootPath);
-    const cmd = `cd ${shq(cwd)} ${AND}claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
+    const cmd = `cd ${shq(cwd)} ${AND}${account.prefix}claude${modelFlag} --resume ${task.session} ${shq(prompt)}`;
     const paneId = useWorkspace.getState().addTerminal(project.id, {
       claude: true,
       command: cmd,
+      env: account.env,
       title: `${id} · ${oneLine(task.title)}`.slice(0, 60),
       ephemeral: true,
       ...AGENT_TAB,
@@ -1232,8 +1286,10 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
       await useTasks.getState().saveSettings(root, { paused: true });
     }
     // Auto-switch: a switch moves limited agents via the account subscription below.
+    const { pinned } = await boardAccount(root);
     const outcome = await handleLimit(paneId, message, resetAt, {
       boardOptIn: st.board.settings.autoSwitchAccount,
+      pinned,
       window: limitWin,
     });
     if (outcome.kind === "move") void onAccountSwitch(outcome.prevConfig);
@@ -1241,7 +1297,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
     if (outcome.kind !== "switched" && outcome.kind !== "move") {
       void notifyTask(
         `${name} · usage limit`,
-        `${t.id} paused${when ? ` until ${when}` : ""}.${outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`,
+        `${t.id} paused${when ? ` until ${when}` : ""}.${pinned ? " Its board is pinned to this account, so it waits for the reset." : outcome.kind === "exhausted" ? "" : " Switch accounts to continue now."}`,
       );
     }
     if (resetAt) {
@@ -1256,7 +1312,9 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
   }
   // Not a task agent: switch accounts (and resume it there) or tell the user about the session.
   const found = findPane(useWorkspace.getState(), paneId);
-  const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, window: limitWin });
+  // A pane opened with its own config dir (a pinned board's chat) stays on that account.
+  const pinned = found?.[1].env?.CLAUDE_CONFIG_DIR !== undefined;
+  const outcome = await handleLimit(paneId, message, resetAt, { restartPane: true, pinned, window: limitWin });
   if (found && (outcome.kind === "off" || outcome.kind === "foreign"))
     void notifyTask(`${found[0].name} · Claude usage limit`, message);
 }
@@ -1291,6 +1349,8 @@ async function onAccountSwitch(prevConfig: string | null) {
     const st = useTasks.getState().boards[root]?.state;
     const project = projectForRoot(root);
     if (!st || !project) continue;
+    // A pinned board's agents stay on their account.
+    if ((await boardAccount(root)).pinned) continue;
     let moved = false;
     for (const t of st.tasks) {
       if ((t.agent !== "limited" && t.agent !== "interrupted") || !isSessionId(t.session)) continue;
@@ -1351,6 +1411,7 @@ export function installAgentRuntime(): () => void {
   );
   const offTools = installToolBridge();
   const offAutoSwitch = installAutoSwitch();
+  const offAccounts = installQueueAccounts();
   const offNet = installNetworkWatch();
   const offBack = onBackOnline(() => void onNetworkBack());
   void checkOnline();
@@ -1426,7 +1487,7 @@ export function installAgentRuntime(): () => void {
 
   // New usage readings (or a reset) can lift or start a hold.
   const offUsage = useAccounts.subscribe((s, prev) => {
-    if (s.usage === prev.usage && s.activeId === prev.activeId) return;
+    if (s.usage === prev.usage && s.activeId === prev.activeId && s.status === prev.status) return;
     for (const root of Object.keys(useTasks.getState().boards)) void pumpQueue(root);
   });
 
@@ -1435,6 +1496,7 @@ export function installAgentRuntime(): () => void {
     offUsage();
     offTools();
     offAutoSwitch();
+    offAccounts();
     offNet();
     offBack();
     offLoad();

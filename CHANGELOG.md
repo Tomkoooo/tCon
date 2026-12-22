@@ -7,6 +7,9 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+- **Tie a run queue to one Claude account**: pick **Claude account** in a project's Run queue and all its agents run on it, while other projects keep using the active account. A pinned board never switches accounts; at a usage limit, or when the account is logged out, its queue waits. On `tcon-host` (and from any terminal) use `tcon queue account <name>` or the `queue_account_set` tool.
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed

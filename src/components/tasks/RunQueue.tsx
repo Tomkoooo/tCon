@@ -22,6 +22,8 @@ import {
   stopAllNow,
   livePane,
 } from "../../tasks/agent";
+import { boardAccount, useQueuePins } from "../../tasks/queueAccount";
+import { QueueAccountRow } from "./QueueAccountRow";
 import { useTasks } from "../../tasks/store";
 import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -91,11 +93,18 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
   const [g5] = useSetting<number>(USAGE_RESERVE_5H_SETTING, 0);
   const [gw] = useSetting<number>(USAGE_RESERVE_WEEKLY_SETTING, 0);
   const [gResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
-  const hold = useUsageHolds((h) => h.holds[root.replace(/\/+$/, "")]);
+  const key = root.replace(/\/+$/, "");
+  const hold = useUsageHolds((h) => h.holds[key]);
+  const pin = useQueuePins((q) => q.pins[key] ?? null);
+  // Read again with the board: `tcon queue account` can change the pin too.
+  useEffect(() => void boardAccount(key), [key, state]);
   const policy = boardUsagePolicy(s);
-  const activeId = useAccounts((a) => a.activeId);
-  const limit = useAccounts((a) => a.limits[a.activeId]);
-  const usage = useAccounts((a) => a.usage[a.activeId]);
+  // Usage shown here is the board's account's: the pinned one, else the active one.
+  const accountId = useAccounts((a) =>
+    pin === null ? a.activeId : a.accounts.find((x) => (x.configDir ?? "default") === pin)?.id,
+  );
+  const limit = useAccounts((a) => a.limits[accountId ?? ""]);
+  const usage = useAccounts((a) => a.usage[accountId ?? ""]);
   const reading = usageText(limit, usage, Date.now(), true);
   const reserveOpts = (g: number) => [
     <option key="g" value="-1">{`Global (${g ? `keep ${g}% free` : "off"})`}</option>,
@@ -275,13 +284,20 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               { value: "auto", label: "Resume automatically" },
             ]}
           />
+          <QueueAccountRow root={key} pin={pin} reading={reading} />
           <span
             className="tkq-label"
             title="When an agent hits a Claude usage limit (5-hour or weekly), switch to the next account that isn't limited and continue there. Settings → Accounts can turn this on for all sessions."
           >
             Switch accounts on usage limit
           </span>
-          <Toggle checked={s.autoSwitchAccount} onChange={(v) => save({ autoSwitchAccount: v })} />
+          <span title={pin === null ? undefined : "This board is pinned to one account, so it never switches"}>
+            <Toggle
+              checked={pin === null && s.autoSwitchAccount}
+              disabled={pin !== null}
+              onChange={(v) => save({ autoSwitchAccount: v })}
+            />
+          </span>
           <span
             className="tkq-label"
             title="Start no new agents once the 5-hour usage is within this reserve of the limit, so something is left for you. Running agents finish."
@@ -329,7 +345,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               >
                 Current usage
               </span>
-              <span className="tkq-sub" key={activeId} title={reading?.long}>
+              <span className="tkq-sub" key={accountId} title={reading?.long}>
                 {reading ? reading.short : "No reading yet — Claude hasn't printed a usage warning"}
               </span>
             </>

@@ -8,6 +8,7 @@ use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::agent::accounts;
 use tcon_core::tasks::{self, BoardSettings, BulkOp, BulkResult, TaskPatch};
 
 use crate::AppState;
@@ -33,6 +34,8 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_status", agent_status),
     ("agent_tail", agent_tail),
     ("queue_pump", queue_pump),
+    ("queue_account_get", queue_account_get),
+    ("queue_account_set", queue_account_set),
 ];
 
 pub async fn rpc(
@@ -249,4 +252,22 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+#[derive(Deserialize)]
+struct AccountArgs {
+    root: String,
+    account: String,
+}
+/// The account the board is pinned to on this host, and the accounts it knows.
+fn queue_account_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    Ok(accounts::describe(&st.runner.home, &st.root(&a.root)?))
+}
+fn queue_account_set(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: AccountArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let out = accounts::pin_by_name(&st.runner.home, &root, &a.account).map_err(ApiError::bad)?;
+    st.pump(&root, false);
+    Ok(out)
 }

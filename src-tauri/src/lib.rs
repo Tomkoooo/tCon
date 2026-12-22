@@ -13,6 +13,7 @@ mod git;
 mod net;
 mod overview;
 mod plans;
+mod queue_account;
 mod remote;
 mod search;
 mod security;
@@ -358,6 +359,10 @@ pub fn run() {
                 skill::skill_install_repo,
                 tasks::tasks_set_queue,
                 tasks::task_bulk,
+                queue_account::queue_account_get,
+                queue_account::queue_account_set,
+                queue_account::queue_account_bring,
+                queue_account::queue_account_publish,
                 overview::tasks_overview,
                 background::background_apply,
                 background::background_status,

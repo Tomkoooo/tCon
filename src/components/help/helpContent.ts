@@ -272,6 +272,10 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       { title: "Per-project account", how: "Pin a project to one account in Project Settings." },
       {
+        title: "Account for a run queue",
+        how: "Queue panel → Claude account ties that board's agents to one account while other projects use the active one. It never switches: at a limit the queue waits for the reset. From a terminal or on tcon-host: tcon queue account <name>.",
+      },
+      {
         title: "What is shared",
         how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate.",
       },

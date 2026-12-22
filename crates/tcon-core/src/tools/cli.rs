@@ -39,6 +39,8 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon queue add ID... [--position end|front|priority]
   tcon queue remove ID...    tcon queue reorder ID...
   tcon queue pause | resume | stop-after-current
+  tcon queue account [NAME]                which Claude account the queue is pinned to; NAME pins it
+                                           (default, a config dir or its folder name; `active` unpins)
   tcon plan ID...                          start the planner on tasks
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
@@ -196,6 +198,12 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         ["queue", "reorder", ..] => {
             set("ids", json!(rest(2)));
             "queue_reorder"
+        }
+        ["queue", "account"] => "queue_account_get",
+        ["queue", "account", ..] => {
+            let name = need(2, "account")?;
+            set("account", json!(if name == "active" { "" } else { &name }));
+            "queue_account_set"
         }
         ["queue", "pause"] => "queue_pause",
         ["queue", "resume"] => "queue_resume",
