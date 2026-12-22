@@ -401,6 +401,8 @@
 
 /* Plans (PlanView): phases as rows, streams as lanes, tasks as chips */
 .tkp { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) 0; }
+.tkp-finished { display: flex; align-items: center; gap: var(--sp-1); align-self: flex-start; padding: 0; border: 0; background: none; color: var(--fg-dim); font-size: var(--fs-s); cursor: pointer; }
+.tkp-finished:hover { color: var(--fg); }
 .tkp-plan { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); background: var(--bg-2); }
 .tkp-invalid { border-color: var(--danger, var(--warn)); }
 .tkp-head { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }

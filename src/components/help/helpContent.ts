@@ -437,7 +437,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Run queue",
-        how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish. Esc or a click outside closes the panel.",
+        how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish. Plans with every task in Review or Done are folded under Finished plans. Esc or a click outside closes the panel.",
         commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],
       },
       {

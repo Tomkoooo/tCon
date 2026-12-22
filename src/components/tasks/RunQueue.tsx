@@ -11,6 +11,7 @@ import {
   useUsageHolds,
   canQueue,
   enqueue,
+  isQueued,
   queueOrder,
   queuePreview,
   type QueuePreviewView,
@@ -42,7 +43,7 @@ export function queueCounts(state: BoardState | null) {
   const tasks = state?.tasks ?? [];
   const running = tasks.filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t)).length;
   const planning = tasks.filter((t) => t.agent === "planning" && livePane(t)).length;
-  const queued = tasks.filter((t) => t.agent === "queued").length;
+  const queued = tasks.filter(isQueued).length;
   return { running, planning, queued, paused: !!state?.board.settings.paused };
 }
 
