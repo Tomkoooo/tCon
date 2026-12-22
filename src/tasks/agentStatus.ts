@@ -50,6 +50,22 @@ const NONE: AgentWords = { label: "", title: "", tone: "none", busy: false };
 
 export const agentWords = (agent: string): AgentWords => AGENT_WORDS[agent] ?? NONE;
 
+/** A review card with `agent: waiting` and a `pr:` waits for the merge, not for fixes. */
+export const MERGE_WORDS: AgentWords = {
+  label: "Waiting for merge",
+  title: "The pull request is open; tCon closes the cards when it merges",
+  tone: "none",
+  busy: false,
+};
+
+export function cardWords(task: { agent: string; extra?: [string, string][] }): AgentWords {
+  const pr = task.extra
+    ?.find(([k]) => k === "pr")?.[1]
+    .replace(/"/g, "")
+    .trim();
+  return task.agent === "waiting" && pr ? MERGE_WORDS : agentWords(task.agent);
+}
+
 /** Button wording for starting an agent on a card, by what it did before. */
 export function startActionLabel(agent: string): string {
   if (agent === "interrupted" || agent === "limited") return "Resume agent";

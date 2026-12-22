@@ -585,3 +585,50 @@ fn cli_leaves_job_options_to_the_job_command() {
     let err = String::from_utf8(err).unwrap();
     assert!(err.starts_with("tcon job"), "{err}");
 }
+
+/// `tcon review status` answers from the files, with the stage of each card (T-135).
+#[test]
+fn review_status_names_what_the_final_review_waits_for() {
+    let root = temp_project();
+    let add = |status: &str, agent: &str| {
+        let t = crate::tasks::create(&root.to_string_lossy(), "x", "", status).unwrap();
+        let patch = crate::tasks::TaskPatch {
+            agent: Some(agent.into()),
+            branch: Some(format!("tcon/{}", t.id)),
+            ..Default::default()
+        };
+        crate::tasks::update(&root.to_string_lossy(), &t.id, patch).unwrap();
+        t.id
+    };
+    // An empty board has nothing to say.
+    let empty = call(&root, "review_status", json!({})).unwrap();
+    assert_eq!(empty, json!({"summary": "", "cards": []}));
+
+    let done = add("review", "done");
+    let busy = add("in-progress", "running");
+    let stuck = add("in-progress", "blocked");
+    call(
+        &root,
+        "board_settings_set",
+        json!({"settings": {"reviewMode": "auto"}}),
+    )
+    .unwrap();
+    let res = call(&root, "review_status", json!({})).unwrap();
+    let wait = format!("Final review starts when {busy} finishes");
+    assert_eq!(
+        res["summary"],
+        format!("{wait}. Left out: {stuck} (blocked)")
+    );
+    assert_eq!(res["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(res["cards"][0]["id"], done);
+    assert_eq!(res["cards"][0]["stage"], wait);
+
+    for cmd in [vec!["review"], vec!["review", "status"]] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut args: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        args.extend(["--root".into(), root.to_string_lossy().into_owned()]);
+        assert_eq!(cli::run(&args, &root, &mut out, &mut err), 0, "{cmd:?}");
+        assert!(String::from_utf8(out).unwrap().contains(&wait), "{cmd:?}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

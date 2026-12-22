@@ -20,12 +20,19 @@ Each release's section becomes its GitHub release notes.
   or down, remove or add them, stop after the current ones or resume, start just the next one, and set
   how many agents work at a time.
 - **Tie a run queue to one Claude account**: pick **Claude account** in a project's Run queue and all its agents run on it, while other projects keep using the active account. A pinned board never switches accounts; at a usage limit, or when the account is logged out, its queue waits. On `tcon-host` (and from any terminal) use `tcon queue account <name>` or the `queue_account_set` tool.
+- You can follow the review: the top of the Review column and each card there say what happens next (which tasks
+  the review waits for, in review, waiting for fixes, waiting for merge, or which review card holds it). Agents
+  read the same with `tcon review status`.
+- A button on a board card opens the chat of its running or review agent. When a card says it is working but has
+  no terminal here, the card's details say where it runs, or offer Resume.
 
 ### Changed
 
 - Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
 - A project without a git remote now matches the host's folder of the same name by itself; `--by-name` is no
   longer needed. A folder that isn't a git repository says so instead of just showing `not-on-host`.
+- Automatic review and Start review now do one final review, once no task is queued or being worked on, instead
+  of one per batch of finished tasks. Its card is titled "Final review" and sits at the top of In Progress.
 
 ### Fixed
 
@@ -39,6 +46,8 @@ Each release's section becomes its GitHub release notes.
 - On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
 - The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
 - Phone app: swiping in a terminal now scrolls back through its output (needs the updated host).
+- A review card whose pull request is open now reads "Waiting for merge", not "Waiting for fixes".
+- The desktop app no longer starts its own review on a project that lives on a host.
 
 ### Security
 

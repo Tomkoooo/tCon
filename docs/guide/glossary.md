@@ -28,6 +28,7 @@ The same words everywhere (`src/tasks/agentStatus.ts`):
 | interrupted | Interrupted | The session ended unexpectedly; it can resume |
 | limited | Usage limit | Paused by a Claude usage limit; resumes after the reset or on another account |
 | waiting | Waiting for fixes | The review agent waits for the fix tasks it created |
+| waiting (with `pr:`) | Waiting for merge | The review agent opened a pull request; tCon closes the cards when it merges |
 | failed | Failed | Gave up; see the progress log |
 | done | Agent done | Finished; the task waits in Review |
 

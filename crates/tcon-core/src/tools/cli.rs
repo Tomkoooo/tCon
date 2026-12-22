@@ -56,7 +56,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
   tcon settings get | set KEY=VALUE...
-  tcon review start|stop   tcon ship [start|stop]
+  tcon review start|stop|status   tcon ship [start|stop]
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
   tcon job status                          who holds the slots and who waits
@@ -303,6 +303,7 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("settings", Value::Object(m));
             "board_settings_set"
         }
+        ["review"] | ["review", "status"] => "review_status",
         ["review", "start"] => "review_start",
         ["review", "stop"] => {
             set("stop", json!(true));

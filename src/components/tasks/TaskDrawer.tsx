@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTasks } from "../../tasks/store";
 import { startActionLabel } from "../../tasks/agentStatus";
+import { reviewStage } from "../../tasks/reviewSelect";
+import { tmuxSession } from "../../pwa/board";
 import { StartOnHost } from "../../sync/StartOnHost";
 import {
   canQueue,
@@ -13,6 +15,7 @@ import {
   queueActive,
   planTasks,
   projectForRoot,
+  resumeAgent,
   startAgent,
   stopAgent,
   taskStreamKey,
@@ -173,6 +176,10 @@ export function TaskDrawer({
   const project = projectForRoot(root);
   const running = (task.agent === "running" || task.agent === "blocked" || task.agent === "planning") && alive;
   const queued = task.agent === "queued";
+  const stage = reviewStage(state, task);
+  // A working agent with no terminal here: say where it is instead of only greying the button.
+  const lost = !chat && (task.agent === "running" || task.agent === "blocked");
+  const hostSession = tmuxSession(task.paneId);
 
   return (
     <div className="tkd-backdrop" onMouseDown={(e) => e.target === e.currentTarget && closeAll()}>
@@ -307,6 +314,13 @@ export function TaskDrawer({
               )}
             </span>
 
+            {stage && (
+              <>
+                <span className="tkd-prop-label">Review</span>
+                <span className="tkd-prop">{stage}</span>
+              </>
+            )}
+
             {(task.branch || task.commits.length > 0) && (
               <>
                 <span className="tkd-prop-label">Git</span>
@@ -386,11 +400,29 @@ export function TaskDrawer({
               <Icon name="terminal" size={14} />
               {alive ? "Agent terminal" : "Open chat"}
             </button>
+            {lost && !hostSession && task.paneId && task.session && (
+              <button
+                className="btn small"
+                disabled={!project}
+                title="The agent's terminal is gone: continue its session in a new one"
+                onClick={() => void resumeAgent(root, task.id)}
+              >
+                <Icon name="terminal" size={14} />
+                Resume
+              </button>
+            )}
             <span className="sb-spacer" />
             <button className="btn small ghost danger" onClick={() => void confirmDelete(root, task)}>
               Delete
             </button>
           </div>
+          {lost && (
+            <div className="tkd-dim">
+              {hostSession
+                ? `This agent runs under tcon-host, not in this app: attach with tmux attach -t ${hostSession}, or open it in the host's web app.`
+                : "This app has no terminal for this agent."}
+            </div>
+          )}
           {task.worktree && task.branch.startsWith("tcon/") && (
             <WorktreeActions root={root} task={task} busy={running} />
           )}
