@@ -47,6 +47,28 @@ them into your other accounts; new sessions that tCon starts also get the rules.
 overwrites a file of yours: if you already have an `Explore.md` agent, yours stays. Unattended agents
 never ask about Opus.
 
+## Role agents
+
+Turn on **Settings → Claude → Role agents** (`claude.eccAgents`, off by default) to install eight
+specialists, adapted from [ECC](https://github.com/affaan-m/ECC) v2.2.3 (MIT), as `tcon-ecc-<name>` agents:
+
+| Card role | Agent | Model |
+| --- | --- | --- |
+| Planner | `tcon-ecc-planner` | Opus |
+| Architect | `tcon-ecc-architect` | Opus |
+| Security | `tcon-ecc-security-reviewer` | Opus |
+| Code review | `tcon-ecc-code-reviewer` | Sonnet |
+| Test first | `tcon-ecc-tdd-guide` | Sonnet |
+| Build errors | `tcon-ecc-build-error-resolver` | Sonnet |
+| End-to-end tests | `tcon-ecc-e2e-runner` | Sonnet |
+| Docs | `tcon-ecc-doc-updater` | Haiku |
+
+Give a card a **Role** in its drawer (or `tcon tasks update T-12 --role security`): the agent working it
+is told to hand that part to the matching specialist. With the agents installed, triage can set roles
+and the review agent asks the code and security reviewers. Turning the setting off removes only tCon's
+files. On a host, set it in the host's `~/.tcon/settings.json` and restart `tcon-host`. Each specialist
+starts with an empty context, so expect more tokens, not fewer.
+
 ## Code graph
 
 A new session often reads through a lot of a project before it starts working. With a code graph,

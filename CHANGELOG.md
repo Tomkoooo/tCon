@@ -9,6 +9,9 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- **Role agents** (Settings → Claude, off by default): eight specialist agents adapted from ECC (MIT), such as
+  security reviewer, test-first and docs. Give a card a **Role** (drawer, or `tcon tasks update ID --role security`)
+  and its agent hands that part of the work to the matching specialist. Some run on Opus and use more tokens.
 - **Run the queue until a goal**: Start queue (desktop and phone) takes an optional "Done when…" text. The queue,
   the review agent and a ship agent run until it is met; cards stay in Review until the ship agent confirms, then
   move to Done. Two ticks, off by default, let the ship agent merge and push, and deploy.

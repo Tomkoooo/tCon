@@ -188,6 +188,11 @@ pub fn registry() -> Vec<Tool> {
             json!({"type": "boolean"}),
         ),
     );
+    let role = || {
+        let mut all: Vec<&str> = crate::tasks::ROLES.iter().map(|r| r.0).collect();
+        all.push("");
+        json!({"type": "string", "enum": all, "description": "Roster agent that does the work (\"\" clears it)"})
+    };
     let ids = ("ids", with("Task ids, e.g. [\"T-12\", \"T-13\"]", strs()));
     let patch_props = vec![
         ("title", s()),
@@ -209,6 +214,7 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         ("branch", s()),
+        ("role", role()),
         (
             "description",
             with("Replaces the description (text above ## Plan)", s()),
@@ -271,6 +277,7 @@ pub fn registry() -> Vec<Tool> {
                     ("status", s()),
                     ("priority", s()),
                     ("labels", strs()),
+                    ("role", role()),
                 ],
                 &["title"],
             ),

@@ -219,6 +219,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Claude hands broad searches and mechanical edits to Haiku agents and asks before using Opus for heavy work, to save tokens. The session's own model doesn't change. On by default: Settings → Claude → Model routing.",
       },
       {
+        title: "Role agents",
+        how: "Settings → Claude → Role agents installs eight specialists (adapted from ECC, MIT). Set a card's Role in its drawer and its agent hands that part of the work to the matching one. Off by default; some run on Opus, so expect more tokens.",
+      },
+      {
         title: "Code graph",
         how: "Project Settings → Code graph: Claude looks code up in a local graph (graphify) instead of reading through the project. Off by default, per project; the same place shows token use with and without it.",
       },
@@ -609,7 +613,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "settings.json",
-        how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, claude.modelRouter, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, projects.folders, claude.accountAutoSwitch, tasks.closeAgentTerminals, agents.usageReserve5h, agents.usageReserveWeekly, agents.usageResumeAfterReset, usage.showWeekly, notifications.claude, notifications.tasks, notifications.whenFocused, notifications.inApp, update.autoCheck, app.launchAtLogin, app.keepRunningInBackground, app.showTrayIcon, tcon.customCss, app.icon.",
+        how: "Keys: workbench.colorTheme, workbench.preferredDarkColorTheme, workbench.preferredLightColorTheme, window.autoDetectColorScheme, workbench.iconTheme, workbench.colorCustomizations, editor.tokenColorCustomizations, workbench.fontSize, editor.fontFamily, editor.fontSize, editor.lineHeight, terminal.integrated.* (fontFamily, fontSize, lineHeight, cursorBlink, cursorStyle, scrollback), claude.model, claude.modelRouter, claude.eccAgents, browser.defaultEngine, browser.chromePath, browser.chromeDebugPort, browser.pinnedApps, projects.folders, claude.accountAutoSwitch, tasks.closeAgentTerminals, agents.usageReserve5h, agents.usageReserveWeekly, agents.usageResumeAfterReset, usage.showWeekly, notifications.claude, notifications.tasks, notifications.whenFocused, notifications.inApp, update.autoCheck, app.launchAtLogin, app.keepRunningInBackground, app.showTrayIcon, tcon.customCss, app.icon.",
         commands: ["tcon.openSettingsJson"],
         action: { label: "Open settings.json", command: "tcon.openSettingsJson" },
       },

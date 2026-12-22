@@ -45,6 +45,7 @@ plan:                   # set by tCon when a plan is approved: plan id, phase, s
 phase:
 stream:
 runner:                 # machine that runs the card: "host" or a machine id (set by tCon, leave as is)
+role:                   # optional specialist, e.g. security (see work.md)
 schedule:               # "window" or "paused": only runs in the board's time window (set by tCon, leave as is)
 ---
 

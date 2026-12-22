@@ -199,6 +199,8 @@ export interface SkillReport {
   appVersion: string;
   statuses: SkillStatus[];
   router: RouterStatus[];
+  /** role agents (`claude.eccAgents`) per config dir */
+  roster: RouterStatus[];
 }
 /** A shared item of an account dir that isn't linked to ~/.claude (src-tauri/src/cli.rs). */
 export interface LinkIssue {

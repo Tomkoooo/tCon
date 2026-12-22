@@ -287,6 +287,12 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
             t.extra.push(("runner".into(), quote(v.trim())));
         }
     }
+    if let Some(v) = patch.role {
+        t.extra.retain(|(k, _)| k != "role");
+        if !v.trim().is_empty() {
+            t.extra.push(("role".into(), quote(v.trim())));
+        }
+    }
     if let Some(v) = patch.branch {
         t.branch = v;
     }

@@ -116,5 +116,19 @@
       "rounds": 1
     },
     "expected": "You are the tCon ship agent, card T-20. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/ship-agent.md and follow it. Worktree /wt/ship on tcon/integration-1 (from main). Land via push to base. Run goal (set by the user): \"merge it\". Cards of this run: none. You MAY merge pull requests and push (never force). You may NOT deploy. Before each of these, check that board_settings_get still shows the goal and the permission. Add the label goal-met only when every part of the goal is verified. Ask for fixes at most 1 times. Card file (not in this worktree): /work/my proj/.tcon/tasks/T-20.md."
+  },
+  {
+    "name": "work, with a role",
+    "kind": "work",
+    "tasks": [
+      {
+        "id": "T-8",
+        "title": "Check the token check",
+        "role": "security",
+        "extra": [["role", "security"]]
+      }
+    ],
+    "root": "/work/my proj",
+    "expected": "Work on tCon task T-8 (\"Check the token check\") with the tcon-tasks skill: read /work/my proj/.tcon/protocol/work.md and follow it. The task file is /work/my proj/.tcon/tasks/T-8.md. Commit message prefix: \"T-8:\". If you need a decision from me, set agent: blocked and ask me here. This card's role is security: use the tcon-ecc-security-reviewer subagent for that part of the work (I authorize spawning it); if it isn't available, do it yourself."
   }
 ]

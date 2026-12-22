@@ -40,8 +40,8 @@ tcon: manage tCon boards, the run queue, plans and agents
 
   tcon tasks list [--status S] [--agent A] [--label L] [--open]
   tcon tasks get ID
-  tcon tasks create TITLE [--description D] [--status S] [--priority P] [--labels a,b]
-  tcon tasks update ID [--title T] [--status S] [--priority P] [--labels a,b] [--depends T-1,T-2] [--agent A] [--log TEXT]
+  tcon tasks create TITLE [--description D] [--status S] [--priority P] [--labels a,b] [--role R]
+  tcon tasks update ID [--title T] [--status S] [--priority P] [--labels a,b] [--depends T-1,T-2] [--agent A] [--role R] [--log TEXT]
   tcon tasks move ID COLUMN [--index N]
   tcon tasks comment ID TEXT...
   tcon tasks delete ID --confirm ID
@@ -172,7 +172,7 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         }
         ["tasks" | "task", "create", ..] => {
             set("title", json!(need(2, "title")?));
-            for k in ["description", "status", "priority"] {
+            for k in ["description", "status", "priority", "role"] {
                 if let Some(v) = opt(k) {
                     set(k, json!(v));
                 }
@@ -190,6 +190,7 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
                 "priority",
                 "agent",
                 "branch",
+                "role",
                 "description",
                 "log",
             ] {

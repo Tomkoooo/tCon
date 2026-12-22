@@ -12,7 +12,7 @@ When you're asked to plan or triage tasks (not to implement them), for each task
    - `Conflicts-with: T-4, T-7` (tasks that change the same component or file; tCon never runs them at the same time)
    When tCon's prompt asks for a plan file (several tasks planned together), write `.tcon/plans/<plan id>.json` as described below in "Plans, streams and the merge order" instead of the `Phase:`, `Conflicts-with:` and `Parallel-safe:` lines; the rest of this list still applies to single tasks.
    When you plan several tasks at once without a plan file, expect several agents working side by side: split the work into phases, split tasks so they rarely touch the same file, and choose the branching per task: independent tasks branch from the base branch, a dependent task from the branch of the task it depends on (tCon does this itself: a task's `Depends:` ids must be card ids, and when those tasks' `tcon/T-n` branches aren't merged yet, the new worktree starts from them so their code is there; merge dependencies first), tasks in the same component one after the other. Also write the overview (phase, task, depends, conflicts, branch base, what runs in parallel) to `.tcon/plans/<date-time>.md`.
-4. Set `priority` and `labels` if they are empty.
+4. Set `priority` and `labels` if they are empty. If `tcon-ecc-planner` is among your subagents, set `role:` when one clearly fits the work (see "Roles" in work.md; leave it out otherwise), and use `tcon-ecc-planner`, or `tcon-ecc-architect` for a design change, for a plan too large to write yourself.
 5. Set `status: todo`, `agent: idle`, and log `Triaged — plan written`.
 
 If a task is too unclear to plan, leave it in `inbox`, set `agent: idle`, and log `Triage — needs info: <question>`.

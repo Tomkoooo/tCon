@@ -35,6 +35,18 @@ const FILES: &[(&str, &str)] = &[
     file!("rules.md"),
 ];
 
+/// A set of files tCon keeps in every Claude config dir; [`super::roster`] is the other one.
+pub(crate) struct Bundle {
+    pub marker: &'static str,
+    /// `agents/<name>` goes to the config dir's agents, anything else to the `tcon-router` skill.
+    pub files: &'static [(&'static str, &'static str)],
+}
+
+const ROUTER: Bundle = Bundle {
+    marker: MARKER,
+    files: FILES,
+};
+
 fn target(config: &Path, name: &str) -> PathBuf {
     if name.starts_with("agents/") {
         config.join(name)
@@ -43,26 +55,30 @@ fn target(config: &Path, name: &str) -> PathBuf {
     }
 }
 
-fn render(body: &str) -> String {
+pub(crate) fn render(body: &str) -> String {
     body.replace("{{version}}", VERSION)
 }
 
 /// Version in a managed file's marker line; `None` = not ours (the user's own file).
-fn marked_version(text: &str) -> Option<&str> {
-    let rest = text.lines().find_map(|l| l.strip_prefix(MARKER))?;
+pub(crate) fn marked_version<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
+    let rest = text.lines().find_map(|l| l.strip_prefix(marker))?;
     rest.split_whitespace().next()
 }
 
 /// `claude.modelRouter` from `~/.tcon/settings.json`; on unless set to `false`.
 pub fn router_enabled(home: &Path) -> bool {
+    flag(home, ROUTER_SETTING).unwrap_or(true)
+}
+
+/// A boolean from `~/.tcon/settings.json`; `None` when it isn't set.
+pub(crate) fn flag(home: &Path, key: &str) -> Option<bool> {
     fs::read_to_string(home.join(".tcon/settings.json"))
         .ok()
         .and_then(|t| {
             let t = crate::jsonc::strip_jsonc(t.trim_start_matches('\u{feff}'));
             serde_json::from_str::<serde_json::Value>(&t).ok()
         })
-        .and_then(|v| v.get(ROUTER_SETTING).and_then(|x| x.as_bool()))
-        .unwrap_or(true)
+        .and_then(|v| v.get(key).and_then(|x| x.as_bool()))
 }
 
 /// What the SessionStart hook adds to a session's context: the routing rules, when the setting is
@@ -94,7 +110,16 @@ pub struct RouterStatus {
 /// when the setting is off). Extra accounts without an `agents` folder get a link to
 /// `~/.claude/agents`, so they share the default account's copy.
 pub fn sync_router(home: &Path, config_dirs: &[String], write: bool) -> Vec<RouterStatus> {
-    let enabled = router_enabled(home);
+    sync_bundle(&ROUTER, router_enabled(home), home, config_dirs, write)
+}
+
+pub(crate) fn sync_bundle(
+    bundle: &Bundle,
+    enabled: bool,
+    home: &Path,
+    config_dirs: &[String],
+    write: bool,
+) -> Vec<RouterStatus> {
     let base = home.join(".claude");
     let mut dirs: Vec<PathBuf> = vec![base.clone()];
     for d in config_dirs {
@@ -115,15 +140,21 @@ pub fn sync_router(home: &Path, config_dirs: &[String], write: bool) -> Vec<Rout
                     error = linked.err().map(|e| e.to_string());
                 }
             }
-            sync_one(&dir, enabled, write, error)
+            sync_one(bundle, &dir, enabled, write, error)
         })
         .collect()
 }
 
-fn sync_one(dir: &Path, enabled: bool, write: bool, mut error: Option<String>) -> RouterStatus {
+fn sync_one(
+    bundle: &Bundle,
+    dir: &Path,
+    enabled: bool,
+    write: bool,
+    mut error: Option<String>,
+) -> RouterStatus {
     let (mut kept, mut missing, mut outdated, mut ours) = (Vec::new(), 0, 0, 0);
     let mut updated = false;
-    for (name, body) in FILES {
+    for (name, body) in bundle.files {
         let path = target(dir, name);
         let want = render(body);
         let current = match fs::read_to_string(&path) {
@@ -135,7 +166,7 @@ fn sync_one(dir: &Path, enabled: bool, write: bool, mut error: Option<String>) -
                 continue;
             }
         };
-        let version = current.as_deref().map(marked_version);
+        let version = current.as_deref().map(|t| marked_version(t, bundle.marker));
         if version == Some(None) {
             kept.push(name.to_string());
             continue;
@@ -257,7 +288,11 @@ mod tests {
     #[test]
     fn resources_are_marked_and_agents_name_a_model() {
         for (name, body) in FILES {
-            assert_eq!(marked_version(&render(body)), Some(VERSION), "{name}");
+            assert_eq!(
+                marked_version(&render(body), MARKER),
+                Some(VERSION),
+                "{name}"
+            );
             if let Some(agent) = name.strip_prefix("agents/") {
                 let agent = agent.trim_end_matches(".md");
                 assert!(body.starts_with(&format!("---\nname: {agent}\n")), "{name}");
