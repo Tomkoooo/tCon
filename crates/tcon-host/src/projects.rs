@@ -17,6 +17,9 @@ pub struct Project {
     /// Registered projects only: `none` (no clone now), `present` or `busy`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checkout: Option<String>,
+    /// Headless host: how the last code update went (`tcon_core::freshen`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<tcon_core::freshen::Freshness>,
 }
 
 /// Where registered (by remote) projects live: their board folders and on-demand clones.
@@ -49,6 +52,7 @@ pub fn list(work: &Path) -> Vec<Project> {
                 root: root.to_string_lossy().into_owned(),
                 remote: None,
                 checkout: None,
+                code: None,
             })
         })
         .collect();
@@ -73,6 +77,7 @@ pub fn list_all(work: &Path, co: &Checkouts) -> Vec<Project> {
                 }
                 .into(),
             ),
+            code: None,
         });
     }
     out
@@ -121,6 +126,7 @@ pub fn from_list(roots: &[String]) -> Vec<Project> {
             root: p.to_string_lossy().into_owned(),
             remote: None,
             checkout: None,
+            code: None,
         })
         .collect();
     out.sort_by_key(|p| p.name.to_lowercase());

@@ -637,6 +637,20 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "code_status",
+            "Is the code on this machine current? Per project folder, from the host's last check: current | updated | skipped (with the reason: uncommitted or unpushed work) | fetch-failed | not-git | no-remote | on-demand.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "code_update",
+            "Fetch this project and fast-forward its checked-out branch now. Never merges, resets or overwrites: with uncommitted or unpushed work it changes nothing and says why.",
+            Write,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "projects_match",
             "Find this project on the host by git remote (not by path). Returns the host's matching projects: folder, name, normalized remote.",
             Read,
@@ -665,6 +679,7 @@ pub fn is_host_tool(name: &str) -> bool {
             | "project_unregister"
             | "checkouts_list"
             | "checkouts_dispose"
+            | "code_status"
     )
 }
 

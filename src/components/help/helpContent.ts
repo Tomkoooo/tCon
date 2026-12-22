@@ -511,7 +511,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Board sync with a host",
-        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts. A new project with a board and a git remote is added to the host by itself. Start on host on a card runs its agent there, and you are notified about the host's agents and when the host stops answering.",
+        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts. A new project with a board and a git remote is added to the host by itself. Start on host on a card runs its agent there, and you are notified about the host's agents and when the host stops answering. The host keeps each project's code current with git (fast-forward only, every 15 minutes and before an agent starts); when it can't (uncommitted or unpushed work, failed fetch, not a git repository) you are notified, and `tcon code` on the host or the phone app's Projects screen says why.",
       },
     ],
   },

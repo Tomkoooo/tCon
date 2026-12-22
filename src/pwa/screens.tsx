@@ -86,6 +86,9 @@ export function Menu() {
 }
 
 // ---------- Projects ----------
+const codeProblem = (c: { state: string; reason: string }) =>
+  c.state === "fetch-failed" || c.state === "not-git" || (c.state === "skipped" && c.reason !== "busy");
+
 export function Projects() {
   const { projects, boards, loading } = usePwa();
   return (
@@ -114,6 +117,7 @@ export function Projects() {
                         <span>{p.checkout === "none" ? "cloned when an agent starts" : "cloned on the host"}</span>
                       </span>
                     ) : null}
+                    {p.code && codeProblem(p.code) ? <span className="meta wrap">⚠ {p.code.message}</span> : null}
                   </span>
                   {b && needsYouCount(b.tasks) > 0 ? <span className="pill warn">{needsYouCount(b.tasks)}</span> : null}
                 </a>

@@ -12,7 +12,7 @@
 //! - [`term`], [`termws`]: terminals in tmux, attached over a WebSocket; answering agents.
 //! - [`watch`]: live terminal output of the agents whose card a client has open.
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,6 +54,7 @@ use events::{Bus, Watchers};
 use runner::{BusSink, Runner};
 use tcon_core::agent::pump::{self, PumpReport};
 use tcon_core::agent::window::{self, Closer};
+use tcon_core::freshen::{Freshness, Store};
 
 /// How often watched agents' terminals are tailed for `agent.output`.
 pub const OUTPUT_EVERY: Duration = Duration::from_secs(1);
@@ -191,7 +192,44 @@ impl AppState {
     pub fn projects(&self) -> Vec<projects::Project> {
         match &self.desktop {
             Some(d) => projects::from_list(&d.projects()),
-            None => projects::list_all(&self.work, &self.checkouts),
+            None => {
+                let mut list = projects::list_all(&self.work, &self.checkouts);
+                let mut code = Store::default_for(&self.home).load();
+                for p in &mut list {
+                    p.code = code.remove(&p.root);
+                }
+                list
+            }
+        }
+    }
+
+    /// Check one project's code now: fetch and fast-forward, or (registered and not cloned)
+    /// see that the remote answers. Never in the desktop app: those folders are the user's.
+    pub fn check_code(&self, root: &str) -> Option<Freshness> {
+        if self.desktop.is_some() {
+            return None;
+        }
+        let dir = Path::new(root);
+        let registered = self.checkouts.repo_of(root);
+        let f = match &registered {
+            Some(repo) if !dir.join(".git").exists() => {
+                tcon_core::freshen::probe(root, &repo.remote)
+            }
+            _ => tcon_core::freshen::freshen(dir, tcon_core::freshen::may_update(root)),
+        };
+        self.runner.record_code(&f);
+        Some(f)
+    }
+
+    /// The periodic check of every project (`--fetch-every`).
+    pub fn sweep_code(&self) {
+        if self.desktop.is_some() {
+            return;
+        }
+        let roots: Vec<String> = self.projects().into_iter().map(|p| p.root).collect();
+        Store::default_for(&self.home).retain(&roots);
+        for root in roots {
+            self.check_code(&root);
         }
     }
 

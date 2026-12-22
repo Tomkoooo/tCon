@@ -29,6 +29,26 @@ collect old checkouts, `node_modules` or `target/`. Work that isn't pushed is ne
 `tcon checkouts` says why. The task board stays on the server next to the (absent) clone. See
 [host API](host-api.md#projects-by-git-remote-docssyncmd).
 
+### Keeping the host's code current
+
+Cards travel by board sync, code travels by git. A `tcon-host` server fetches every project's `origin` every 15 minutes
+(`--fetch-every`, `off` to disable) and again before an agent starts, then **fast-forwards** the checked-out branch.
+It never merges, rebases, resets or stashes. A project is left exactly as it is, and you get one notification
+("code not updated") with the reason, when:
+
+- it has uncommitted changes to tracked files (the board in `.tcon/` doesn't count);
+- it has local commits the remote doesn't, or its branch isn't on the remote, or no branch is checked out;
+- a file git doesn't track is in the way of the update;
+- the fetch fails (login, network), or the folder isn't a git repository.
+
+An agent still starts, on the code that is there, and its card's log says the code is not current. While an agent works
+directly in a project folder (board setting `isolation` other than `worktree`), the folder is fetched but not changed.
+For a registered project that has no clone at the moment, the periodic check asks the remote whether the host can reach
+it, so a login problem shows before an agent needs the code.
+
+See the state with `tcon code` on the host (`code_status`), `tcon code update` (`code_update`) to try again now, or the
+phone app's Projects screen.
+
 ## Board sync with a host
 
 A local tCon and a `tcon-host` keep the same task boards without manual copying, in both directions.

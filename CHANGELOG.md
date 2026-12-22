@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- The host keeps your projects' code current: it fetches them every 15 minutes (`--fetch-every`) and before an agent
+  starts, and fast-forwards them. Uncommitted or unpushed work is never touched; you get a notification when a project
+  can't be updated or fetched, and `tcon code` on the host and the phone app's Projects screen say why.
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added

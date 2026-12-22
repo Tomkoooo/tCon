@@ -18,6 +18,7 @@ pub mod agent_worktree;
 pub mod ansi;
 pub mod checkout;
 pub mod env;
+pub mod freshen;
 pub mod fsutil;
 pub mod graphify;
 pub mod jobs;
