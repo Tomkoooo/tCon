@@ -453,6 +453,13 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "review_status",
+            "Where the review process stands: one line for the board and one per card in review (waiting for merge, waiting for fixes, held by another review card, what the final review waits for).",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "review_start",
             "Start a review run: the review agent takes every Review card, sends failures back to Todo and keeps going until each is Done. stop=true ends the run.",
             Agents,

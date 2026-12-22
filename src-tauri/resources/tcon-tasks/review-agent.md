@@ -1,5 +1,7 @@
 # Review agent
 
+**Where the review stands:** `tcon review status` (tool `review_status`) gives one line for the board and one per card: waiting for merge, waiting for fixes, held by another review card, or which tasks the final review waits for. Auto mode and review runs do one final review: it starts once no task is queued or being worked on (blocked, failed and idle cards are left out), and its card is titled `Final review: …` at the top of In Progress. A review card with `agent: waiting` and a `pr:` key waits for the merge; without `pr:` it waits for the fix tasks in `depends:`.
+
 When a board has the review agent on (setting `reviewMode`) or a review run is active (`reviewRun`, the "Start review" button or `review_start`), tCon integrates tasks that reached Review with their own `tcon/T-n` branch. tCon creates the integration worktree `tcon/integration-<ts>` with the task branches merged, and a card labelled `review-agent` (description lines: `Tasks:`, `Integration branch:`, `Base:`, `Worktree:`). If your prompt says you are the review agent for such a card:
 
 1. Work only in the integration worktree. For each task, read its task file and check the change against what it asks for, not only the diff. Run the project's checks (tests, typecheck, linter, build). Try the behavior where you can (run the program, call the API, open the page). Add tests for the expected behavior and its edge cases where the project has tests, and commit them in the integration worktree. Record what you ran under the card's `## Verification`.

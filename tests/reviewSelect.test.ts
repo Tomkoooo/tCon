@@ -8,6 +8,9 @@ import {
   reviewCandidates,
   reviewCapped,
   reviewRound,
+  reviewStage,
+  reviewSummary,
+  reviewWaitsFor,
   shipReady,
 } from "../src/tasks/reviewSelect.ts";
 import type { BoardState, Task } from "../src/tasks/types.ts";
@@ -113,4 +116,48 @@ test("the ship agent waits until nothing is in progress, in review or being work
   assert.equal(shipReady(board([done, task("T-2")])), false);
   assert.equal(shipReady(board([done, task("T-2", { status: "todo", agent: "queued" })])), false);
   assert.equal(shipReady(board([done, card("T-9", ["T-1"])])), false);
+});
+
+const auto = (tasks: Task[], over: object = {}) =>
+  ({
+    tasks,
+    board: { settings: { reviewRounds: 3, reviewMode: "auto", ...over } },
+  }) as unknown as BoardState;
+
+test("the final review waits for queued and running tasks, not for stuck ones", () => {
+  const b = auto([
+    task("T-1"),
+    task("T-2", { status: "in-progress", agent: "running" }),
+    task("T-3", { status: "todo", agent: "queued" }),
+    task("T-4", { status: "in-progress", agent: "blocked" }),
+    task("T-5", { status: "todo", agent: "queued", extra: [["schedule", "window"]] }),
+  ]);
+  assert.deepEqual(reviewWaitsFor(b), ["T-2", "T-3"]);
+  assert.equal(reviewStage(b, b.tasks[0]), "Final review starts when T-2 and T-3 finish");
+  assert.equal(reviewSummary(b), "Final review starts when T-2 and T-3 finish. Left out: T-4 (blocked)");
+});
+
+test("an open pull request reads as waiting for merge and names what it holds", () => {
+  const b = auto([
+    task("T-1"),
+    task("T-3"),
+    card("T-9", ["T-1"], { status: "review", agent: "waiting", extra: [["pr", "https://github.com/x/y/pull/7"]] }),
+  ]);
+  assert.equal(reviewStage(b, b.tasks[0]), "In PR #7 (T-9), waiting for merge");
+  assert.equal(reviewStage(b, b.tasks[1]), "Held until T-9 closes (Waiting for PR #7 to merge)");
+  assert.equal(reviewStage(b, b.tasks[2]), "Waiting for PR #7 to merge");
+  assert.equal(reviewSummary(b), "T-9: Waiting for PR #7 to merge. The next review waits for it");
+});
+
+test("each other stage says why a Review card waits", () => {
+  const stage = (b: BoardState) => reviewStage(b, b.tasks[0]);
+  const waiting = card("T-9", ["T-1"], { agent: "waiting", depends: ["T-4"] });
+  assert.equal(stage(auto([task("T-1"), waiting])), "T-9: Waiting for fixes (T-4)");
+  assert.equal(stage(auto([task("T-1"), card("T-9", ["T-1"])])), "In review by T-9");
+  assert.match(stage(auto([task("T-1", { branch: "main" })])), /No tcon\/ branch/);
+  assert.match(stage(auto([task("T-1")], { reviewMode: "manual" })), /Integrate it/);
+  assert.equal(stage(auto([task("T-1")], { reviewMode: "off" })), "Review agent is off");
+  assert.equal(stage(auto([task("T-1")], { paused: true })), "Review is paused with the board");
+  const old = card("T-9", ["T-1"], { status: "done" });
+  assert.match(stage(auto([task("T-1"), old], { reviewRounds: 1 })), /limit reached/);
 });

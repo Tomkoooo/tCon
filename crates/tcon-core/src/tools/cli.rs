@@ -303,6 +303,7 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("settings", Value::Object(m));
             "board_settings_set"
         }
+        ["review"] | ["review", "status"] => "review_status",
         ["review", "start"] => "review_start",
         ["review", "stop"] => {
             set("stop", json!(true));

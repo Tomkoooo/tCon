@@ -400,6 +400,21 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             let board = tasks::save_settings(&root, next).map_err(fail)?;
             serde_json::to_value(board.settings).map_err(|e| fail(e.to_string()))
         }
+        "review_status" => {
+            use crate::agent::review_stage::{review_stage, review_summary};
+            let state = tasks::load(&root);
+            let cards: Vec<Value> = state
+                .tasks
+                .iter()
+                .filter_map(|t| {
+                    let stage = review_stage(&state, t);
+                    (!stage.is_empty()).then(|| {
+                        json!({"id": t.id, "title": t.title, "status": t.status, "stage": stage})
+                    })
+                })
+                .collect();
+            Ok(json!({"summary": review_summary(&state), "cards": cards}))
+        }
         "review_start" | "ship_start" => {
             let on = args["stop"].as_bool() != Some(true);
             let mut s = tasks::load(&root).board.settings;

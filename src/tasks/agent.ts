@@ -3,7 +3,7 @@
 // updates status/agent/log per the tCon task protocol (.tcon/PROTOCOL.md = the tcon-tasks skill),
 // and the app mirrors the pane's live OSC status (working / needs you / done) onto the card.
 import { projectModel } from "../claudeModel";
-import { agentWords } from "./agentStatus";
+import { agentWords, cardWords } from "./agentStatus";
 import { api } from "../api";
 import { findPane, useWorkspace } from "../store/workspace";
 import { paneIds } from "../store/layout";
@@ -126,7 +126,10 @@ export function agentView(task: Task, pane: PaneStatus | undefined, alive: boole
       return { kind: "detached", label: "Planner ended", title: "The planning agent's terminal is gone" };
     return w("planning");
   }
-  if (a === "waiting") return w("queued", "waiting");
+  if (a === "waiting") {
+    const words = cardWords(task);
+    return { kind: "queued", label: words.label, title: words.title };
+  }
   if (a === "done") return w("done");
   if (a === "running") {
     if (!task.paneId) return w("working", "running", "A Claude session outside tCon is working on this");

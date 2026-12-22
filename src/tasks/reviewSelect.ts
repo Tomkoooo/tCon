@@ -1,7 +1,8 @@
 // Review agent: which Review tasks may be integrated, as pure functions (no stores, no I/O) so
 // they can be unit tested. The runtime lives in review.ts.
 import type { BoardState, Task } from "./types";
-import { taskStreamKey } from "./landingLogic.ts";
+import { prOf, taskStreamKey } from "./landingLogic.ts";
+import { scheduleOf } from "./scheduled.ts";
 
 export const REVIEW_LABEL = "review-agent";
 export const VERIFIED_LABEL = "verified";
@@ -107,6 +108,105 @@ export const shipReady = (state: BoardState) =>
   !openReviewCard(state) &&
   !workPending(state) &&
   !state.tasks.some((t) => !isReviewCard(t) && (t.status === "in-progress" || t.status === "review"));
+
+/** Tasks the one final review waits for: queued or being worked on. Blocked, failed and idle
+ *  cards don't hold it back, nor do queued cards that only run in the board's time window. */
+export const reviewWaitsFor = (state: BoardState): string[] =>
+  state.tasks
+    .filter(
+      (t) =>
+        !isReviewCard(t) &&
+        t.status !== "done" &&
+        PENDING.includes(t.agent) &&
+        !(t.agent === "queued" && scheduleOf(t)),
+    )
+    .map((t) => t.id);
+
+// ---------------- where the review stands, in words ----------------
+// Mirrored in crates/tcon-core/src/agent/review_stage.rs (the `review_status` tool).
+
+const prName = (url: string) => {
+  const n = /\/pull\/(\d+)/.exec(url)?.[1];
+  return n ? `PR #${n}` : "the pull request";
+};
+
+const list = (ids: string[]) => {
+  if (ids.length > 3) return `${ids.slice(0, 3).join(", ")} and ${ids.length - 3} more`;
+  return ids.length > 1 ? `${ids.slice(0, -1).join(", ")} and ${ids[ids.length - 1]}` : (ids[0] ?? "");
+};
+
+const finalWhen = (waits: string[]) =>
+  waits.length
+    ? `Final review starts when ${list(waits)} ${waits.length === 1 ? "finishes" : "finish"}`
+    : "Final review starts shortly";
+
+/** A review (or ship) card's own stage. */
+function cardStage(card: Task): string {
+  const pr = prOf(card);
+  if (pr) return `Waiting for ${prName(pr)} to merge`;
+  if (card.agent === "failed") return "Failed: move it to Done so its tasks can be reviewed again";
+  if (card.agent === "blocked") return "Needs your answer";
+  if (card.agent === "waiting") return `Waiting for fixes (${list(card.depends)})`;
+  if (card.agent === "interrupted") return "Interrupted: resume it to continue";
+  if (card.agent === "limited") return "Paused by a usage limit";
+  if (isVerified(card) && card.agent === "done") return "Verified, landing";
+  const ids = parseReviewInfo(card).tasks;
+  return ids.length ? `Reviewing ${list(ids)}` : "Reviewing";
+}
+
+/** One line for a card: what the review process is doing with it. "" when there is nothing to say. */
+export function reviewStage(state: BoardState, t: Task): string {
+  if (t.status === "done") return "";
+  if (isReviewCard(t)) return cardStage(t);
+  if (t.status !== "review") return "";
+  const mine = state.tasks.find(
+    (c) =>
+      isReviewCard(c) && c.status !== "done" && (parseReviewInfo(c).tasks.includes(t.id) || c.depends.includes(t.id)),
+  );
+  if (mine) {
+    const pr = prOf(mine);
+    if (pr) return `In ${prName(pr)} (${mine.id}), waiting for merge`;
+    const busy = ["running", "queued"].includes(mine.agent) && !isVerified(mine);
+    return busy ? `In review by ${mine.id}` : `${mine.id}: ${cardStage(mine)}`;
+  }
+  if (prOf(t)) return `In ${prName(prOf(t))}, waiting for merge`;
+  if (t.agent !== "done") return "";
+  if (!isWorkBranch(t.branch)) return "No tcon/ branch: the review agent doesn't pick it up";
+  const key = taskStreamKey(t);
+  const unfinished = key
+    ? state.tasks
+        .filter(
+          (x) => taskStreamKey(x) === key && x.status !== "done" && !(x.status === "review" && x.agent === "done"),
+        )
+        .map((x) => x.id)
+    : [];
+  if (unfinished.length) return `Waits for ${list(unfinished)} of its stream to finish`;
+  const s = state.board.settings;
+  const h = reviewHistory(state).get(t.id);
+  if (h?.verified) return "Already verified by a review: use Integrate to review it again";
+  if (h && h.cards >= s.reviewRounds) return `Review limit reached (${h.cards}×): use Integrate to try again`;
+  if (s.reviewMode !== "auto" && !s.reviewRun)
+    return s.reviewMode === "off" ? "Review agent is off" : "Not reviewed automatically: Integrate it or Start review";
+  if (s.paused) return "Review is paused with the board";
+  const other = state.tasks.find((c) => isReviewCard(c) && c.status !== "done" && c.agent !== "failed");
+  if (other) return `Held until ${other.id} closes (${cardStage(other)})`;
+  return finalWhen(reviewWaitsFor(state));
+}
+
+/** One line for the whole board (top of the Review column). */
+export function reviewSummary(state: BoardState): string {
+  const s = state.board.settings;
+  const open = state.tasks.find((c) => isReviewCard(c) && c.status !== "done" && c.agent !== "failed");
+  const due = reviewCandidates(state, { auto: true });
+  const auto = s.reviewMode === "auto" || s.reviewRun;
+  if (open) return `${open.id}: ${cardStage(open)}${auto && due.length ? ". The next review waits for it" : ""}`;
+  if (!auto || !due.length) return "";
+  if (s.paused) return "Review is paused with the board";
+  const out = state.tasks
+    .filter((t) => !isReviewCard(t) && t.status !== "done" && (t.agent === "blocked" || t.agent === "failed"))
+    .map((t) => `${t.id} (${t.agent})`);
+  return `${finalWhen(reviewWaitsFor(state))}${out.length ? `. Left out: ${list(out)}` : ""}`;
+}
 
 /** `gh pr view --json state` output → "open" | "merged" | "closed" | null (unknown). */
 export function prState(raw: string): "open" | "merged" | "closed" | null {

@@ -87,6 +87,7 @@ by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never a
 | `agent_start` / `agent_stop` / `agent_resume` | agents | app | control one task's agent |
 | `agent_status` | read | file | tasks with an active agent |
 | `board_settings_get` / `board_settings_set` | read / write | file | run mode, max agents, isolation, review mode, the time window of scheduled cards (`scheduleStart`, `scheduleEnd`, `scheduleDays`, `scheduleGraceMin`)… |
+| `review_status` | read | file | where the review stands: a line for the board and per card (waiting for merge or fixes, held by another review card, what the final review waits for); `tcon review status` |
 | `review_start` / `ship_start` | agents | file | start or stop a review run; request or withdraw the ship agent (`tcon review start`, `tcon ship`) |
 | `worktrees_list` / `worktrees_clean` | read / agents | file | tCon worktrees and branches; clean merged ones |
 | `jobs_status` | read | file | heavy-job slots: who runs a build or test, who waits (`tcon job -- <cmd>` takes a slot) |
@@ -142,6 +143,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Open Agent Terminal / Agent Chat, tail an agent's output | UI only: they focus a terminal in the window |
 | Terminals, new Claude session, Allow / Deny and follow-ups from the phone app (host) | `tcon-host` commands `term_open`, `term_list`, `term_close`, `term_send`, `agent_prompt`, `agent_answer` (`docs/host-api.md` "Terminals"). Not in the desktop registry: the desktop has real terminals, the host has none of its own, so agents on a host call the host API |
 | Live agent output on a phone card (host `agent_watch`) | UI only: a screen refresh feed; agents read the same text with `tcon-host`'s `agent_tail` |
+| Review stage lines (Review column header, cards, drawer) | `review_status` |
 | Start review / Ship (Review and Done column headers) | `review_start`, `ship_start`; review rounds and Ship after review are `board_settings_set` |
 | Land / merge / pull request of a finished task, Integrate with selected cards | UI only for now: they run git and pull-request operations that need a confirmation in the window |
 | Import Notes as Tasks | UI only: the agent writes tasks directly with `tasks_create` |

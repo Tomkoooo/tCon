@@ -12,6 +12,7 @@ import { onBoardLoaded, taskById, useTasks } from "./store";
 import { removeTaskWorktree } from "./worktree";
 import { prOf } from "./landingLogic";
 import { notifyTask } from "../notify";
+import { isRemotePath } from "../remote/paths";
 import type { BoardSettings, BoardState, Task } from "./types";
 import {
   FIX_LABEL,
@@ -27,6 +28,7 @@ import {
   reviewCandidates,
   reviewCapped,
   reviewRound,
+  reviewWaitsFor,
   shipReady,
   workPending,
   type ReviewInfo,
@@ -81,7 +83,7 @@ export function buildReviewPrompt(
 const starting = new Set<string>();
 
 /** Integrate the given Review tasks and start a review agent on the result. */
-export async function startReview(root: string, ids: string[]): Promise<boolean> {
+export async function startReview(root: string, ids: string[], final = false): Promise<boolean> {
   root = trim(root);
   if (starting.has(root)) return false;
   starting.add(root);
@@ -118,9 +120,11 @@ export async function startReview(root: string, ids: string[]): Promise<boolean>
       `Merged: ${merged.map((t) => t.branch).join(", ") || "none"}`,
       ...(info.conflicts.length ? [`Conflicts: ${info.conflicts.map(([b]) => b).join(", ")}`] : []),
     ];
-    const title = `Review: integrate ${tasks.map((t) => t.id).join(", ")}`;
+    const title = `${final ? "Final review" : "Review: integrate"}${final ? ":" : ""} ${tasks.map((t) => t.id).join(", ")}`;
     const card = await useTasks.getState().create(root, title, lines.join("\n"), "in-progress");
     if (!card) return false;
+    // Top of In Progress, where the running review is looked for.
+    await useTasks.getState().move(root, card.id, "in-progress", 0);
     await useTasks
       .getState()
       .update(root, card.id, { labels: [REVIEW_LABEL], worktree: info.path, branch: info.branch, priority: "high" });
@@ -313,6 +317,8 @@ function driveReview(root: string, prev: BoardState | null | undefined, next: Bo
     if (s.reviewRun && !workPending(next)) void useTasks.getState().saveSettings(root, { reviewRun: false });
     return;
   }
+  // One final review: nothing starts while tasks are still queued or being worked on.
+  if (reviewWaitsFor(next).length) return void window.clearTimeout(autoTimers.get(root));
   // A short pause so tasks finishing together share one integration; none for "Start review".
   const delay = s.reviewRun && !prev?.board.settings.reviewRun ? 0 : 20000;
   window.clearTimeout(autoTimers.get(root));
@@ -320,10 +326,10 @@ function driveReview(root: string, prev: BoardState | null | undefined, next: Bo
     root,
     window.setTimeout(() => {
       const st = useTasks.getState().boards[root]?.state;
-      if (!st || openReviewCard(st)) return;
+      if (!st || openReviewCard(st) || reviewWaitsFor(st).length) return;
       if (st.board.settings.reviewMode !== "auto" && !st.board.settings.reviewRun) return;
       const ids = reviewCandidates(st, { auto: true }).map((t) => t.id);
-      if (ids.length) void startReview(root, ids);
+      if (ids.length) void startReview(root, ids, true);
     }, delay),
   );
 }
@@ -334,7 +340,8 @@ export function installReviewRuntime(): () => void {
   if (installed) return () => {};
   installed = true;
   const off = onBoardLoaded((root, prev, next) => {
-    if (!projectForRoot(root)) return;
+    // A host drives the review of its own projects.
+    if (!projectForRoot(root) || isRemotePath(root)) return;
     const s = next.board.settings;
     if (prev) queueFixes(root, prev, next);
     void wakeWaiting(root, next);
