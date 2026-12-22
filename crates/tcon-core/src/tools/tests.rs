@@ -286,8 +286,20 @@ fn cli_recognises_its_commands() {
     assert!(cli::is_cli(&a("tasks list")));
     assert!(cli::is_cli(&a("graphify on")));
     assert!(cli::is_cli(&a("--version")));
-    assert!(!cli::is_cli(&a("")) && !cli::is_cli(&[]));
-    assert!(!cli::is_cli(&a("/some/folder")));
+    // Unknown commands and leading options must not start a second app (T-134).
+    for cmd in [
+        "review --help",
+        "review start",
+        "--json tasks list",
+        "--root /x tasks list",
+        "nonsense",
+    ] {
+        assert!(cli::is_cli(&a(cmd)), "{cmd}");
+    }
+    assert!(!cli::is_cli(&[]));
+    for launch in ["--autostart", "--hidden", "-psn_0_12345"] {
+        assert!(!cli::is_cli(&a(launch)), "{launch}");
+    }
 }
 
 #[test]
@@ -338,6 +350,18 @@ mod socket {
     }
 
     #[test]
+    fn serve_replaces_a_stale_socket() {
+        let dir = run_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        // Dropping a listener leaves its file behind, as a killed app does.
+        drop(std::os::unix::net::UnixListener::bind(dir.join("tcon.sock")).unwrap());
+        let server = ipc::serve(&dir, Arc::new(|_, _| Ok(json!(1)))).unwrap();
+        assert!(ipc::call(&dir, "queue_get", &json!({"root": "/x"})).is_ok());
+        drop(server);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn socket_checks_the_token_and_the_allowlist() {
         let dir = run_dir();
         let handler: ipc::Handler = Arc::new(|tool, args| Ok(json!({"tool": tool, "args": args})));
@@ -375,6 +399,12 @@ mod socket {
         let v: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(v["ok"], false);
         assert_eq!(v["error"]["kind"], "unauthorized");
+
+        // A second app leaves the live socket and token alone.
+        let token = std::fs::read_to_string(dir.join("token")).unwrap();
+        assert!(ipc::serve(&dir, Arc::new(|_, _| Ok(json!(null)))).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("token")).unwrap(), token);
+        assert!(ipc::call(&dir, "queue_get", &json!({"root": "/x"})).is_ok());
 
         drop(server);
         assert!(!dir.join("tcon.sock").exists() && !dir.join("token").exists());

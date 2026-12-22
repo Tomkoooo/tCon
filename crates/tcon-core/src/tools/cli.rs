@@ -9,29 +9,6 @@ use serde_json::{Value, json};
 
 use super::{ToolError, registry};
 
-const COMMANDS: &[&str] = &[
-    "tasks",
-    "task",
-    "dashboard",
-    "queue",
-    "plan",
-    "agent",
-    "settings",
-    "worktrees",
-    "job",
-    "notify",
-    "projects",
-    "checkouts",
-    "skill",
-    "graphify",
-    "sync",
-    "tools",
-    "doctor",
-    "call",
-    "mcp",
-    "help",
-];
-
 pub const USAGE: &str = "\
 tcon: manage tCon boards, the run queue, plans and agents
 
@@ -51,6 +28,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
   tcon settings get | set KEY=VALUE...
+  tcon review start|stop   tcon ship [start|stop]
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
   tcon job status                          who holds the slots and who waits
@@ -70,11 +48,13 @@ Options: --root PATH (default: the project of the current directory), --json (ma
 Queue, plan and agent commands need the tCon app to be running; task and settings commands also work without it.
 ";
 
-/// Is this argument list meant for the CLI (as opposed to a normal app launch)?
+/// Is this argument list meant for the CLI (as opposed to a normal app launch)? The app is
+/// launched with no arguments, its own flags, or macOS's `-psn_…`; anything else is a command,
+/// so a mistyped one fails instead of opening a second window.
 pub fn is_cli(args: &[String]) -> bool {
-    args.first().is_some_and(|a| {
-        COMMANDS.contains(&a.as_str()) || ["--help", "-h", "--version", "-V"].contains(&a.as_str())
-    })
+    !args
+        .iter()
+        .all(|a| a == "--autostart" || a == "--hidden" || a.starts_with("-psn_"))
 }
 
 struct Parsed {
@@ -513,9 +493,12 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         return 0;
     }
     // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
-    if first == "job" && args.get(1).is_some_and(|a| a != "status") {
+    if first == "job"
+        && let Some(i) = args.iter().position(|a| a == "job")
+        && args.get(i + 1).is_some_and(|a| a != "status")
+    {
         let home = dirs::home_dir().unwrap_or_default();
-        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
+        return crate::jobs::run_cli(&args[i + 1..], cwd, out, err, &home);
     }
     match first {
         "mcp" => {

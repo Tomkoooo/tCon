@@ -58,6 +58,14 @@ pub fn serve(dir: &Path, handler: Handler) -> std::io::Result<Server> {
         .mode(0o700)
         .create(dir)?;
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    let sock = dir.join("tcon.sock");
+    // Another tCon is serving: leave its socket and token alone. A dead app's socket refuses.
+    if UnixStream::connect(&sock).is_ok() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "another tCon is already listening",
+        ));
+    }
     let token = random_token()?;
     let token_path = dir.join("token");
     let _ = fs::remove_file(&token_path);
@@ -67,7 +75,6 @@ pub fn serve(dir: &Path, handler: Handler) -> std::io::Result<Server> {
         .mode(0o600)
         .open(&token_path)?
         .write_all(token.as_bytes())?;
-    let sock = dir.join("tcon.sock");
     let _ = fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock)?;
     fs::set_permissions(&sock, fs::Permissions::from_mode(0o600))?;

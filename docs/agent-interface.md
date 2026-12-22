@@ -23,7 +23,8 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
   `claude mcp add --scope user tcon -- ~/.local/bin/tcon mcp` for the default account and for
   every account in tCon (with `CLAUDE_CONFIG_DIR` set) and shows the result per account.
 - The command is the app's own binary: with arguments it runs as the CLI and exits without
-  opening a window. Run it again after moving the app.
+  opening a window (an unknown command exits 2). Run it again after moving the app. Without
+  arguments it starts the app; if tCon is already running, its window is shown instead.
 - Human output by default, `--json` for agents. `--root PATH` picks the project; otherwise it
   is the folder above the current directory with `.tcon/` (or the git top level).
 - Exit codes: 0 ok, 1 the tool failed, 2 bad usage, 3 the tool needs the tCon app.

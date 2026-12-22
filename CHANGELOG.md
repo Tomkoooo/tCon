@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- A second tCon window no longer opens at random while agents are working: an unknown or mistyped `tcon`
+  command now prints an error, and starting tCon again shows the window that is already running. A second
+  copy also no longer cuts the first one off from `tcon` commands.
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
