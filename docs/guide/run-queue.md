@@ -22,6 +22,18 @@ Choose one:
 - **Ask**: tCon asks whether to start an agent.
 - **Queue**: tCon queues the task.
 
+## Run until a goal
+
+**Start queue** (or **Run to a goal…** while the queue runs; the phone app has it too) takes an optional "Done when…" text. With one, tCon also starts a [review run](tasks-and-agents.md#review-and-ship) and asks for the ship agent:
+
+- Landed cards stay in Review. When nothing is left to work on or review, the ship agent checks the result against your text and follows GitHub. Once it confirms, the cards move to Done.
+- Two ticks, both off by default, say what the ship agent may do: **merge pull requests and push** (never forced), and **deploy** the way your text says.
+- If something is unmet, it asks for fix tasks and tries again, up to **Review rounds**. Then it blocks and notifies you.
+- **Stop after this one** (or cancelling the review run or ship request) ends the run and takes the permissions back. A usage-limit pause doesn't.
+- Only you can set the goal and the ticks; agents can read them.
+
+The ticks are instructions to the agent, backed by tCon's tools; they are not a sandbox around it. On a headless host, tCon doesn't watch pull requests you merge yourself: tick merge, or set **Land verified work** to **Push to base**.
+
 ## Run mode and limit
 
 - **Rolling**: start the next task as soon as one finishes.

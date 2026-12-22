@@ -8,6 +8,7 @@ import { busyBranches, formatKb, groupByPr, landingOrder, prAction } from "./lan
 import { notifyTask } from "../notify";
 import { useTheming } from "../theming/store";
 import type { Task, TaskPatch } from "./types";
+import { isGoalRun } from "./goalLogic";
 import { isRemotePath } from "../remote/paths";
 
 export const AUTO_CLEANUP_SETTING = "tasks.autoCleanup";
@@ -78,6 +79,23 @@ async function landMerged(root: string, url: string, head: string, cards: Task[]
         continue;
       }
     }
+    // A goal run keeps the tasks in Review until its ship agent confirms the criteria.
+    const settings = useTasks.getState().boards[root]?.state?.board.settings;
+    if (settings && isGoalRun(settings) && !c.labels.includes("review-agent")) {
+      await useTasks.getState().update(
+        root,
+        c.id,
+        defined({
+          landed: url,
+          pr: "",
+          agent: c.agent === "waiting" || c.agent === "blocked" ? "done" : undefined,
+          worktree: c.branch.startsWith("tcon/") ? "" : undefined,
+          log: `Pull request merged — ${url}${cleaned ? `. ${cleaned}` : ""}`,
+        }),
+      );
+      done.push(c.id);
+      continue;
+    }
     await useTasks.getState().update(
       root,
       c.id,
@@ -91,8 +109,8 @@ async function landMerged(root: string, url: string, head: string, cards: Task[]
     done.push(c.id);
   }
   const name = projectForRoot(root)?.name ?? root;
-  note(`Pull request merged: ${done.join(", ") || "nothing"} done. ${sync}`);
-  void notifyTask("prMerged", `${name} · pull request merged`, `${done.join(", ")} moved to Done and cleaned up.`, {
+  note(`Pull request merged: ${done.join(", ") || "nothing"}. ${sync}`);
+  void notifyTask("prMerged", `${name} · pull request merged`, `${done.join(", ")} landed and cleaned up.`, {
     root,
   });
 }
@@ -113,7 +131,8 @@ export async function cleanMerged(root: string, opts: { quiet?: boolean } = {}):
     // A stream's cards share one branch: all of them are closed.
     for (const t of (useTasks.getState().boards[root]?.state?.tasks ?? []).filter((x) => x.branch === b)) {
       // Only cards with recorded commits move to Done: a branch without commits is "merged" too.
-      const close = t.status === "review" && t.commits.length > 0;
+      // A goal run's ship agent closes its cards.
+      const close = !isGoalRun(state.board.settings) && t.status === "review" && t.commits.length > 0;
       await useTasks.getState().update(
         root,
         t.id,

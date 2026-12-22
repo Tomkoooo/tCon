@@ -1,6 +1,7 @@
 // Run queue panel (board header): auto-pickup, run mode and agent limits, the queue itself
 // (drag to reorder, add or remove tasks) with why each task waits, a preview of the start
 // groups, and Stop / Resume.
+import { GoalDialog } from "./GoalDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLOSE_AGENT_TERMINALS_SETTING,
@@ -118,6 +119,7 @@ export function RunQueuePanel({
   /** Closed by a click elsewhere: the clicked element keeps the focus. */
   onDismiss(): void;
 }) {
+  const [askGoal, setAskGoal] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -555,6 +557,15 @@ export function RunQueuePanel({
           </div>
         )}
 
+        {s.runGoal && (
+          <div className="tkq-warn">
+            Running until: {s.runGoal}
+            <br />
+            The ship agent {s.runMayMerge ? "may" : "may not"} merge and push, and {s.runMayDeploy ? "may" : "may not"}{" "}
+            deploy. “Stop after this one” ends the run.
+          </div>
+        )}
+
         {parallel && (
           <div className="tkq-warn">
             Several agents share one working tree and branch, so their changes and commits can mix. Plan the tasks
@@ -701,13 +712,18 @@ export function RunQueuePanel({
           </span>
         ) : (
           <>
+            {!paused && !s.runGoal && (
+              <button className="btn small ghost" onClick={() => setAskGoal(true)} title="Start with end criteria">
+                Run to a goal…
+              </button>
+            )}
             {running > 0 && (
               <button className="btn small ghost" onClick={() => setConfirmStop(true)}>
                 Stop all now
               </button>
             )}
             {paused ? (
-              <button className="btn small primary" onClick={() => void resumeQueue(root)}>
+              <button className="btn small primary" onClick={() => setAskGoal(true)}>
                 <Icon name="play" size={12} />
                 Start queue
               </button>
@@ -720,6 +736,7 @@ export function RunQueuePanel({
           </>
         )}
       </div>
+      {askGoal && <GoalDialog root={root} isolated={s.isolation === "worktree"} onClose={() => setAskGoal(false)} />}
     </div>
   );
 }

@@ -9,6 +9,8 @@ When a board has the review agent on (setting `reviewMode`) or a review run is a
 3. Then set your card to `agent: waiting` (keep `status: in-progress`), add `depends: [the sent-back and new task ids]` to its frontmatter, log `Waiting for fixes: …` and stop. tCon starts the fixes (during a review run, or when `reviewAutoFix` is on) and resumes your session when all of them are back in Review (or Done). Merge their branches into the integration branch (`git merge --no-ff`), rerun the checks and continue.
 4. When everything passes, clean up what you created for the checks (build output such as `target/`, `dist/`, `.next/`, caches, containers, images, volumes, processes; only your own), write a summary to `.tcon/reviews/<card id>.md`, add the label `verified` to your card, and finish with `status: review`, `agent: done`. tCon lands it (a pull request, or a push to the base branch, per `reviewTarget`), moves the integrated tasks to Done and removes their worktrees and branches. With a pull request, the card stays in Review with the label `pr-open` until the pull request is merged (then the tasks move to Done) or closed; don't remove that label or start another review of the same tasks meanwhile.
 
+If your prompt has a `Run goal`, check the tasks against it too; merging, pushing and deploying stay with tCon and the ship agent. The integrated tasks then stay in Review with a `landed:` key until the goal is confirmed.
+
 Never push or force anything, never change the main checkout or the task agents' branches except by merging them into the integration branch, and never commit secrets.
 
 Step 4 of the prompt you got (summary file, `verified` label, `status: review`, `agent: done`) is the finish; log `Verified — ready to land (…)`.

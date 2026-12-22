@@ -65,6 +65,13 @@ by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never a
 - Every call is logged to `~/.tcon/agent-actions.log` (time, source `cli`/`mcp`/`socket`, tool,
   project, task ids, result). Descriptions, comments and prompts are not logged.
 
+### Goal runs (UI only to start)
+
+"Start queue" with end criteria is set only in the app (desktop or phone): the goal can allow the
+ship agent to push, merge and deploy, and an agent must not grant itself those rights.
+`board_settings_set` rejects `runGoal`, `runMayMerge`, `runMayDeploy` and `runGoalCard`;
+`board_settings_get` shows them. This guards the tools, not the file system.
+
 ## Tools
 
 | Tool | Scope | Mode | Does |

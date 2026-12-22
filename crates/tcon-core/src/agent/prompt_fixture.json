@@ -81,5 +81,40 @@
     ],
     "root": "/work/my proj",
     "expected": "Work on tCon task T-7 (\"Fix the login redirect \"loop\"\") with the tcon-tasks skill: read /work/my proj/.tcon/protocol/work.md and follow it. The task file is /work/my proj/.tcon/tasks/T-7.md. Commit message prefix: \"T-7:\". If you need a decision from me, set agent: blocked and ask me here. This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current."
+  },
+  {
+    "name": "ship",
+    "kind": "ship",
+    "tasks": [],
+    "root": "/work/my proj",
+    "expected": "You are the tCon ship agent, card T-20. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/ship-agent.md and follow it. Worktree /wt/ship on tcon/integration-1 (from main). Land via push to base; you never push. Card file (not in this worktree): /work/my proj/.tcon/tasks/T-20.md."
+  },
+  {
+    "name": "ship, goal run",
+    "kind": "ship",
+    "tasks": [],
+    "root": "/work/my proj",
+    "goal": {
+      "goal": "deploy and\n check the pages",
+      "mayMerge": false,
+      "mayDeploy": true,
+      "checks": ["T-1", "T-2"],
+      "rounds": 3
+    },
+    "expected": "You are the tCon ship agent, card T-20. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/ship-agent.md and follow it. Worktree /wt/ship on tcon/integration-1 (from main). Land via push to base; you never push. Run goal (set by the user): \"deploy and check the pages\". Cards of this run: T-1, T-2. You may NOT merge pull requests or push. You MAY deploy, the way the goal says. Before each of these, check that board_settings_get still shows the goal and the permission. Add the label goal-met only when every part of the goal is verified. Ask for fixes at most 3 times. Card file (not in this worktree): /work/my proj/.tcon/tasks/T-20.md."
+  },
+  {
+    "name": "ship, goal run that may merge",
+    "kind": "ship",
+    "tasks": [],
+    "root": "/work/my proj",
+    "goal": {
+      "goal": "merge it",
+      "mayMerge": true,
+      "mayDeploy": false,
+      "checks": [],
+      "rounds": 1
+    },
+    "expected": "You are the tCon ship agent, card T-20. Use the tcon-tasks skill: read /work/my proj/.tcon/protocol/ship-agent.md and follow it. Worktree /wt/ship on tcon/integration-1 (from main). Land via push to base. Run goal (set by the user): \"merge it\". Cards of this run: none. You MAY merge pull requests and push (never force). You may NOT deploy. Before each of these, check that board_settings_get still shows the goal and the permission. Add the label goal-met only when every part of the goal is verified. Ask for fixes at most 1 times. Card file (not in this worktree): /work/my proj/.tcon/tasks/T-20.md."
   }
 ]

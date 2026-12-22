@@ -1,4 +1,5 @@
 //! Handlers of the [`Mode::File`](super::Mode::File) tools: they read and write `.tcon/` only.
+use crate::agent::goal;
 use serde_json::{Value, json};
 
 use std::path::Path;
@@ -396,6 +397,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             let mut v = serde_json::to_value(&cur).map_err(|e| fail(e.to_string()))?;
             let known = v.as_object().cloned().unwrap_or_default();
             for (k, nv) in args["settings"].as_object().into_iter().flatten() {
+                if goal::USER_ONLY_SETTINGS.contains(&k.as_str()) {
+                    return Err(ToolError::Invalid(format!(
+                        "`{k}` is only set by the user, in the app (Start queue)"
+                    )));
+                }
                 if !known.contains_key(k) {
                     return Err(ToolError::Invalid(format!("unknown setting `{k}`")));
                 }
@@ -439,6 +445,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 s.review_run = on;
             } else {
                 s.ship_requested = on;
+            }
+            if !on {
+                goal::end_goal(&mut s);
             }
             let s = crate::machine::claim_automation(&old, s, &crate::machine::me());
             let board = tasks::save_settings(&root, s).map_err(fail)?;

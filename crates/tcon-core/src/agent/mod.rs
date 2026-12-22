@@ -3,6 +3,7 @@
 //! - [`prompt`]: the prompts a task agent / planner / resumed agent starts with.
 //! - [`accounts`]: the host's Claude accounts (`agents.accounts`).
 //! - [`budget`]: usage reserve and account rotation (pure).
+//! - [`goal`]: a queue run with end criteria ("Done when…") and what the ship agent may do.
 //! - [`limit_machine`]: what happens to agents and the queue on a usage limit.
 //! - [`reconcile`]: marks agents no process runs any more `interrupted`.
 //! - [`restore`]: which interrupted agents resume after a restart.
@@ -17,6 +18,7 @@
 //! - [`window`]: scheduled cards, the board's time window and what happens when it closes.
 pub mod accounts;
 pub mod budget;
+pub mod goal;
 pub mod limit_machine;
 pub mod memory;
 pub mod model;
