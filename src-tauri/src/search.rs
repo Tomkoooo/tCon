@@ -92,9 +92,14 @@ pub struct SearchResult {
     pub truncated: bool,
 }
 
+/// Matching lines kept per file, so one huge file can't fill the results.
+const PER_FILE: usize = 50;
+const MAX_COUNT_ARG: &str = "--max-count=50";
+
 /// Parse `path\0line\0column\0text` records (`git grep -z -n --column`).
 fn parse_grep(out: &str, max: usize) -> (Vec<SearchHit>, bool) {
-    let mut hits = Vec::new();
+    let mut hits: Vec<SearchHit> = Vec::new();
+    let mut in_file = 0;
     for rec in out.lines() {
         let mut it = rec.splitn(4, '\0');
         let (Some(path), Some(line), Some(col), Some(text)) =
@@ -102,6 +107,13 @@ fn parse_grep(out: &str, max: usize) -> (Vec<SearchHit>, bool) {
         else {
             continue;
         };
+        in_file = match hits.last() {
+            Some(prev) if prev.path == path => in_file + 1,
+            _ => 1,
+        };
+        if in_file > PER_FILE {
+            continue;
+        }
         if hits.len() >= max {
             return (hits, true);
         }
@@ -137,7 +149,7 @@ pub fn search(root: &str, query: &str, opts: &SearchOpts) -> Result<SearchResult
         "--column",
         "-I",
         "--full-name",
-        "--max-count=50",
+        MAX_COUNT_ARG,
     ];
     let repo = is_repo(root);
     if repo {
@@ -164,7 +176,13 @@ pub fn search(root: &str, query: &str, opts: &SearchOpts) -> Result<SearchResult
         args.push(".");
         args.extend(excludes.iter().map(|s| s.as_str()));
     }
-    match git(root, &args) {
+    let mut out = git(root, &args);
+    // git before 2.38 has no `grep --max-count`; `parse_grep` applies the same cap.
+    if matches!(&out, Err(e) if e.contains("max-count")) {
+        args.retain(|a| *a != MAX_COUNT_ARG);
+        out = git(root, &args);
+    }
+    match out {
         Ok(out) => {
             let (hits, truncated) = parse_grep(&out, max);
             Ok(SearchResult { hits, truncated })
@@ -212,6 +230,18 @@ mod tests {
         std::fs::write(d.join("README.md"), "# Foo bar\n").unwrap();
         std::fs::write(d.join("node_modules/x/i.js"), "foo\n").unwrap();
         d
+    }
+
+    #[test]
+    fn keeps_at_most_fifty_hits_per_file() {
+        let rec = |path: &str, n: usize| format!("{path}\0{n}\x001\0match\n");
+        let out: String = (1..=60)
+            .map(|n| rec("a.txt", n))
+            .chain([rec("b.txt", 1)])
+            .collect();
+        let (hits, truncated) = parse_grep(&out, 2000);
+        assert_eq!((hits.len(), truncated), (51, false));
+        assert_eq!(hits[50].path, "b.txt");
     }
 
     #[test]

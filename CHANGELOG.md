@@ -31,6 +31,7 @@ Each release's section becomes its GitHub release notes.
 
 - Starting tCon again while it is already running now shows its window instead of opening a second app.
 - `tcon review start|stop` and `tcon ship` now run, instead of opening a second app or failing with "unknown command".
+- Project search works with git older than 2.38 (it failed with "unknown option max-count").
 - `tcon job -- <command>` passes the command's own options through instead of failing with "needs a value".
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
   limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
