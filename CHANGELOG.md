@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+- The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
+
+### Added
+- Settings → Claude integration shows the state of the CLI socket, with a **Restart socket** button.
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed

@@ -40,10 +40,16 @@ window and run the same functions as the buttons (`src/tasks/toolBridge.ts`); th
 project to be open in tCon. Headless hosts (`tcon-host`) have their own API (`docs/host-api.md`)
 with the same task and agent operations.
 
+One process owns the socket. A second tCon (another window, a dev build) leaves a live socket
+alone and takes over when the owner quits. The app checks its socket every few seconds and opens
+a new one if the file or token is gone or nobody answers. Settings → Claude integration shows the
+state and has **Restart socket**; that button is UI-only, because a dead socket can't be reached
+by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never an app launch.
+
 ## Security
 
-- The socket is mode 0600 in a 0700 folder; the token (`~/.tcon/run/token`, 0600, new on every
-  app start) is read from that file by the CLI. It is never put in an environment or on a
+- The socket is mode 0600 in a 0700 folder; the token (`~/.tcon/run/token`, 0600, new each time
+  the socket is opened) is read from that file by the CLI. It is never put in an environment or on a
   command line, and never in a terminal tCon starts.
 - The socket is Unix only for now (Windows follows with T-65): without it the file tools still work.
 - Only registry tools exist; arguments are checked against each tool's schema (unknown

@@ -38,6 +38,12 @@ The account chip and **Settings → Accounts** show the 5-hour and weekly usage 
 To switch automatically when an account hits its limit, use **Account chip → Auto-Switch on Usage Limit**. For agents only,
 use the board's run queue: see [Run queue and usage reserve](run-queue.md).
 
+## The `tcon` command
+
+Install it in **Settings → Claude integration**. It reaches the open app through a local socket, which repairs
+itself if it stops answering. The same page shows the socket's state and has **Restart socket**; `tcon doctor`
+checks it from a terminal. Only one running tCon serves the socket.
+
 ## Credentials
 
 tCon does not store Claude credentials. **Settings → Security** audits where each account's login lives and can fix loose file permissions.

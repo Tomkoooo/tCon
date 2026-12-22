@@ -22,6 +22,7 @@ import type {
   SkillReport,
   CliStatus,
   McpResult,
+  SocketStatus,
 } from "./types";
 
 export interface SpawnOptions {
@@ -94,6 +95,8 @@ export const api = {
   integrationCliStatus: () => invoke<CliStatus>("integration_cli_status"),
   integrationInstallCli: () => invoke<CliStatus>("integration_install_cli"),
   integrationInstallMcp: (configDirs: string[]) => invoke<McpResult[]>("integration_install_mcp", { configDirs }),
+  integrationSocketStatus: () => invoke<SocketStatus>("integration_socket_status"),
+  integrationRestartSocket: () => invoke<SocketStatus>("integration_restart_socket"),
   skillStatus: (configDirs: string[]) => invoke<SkillReport>("skill_status", { configDirs }),
   skillSync: (configDirs: string[], installMissing: boolean) =>
     invoke<SkillReport>("skill_sync", { configDirs, installMissing }),

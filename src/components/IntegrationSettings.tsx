@@ -9,6 +9,7 @@ import { useWorkspace } from "../store/workspace";
 import { KEEP_SKILL_SETTING, integrationNeedsAttention, useIntegration } from "../integration/store";
 import type { CliStatus, LinkIssue, McpResult, SkillStatus } from "../types";
 import { SettingRow, SettingsGroup, SettingsSection, useSetting } from "./settingsKit";
+import { SocketStatusRow } from "./SocketStatusRow";
 import { Badge, Toggle } from "./ui";
 
 const tilde = (p: string) => p.replace(/^\/Users\/[^/]+/, "~").replace(/^\/home\/[^/]+/, "~");
@@ -259,6 +260,7 @@ export function IntegrationSection() {
           </p>
         </div>
       </SettingRow>
+      <SocketStatusRow />
 
       {st.orphans.length > 0 && (
         <>

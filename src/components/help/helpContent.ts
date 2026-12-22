@@ -458,6 +458,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "tCon installs the tcon-tasks skill into every Claude account and updates it when tCon starts. Settings → Claude integration shows each account's skill version, with Update all, Repair links and a copy for cloud sessions.",
         commands: ["tcon.updateClaudeIntegration"],
       },
+      {
+        title: "If the tcon command can't reach tCon",
+        how: "The app repairs its CLI socket within a few seconds. Settings → Claude integration shows its state and has Restart socket; tcon doctor checks it from a terminal.",
+      },
     ],
   },
   {
