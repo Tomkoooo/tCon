@@ -37,6 +37,10 @@ Each release's section becomes its GitHub release notes.
 - The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
 - Phone app: swiping in a terminal now scrolls back through its output (needs the updated host).
 
+### Security
+
+- Updated a bundled JSON library with three known vulnerabilities (serde_json 1.0.157).
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
