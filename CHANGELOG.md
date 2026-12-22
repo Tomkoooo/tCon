@@ -7,6 +7,10 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Security
+
+- Updated a bundled JSON library with three known vulnerabilities (serde_json 1.0.157).
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
