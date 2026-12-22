@@ -84,3 +84,14 @@ export function taskStreamKey(t: Pick<Task, "extra">): string {
   const stream = get("stream");
   return plan && stream ? `${plan}-${stream}` : "";
 }
+
+/** Cards still to be worked on: queued or waiting for a usage limit, plan-stream cards included.
+ *  Same rule as `pending_count` in tcon-core. */
+export function pendingCount(tasks: Pick<Task, "status" | "agent" | "extra">[]): number {
+  return tasks.filter(
+    (t) =>
+      (t.agent === "queued" || t.agent === "limited") &&
+      t.status !== "done" &&
+      !(t.status === "review" && taskStreamKey(t)),
+  ).length;
+}

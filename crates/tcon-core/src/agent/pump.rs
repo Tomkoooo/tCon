@@ -81,6 +81,18 @@ pub fn queue_order(state: &BoardState) -> Vec<String> {
     out
 }
 
+/// How many cards are still to be worked on: `queued`, or `limited` (those resume by themselves),
+/// plan-stream cards included (unlike [`queue_order`]). For "is the queue finished?".
+pub fn pending_count(state: &BoardState) -> usize {
+    state
+        .tasks
+        .iter()
+        .filter(|t| matches!(t.agent.as_str(), "queued" | "limited") && t.status != "done")
+        // A stream's session moves on past the cards it has handed to review.
+        .filter(|t| !(t.status == "review" && is_stream_task(t)))
+        .count()
+}
+
 fn is_stream_task(t: &Task) -> bool {
     t.extra
         .iter()

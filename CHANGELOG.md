@@ -7,6 +7,11 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
+  limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
