@@ -171,6 +171,13 @@ pub fn registry() -> Vec<Tool> {
     use Mode::{File, Live};
     use Scope::{Agents, Read, Write};
     let id = ("id", with("Task id, e.g. T-12", s()));
+    let yes = (
+        "yes",
+        with(
+            "Go ahead with a first transfer after seeing its size",
+            json!({"type": "boolean"}),
+        ),
+    );
     let ids = ("ids", with("Task ids, e.g. [\"T-12\", \"T-13\"]", strs()));
     let patch_props = vec![
         ("title", s()),
@@ -581,6 +588,27 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "sync_workspace_status",
+            "Workspace sync for a project that is not a git repository (reports, sources, nested repos): how many files and bytes would go to the host and come back, and what nested repos need. Copies nothing.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "sync_workspace_push",
+            "Copy this non-git workspace to the host (new and changed files, never overwriting: a differing file arrives as a .sync-conflict- copy); nested repos are cloned there from their remote. The first transfer only reports its size unless `yes`. Skips .gitignore'd files, .tcon/sync-ignore, node_modules, target, .env* and keys.",
+            Write,
+            File,
+            schema(vec![yes.clone()], &[]),
+        ),
+        tool(
+            "sync_workspace_pull",
+            "Copy what the host created in this non-git workspace back here (never overwriting: a differing file arrives as a .sync-conflict- copy) and report nested repos with unpushed commits or new clones. The first transfer only reports its size unless `yes`.",
+            Write,
+            File,
+            schema(vec![yes.clone()], &[]),
+        ),
+        tool(
             "projects_list",
             "Projects served by git remote on this machine (a tcon-host registry): id (normalized remote), name, remote, and whether a clone exists (none | present | busy).",
             Read,
@@ -739,8 +767,9 @@ mod tests;
 /// the queue and the agents), else on the files. Live tools without the app say so.
 pub fn invoke(name: &str, args: &Value, source: &str) -> Result<Value, ToolError> {
     let tool = check_call(name, args)?;
+    // A workspace transfer outlasts the app socket's timeout and needs nothing from the app.
     #[cfg(unix)]
-    if let Some(dir) = ipc::run_dir() {
+    if let Some(dir) = ipc::run_dir().filter(|_| !name.starts_with("sync_workspace_")) {
         match ipc::call(&dir, name, args) {
             Ok(v) => return Ok(v),
             Err(ipc::CallError::Tool(e)) => return Err(e),

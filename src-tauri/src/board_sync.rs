@@ -47,6 +47,8 @@ pub struct ProjectSync {
     pub last_sync: String,
     pub error: String,
     pub conflicts: Vec<String>,
+    /// Not a git repository: its files only reach the host by workspace sync.
+    pub workspace: bool,
     #[serde(skip)]
     host_root: String,
 }
@@ -345,6 +347,7 @@ impl BoardSync {
             p.host_root = st.host_root.clone();
             p.last_sync = st.last_sync.clone();
             p.conflicts = st.conflicts.clone();
+            p.workspace = tcon_core::workspace::is_workspace(path);
             match &res {
                 Ok(_) => {
                     p.error.clear();

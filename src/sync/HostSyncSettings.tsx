@@ -5,6 +5,7 @@ import { SettingRow, SettingsGroup, useSetting } from "../components/settingsKit
 import { Badge, Toggle } from "../components/ui";
 import { boardSyncApi, type ProjectSyncState } from "./api";
 import { SYNC_LIVE_KEY, SYNC_REGISTER_KEY, setSnapshot, useBoardSync } from "./live";
+import { WorkspaceSync } from "./WorkspaceSync";
 import "./sync.css";
 
 const TONE: Record<ProjectSyncState, "neutral" | "ok" | "warn" | "accent"> = {
@@ -124,7 +125,8 @@ export function HostSyncGroup() {
               <div key={p.root} className="sync-project" title={p.error || p.root}>
                 <span className="sync-project-name">{base(p.root)}</span>
                 <Badge tone={TONE[p.state]}>{p.state}</Badge>
-                {p.state === "not-on-host" && (
+                {p.workspace && <WorkspaceSync root={p.root} onHost={p.state !== "not-on-host"} />}
+                {p.state === "not-on-host" && !p.workspace && (
                   <span className="setting-desc">it needs a git remote (or run `tcon sync now --by-name` once)</span>
                 )}
                 {p.conflicts.length > 0 && (

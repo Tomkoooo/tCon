@@ -143,6 +143,17 @@ The host is a file store for `.tcon/tasks`, `plans`, `reviews` and `board.json`;
 | `sync_pull` | `root, paths: string[]` | `{ [path]: text }` |
 | `sync_push` | `root, files: { path, text, baseHash? }[]` | `{ path, status: "ok" \| "stale" \| "refused: …" }[]`; `stale` when the file changed since `baseHash` |
 | `sync_status` | `root` | `{ root, remote, files }` |
+
+Workspace sync, for folders that aren't git repositories ([sync.md](sync.md#workspace-sync-folders-without-git)); paired
+devices need the Terminal access level:
+
+| command | args | result |
+| --- | --- | --- |
+| `workspace_create` | `name` | `{ root }`: `<work>/<name>` with `.tcon/` (refused if it is a git repository) |
+| `workspace_scan` | `root` | `{ files: { [path]: { hash, size } }, repos: [{ path, remote, branch, unpushed, dirty }], skipped }` |
+| `workspace_read` | `root, path, offset` | `{ data }`: up to 1 MiB, base64 |
+| `workspace_write` | `root, path, offset, data, hash?` | `null`; `hash` (SHA-256) marks the last chunk; never overwrites a different file |
+| `workspace_clone` | `root, path, remote, branch?` | `null`; clones into an empty or missing folder |
 | `projects_match` | `name, remote?, byName?` (no `root`) | the host's projects with the same normalized git remote (or folder name when `byName`) |
 
 ### Agents

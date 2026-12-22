@@ -86,6 +86,7 @@ with the same task and agent operations.
 | `sync_start` | agents | file | sync, then start a card on the host; warns about unpushed work |
 | `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
 | `projects_match` | read | file | find this project on the host by git remote |
+| `sync_workspace_status` / `sync_workspace_push` / `sync_workspace_pull` | read / write / write | file | copy a non-git workspace to and from the host, never overwriting; first transfer needs `yes` (`tcon sync workspace …`) |
 | `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
 | `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
 
@@ -166,6 +167,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `skill_status` | `skill_status` |
 | Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
 | **Start on host** on a card | `sync_start` |
+| Workspace sync: Check size, Push files, Pull new files (Settings → Sync) | `sync_workspace_status`, `sync_workspace_push`, `sync_workspace_pull` |
 | Auto-adding new projects (`sync.registerProjects`) | UI only: agents add one with `project_register` |
 | Phone: Done / Move all to Done in Review | `task_move` |
 | `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |

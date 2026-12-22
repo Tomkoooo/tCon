@@ -7,9 +7,17 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Workspace sync for projects that aren't git repositories: `tcon sync workspace status|push|pull` (and buttons in
+  Settings → Sync) copy their files to your host and bring back what it created, without overwriting anything.
+  Nested repositories are cloned on the host from their remote, and unpushed work in them is reported.
+
 ### Changed
 
 - Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
+- A project without a git remote now matches the host's folder of the same name by itself; `--by-name` is no
+  longer needed. A folder that isn't a git repository says so instead of just showing `not-on-host`.
 
 ### Fixed
 

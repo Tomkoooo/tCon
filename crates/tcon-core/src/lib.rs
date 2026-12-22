@@ -33,3 +33,4 @@ pub mod sessions;
 pub mod sync;
 pub mod tasks;
 pub mod tools;
+pub mod workspace;
