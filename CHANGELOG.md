@@ -7,6 +7,10 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
+
 ### Fixed
 
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage

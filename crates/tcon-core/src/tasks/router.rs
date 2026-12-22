@@ -263,6 +263,11 @@ mod tests {
                 assert!(body.starts_with(&format!("---\nname: {agent}\n")), "{name}");
                 assert!(body.contains("\ndescription: '"), "{name}");
                 assert!(body.contains("\nmodel: "), "{name}");
+                if agent == "tcon-heavy" {
+                    // The alias follows new releases; without `effort:` it gets the model's default.
+                    assert!(body.contains("\nmodel: opus\n"), "{name}");
+                    assert!(body.contains("\neffort: "), "{name}");
+                }
             }
         }
         assert!(

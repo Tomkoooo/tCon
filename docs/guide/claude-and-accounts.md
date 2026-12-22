@@ -23,6 +23,9 @@ Press **⌘J** to go to a session that needs you first, then to unseen done or e
 
 Set the default model in **Settings → Claude**. Override it per project in **Project Settings**. You can use Opus, Sonnet, Haiku or any model ID.
 
+`Opus`, `Sonnet` and `Haiku` are aliases, so they follow the newest model of each family. tCon doesn't
+set the effort level of a session: choose it in Claude Code with `/effort`.
+
 ## Model routing
 
 To use fewer tokens, tCon gives Claude a short set of rules and four agents:
@@ -32,7 +35,7 @@ To use fewer tokens, tCon gives Claude a short set of rules and four agents:
 | Broad searches, browsing many files | `tcon-scout` and `Explore` agents (Haiku) |
 | Renames and other exact, mechanical edits | `tcon-clerk` agent (Haiku) |
 | Small and normal work | the session itself, on its model |
-| Hard debugging, design, large refactors | `tcon-heavy` agent (Opus), only after Claude asks and you say yes |
+| Hard debugging, design, large refactors | `tcon-heavy` agent (Opus, `xhigh` effort), only after Claude asks and you say yes |
 
 Agents get short prompts that point to files and put long results into a file. The session's own
 model never changes (only `/model` does that), and routing is an instruction Claude follows, not a
