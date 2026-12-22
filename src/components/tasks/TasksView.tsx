@@ -19,6 +19,7 @@ import {
   livePane,
   taskStreamKey,
 } from "../../tasks/agent";
+import { runOnRunner } from "../../tasks/machine";
 import { openBoard, quickAddTask } from "../../tasks/actions";
 import { DEFAULT_SETTINGS, PRIORITIES, type AutoPickup, type BoardState, type Task } from "../../tasks/types";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
@@ -37,6 +38,10 @@ import {
 import { Icon } from "../icons";
 import { BulkBar } from "./BulkBar";
 import "./tasks.css";
+import { sendNow } from "./sendNow";
+import { sendToHost } from "../../tasks/handoff";
+import { canSend } from "../../tasks/handoffLogic";
+import { useMachine } from "../../tasks/machine";
 
 const COLLAPSE_KEY = "tcon.tasks.collapsed";
 function loadCollapsed(): Record<string, boolean> {
@@ -154,14 +159,14 @@ export function taskMenuItems(
     items.push({
       label: "Add to Agent Queue",
       title: "Start it when the run queue gets to it",
-      action: () => void enqueue(root, [task.id]),
+      action: () => void enqueue(root, [task.id], undefined, false, runOnRunner(root)),
     });
   }
   if (!running && canQueue(task) && !taskStreamKey(task)) {
     items.push({
       label: "Queue for the Time Window",
       title: "Run it only inside the board's time window (set it under Queue)",
-      action: () => void enqueue(root, [task.id], undefined, true),
+      action: () => void enqueue(root, [task.id], undefined, true, runOnRunner(root)),
     });
   }
   if (task.agent === "interrupted" || task.agent === "limited") {
@@ -190,6 +195,13 @@ export function taskMenuItems(
       label: "Open Agent Chat",
       title: "Resume the Claude session that worked on this task",
       action: () => openAgentChat(root, task.id),
+    });
+  const machine = useMachine.getState().byRoot[root.replace(/\/+$/, "")];
+  if (machine?.synced && canSend(task, machine.id))
+    items.push({
+      label: "Send to Host",
+      title: "Move the card and its branch to the host and run it there",
+      action: () => void sendNow(() => sendToHost(root, [task.id])),
     });
   items.push("sep");
   for (const c of state?.board.columns ?? []) {
@@ -552,7 +564,7 @@ function TaskRow(props: {
       <span className="tk-row-id">{task.id}</span>
       <span className="tk-row-title">{task.title || "Untitled"}</span>
       <span className="sb-spacer" />
-      <AgentChip task={task} compact={!active} />
+      <AgentChip root={root} task={task} compact={!active} />
       <span className="tk-row-actions">
         {!active && task.status !== "done" && (
           <button
@@ -655,7 +667,7 @@ export function TasksSection({ root }: { root: string }) {
               <span className="tk-row-id">{t.id}</span>
               <span className="tk-row-title">{t.title || "Untitled"}</span>
               <span className="sb-spacer" />
-              <AgentChip task={t} compact />
+              <AgentChip root={root} task={t} compact />
             </div>
           ))}
         </div>

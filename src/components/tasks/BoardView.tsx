@@ -389,8 +389,8 @@ export function BoardView({ project }: { project: Project }) {
                     return (
                       <Card
                         key={id}
-                        task={t}
                         root={root}
+                        task={t}
                         stage={reviewStage(state, t)}
                         selected={selected === id}
                         multi={picked.has(id)}
@@ -494,8 +494,8 @@ export function BoardView({ project }: { project: Project }) {
 }
 
 function Card(props: {
-  task: Task;
   root: string;
+  task: Task;
   /** What the review process is doing with this card, "" when nothing. */
   stage: string;
   selected: boolean;
@@ -532,7 +532,7 @@ function Card(props: {
         <PriorityIcon priority={task.priority} size={13} />
         <span className="tkb-card-id">{task.id}</span>
         <span className="sb-spacer" />
-        <AgentChip task={task} />
+        <AgentChip root={props.root} task={task} />
       </div>
       <div className="tkb-card-title">{task.title || "Untitled"}</div>
       {props.stage && <div className="tkb-card-stage">{props.stage}</div>}

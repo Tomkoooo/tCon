@@ -30,6 +30,8 @@ pub struct OverviewTask {
     pub updated: String,
     pub agent: String,
     pub depends: Vec<String>,
+    /// Machine that runs the card (`runner:`), "" = not set.
+    pub runner: String,
     pub log: Vec<LogEntry>,
 }
 
@@ -117,6 +119,7 @@ pub fn overview_of(root: &str) -> ProjectOverview {
         .into_iter()
         .map(|t| OverviewTask {
             log: parse_log(&t.sections),
+            runner: t.runner().to_string(),
             id: t.id,
             title: t.title,
             status: t.status,
@@ -191,6 +194,8 @@ pub struct Attention {
     pub reason: String,
     /// how long it has been like that (ms)
     pub age: i64,
+    /// Machine that runs the card, "" = not set.
+    pub runner: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -235,6 +240,7 @@ pub struct TaskRef {
     pub title: String,
     pub status: String,
     pub agent: String,
+    pub runner: String,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -518,6 +524,7 @@ pub fn build_overview(
                 title: t.title.clone(),
                 status: t.status.clone(),
                 agent: t.agent.clone(),
+                runner: t.runner.clone(),
             };
             if is_active_agent(&t.agent) && t.status != "done" {
                 act += 1;
@@ -546,6 +553,7 @@ pub fn build_overview(
                     title: t.title.clone(),
                     reason: a.reason,
                     age: a.age,
+                    runner: t.runner.clone(),
                 });
             }
             for l in &t.log {
@@ -809,6 +817,7 @@ mod tests {
             updated: iso_at(days_ago(20)),
             agent: agent.into(),
             depends: vec![],
+            runner: String::new(),
             log: vec![],
         }
     }

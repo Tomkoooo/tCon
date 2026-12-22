@@ -1,5 +1,6 @@
 // Pure part of the live `tcon` tools (T-71), free of Tauri and store imports so it can be unit
 // tested (tests/toolBridge.test.ts). toolBridge.ts wires it to the real stores.
+import { runnerOf } from "./runnerLogic.ts";
 import type { Task } from "./types";
 
 export interface ToolRequest {
@@ -14,14 +15,17 @@ export interface ToolDeps {
   tasks(root: string): Task[] | undefined;
   queue(root: string): string[];
   hasProject(root: string): boolean;
-  enqueue(root: string, ids: string[], position?: string, scheduled?: boolean): Promise<void>;
+  enqueue(root: string, ids: string[], position?: string, scheduled?: boolean, runner?: string): Promise<void>;
+  /** A tool's `runner` argument as a runner id; "" = not given. */
+  runner(root: string, arg: string): Promise<string | undefined>;
   reorder(root: string, order: string[]): Promise<void>;
   stopAfterCurrent(root: string): Promise<void>;
   resumeQueue(root: string): Promise<void>;
   stopAgent(root: string, id: string, opts?: { pump?: boolean }): Promise<void>;
-  startAgent(root: string, id: string): Promise<void>;
+  startAgent(root: string, id: string, opts?: { takeOver?: boolean; runner?: string }): Promise<void>;
   resumeAgent(root: string, id: string, why: string, prompt?: string): Promise<boolean>;
   plan(root: string, ids: string[]): Promise<number>;
+  sendToHost(root: string, ids: string[]): Promise<string>;
   approvePlan(root: string, id: string): Promise<boolean>;
   skillStatus(): Promise<unknown>;
   skillUpdate(): Promise<string>;
@@ -34,7 +38,7 @@ const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is st
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 const brief = (t: Task | undefined) =>
-  t ? { id: t.id, title: t.title, status: t.status, agent: t.agent, branch: t.branch } : null;
+  t ? { id: t.id, title: t.title, status: t.status, agent: t.agent, branch: t.branch, runner: runnerOf(t) } : null;
 
 export async function runLiveTool(tool: string, args: Record<string, unknown>, d: ToolDeps): Promise<unknown> {
   const root = trim(str(args.root));
@@ -53,7 +57,8 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
   if (missing.length && tool !== "plan_approve") throw new Error(`no such task: ${missing.join(", ")}`);
   switch (tool) {
     case "queue_add": {
-      await d.enqueue(root, ids, str(args.position) || undefined, args.scheduled === true);
+      const runner = await d.runner(root, str(args.runner));
+      await d.enqueue(root, ids, str(args.position) || undefined, args.scheduled === true, runner);
       return { queue: d.queue(root), tasks: ids.map((x) => brief(d.tasks(root)?.find((t) => t.id === x))) };
     }
     case "queue_remove": {
@@ -83,8 +88,13 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
       return { approved: id };
     }
     case "agent_start":
-      await d.startAgent(root, id);
+      await d.startAgent(root, id, {
+        takeOver: args.takeOver === true,
+        runner: await d.runner(root, str(args.runner)),
+      });
       return brief(d.tasks(root)?.find((t) => t.id === id));
+    case "agent_handoff":
+      return { message: await d.sendToHost(root, ids) };
     case "agent_stop":
       await d.stopAgent(root, id);
       return brief(d.tasks(root)?.find((t) => t.id === id));

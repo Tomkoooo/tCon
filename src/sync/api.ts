@@ -49,6 +49,9 @@ export const boardSyncApi = {
   /** Sync the board, then start the card's agent on the host. */
   start: (root: string, id: string, mode: "work" | "plan" = "work") =>
     invoke<{ id: string; warning: string | null }>("board_sync_start", { root, id, mode }),
+  /** Send stopped or queued cards (with their streams) and their branches to the host. */
+  handoff: (root: string, ids: string[]) =>
+    invoke<{ ids: string[]; branches: string[]; warning: string | null }>("board_sync_handoff", { root, ids }),
   status: () => invoke<BoardSyncSnapshot>("board_sync_status"),
   now: (root?: string) => invoke<void>("board_sync_now", { root: root ?? null }),
   connect: (url: string, token: string) => invoke<BoardSyncSnapshot>("board_sync_connect", { url, token }),

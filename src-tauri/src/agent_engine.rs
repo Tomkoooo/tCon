@@ -7,13 +7,14 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tcon_core::agent::{
-    pump::{QueuePreview, queue_preview, sched_input},
+    pump::{QueuePreview, queue_preview, sched_input, streams_elsewhere},
     schedule::{
         PlanMeta, StreamInput, StreamSched, insert_into_queue, plan_meta, schedule,
         schedule_streams,
     },
     window::{self, Closer, Step},
 };
+use tcon_core::machine;
 use tcon_core::tasks;
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -35,6 +36,39 @@ pub struct ScheduleOut {
     queue: Vec<String>,
 }
 
+/// Who this desktop is, and whether it runs a board's automation.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MachineOut {
+    id: String,
+    name: String,
+    /// The board is synced with a host.
+    synced: bool,
+    /// Auto-pickup, inbox planning, review and ship of this board run here.
+    automation: bool,
+}
+
+#[tauri::command]
+pub async fn agent_machine(root: String) -> Result<MachineOut, String> {
+    blocking(move || {
+        let m = machine::local();
+        let state = tcon_core::sync::engine::load_state(std::path::Path::new(&root));
+        MachineOut {
+            automation: machine::automation_here(&root, &tasks::load(&root).board.settings, &m.id),
+            synced: !state.host_root.is_empty(),
+            id: m.id,
+            name: m.name,
+        }
+    })
+    .await
+}
+
+/// Move a card another machine holds to this one (`tcon_core::machine::take_over`).
+#[tauri::command]
+pub async fn agent_take_over(root: String, id: String) -> Result<(), String> {
+    blocking(move || machine::take_over(&root, &id, &machine::me())).await?
+}
+
 /// What may start now on this board. `running` = ids whose agent has a live terminal in the app.
 #[tauri::command]
 pub async fn agent_schedule(
@@ -45,7 +79,7 @@ pub async fn agent_schedule(
     blocking(move || {
         let state = tasks::load(&root);
         let live: HashSet<String> = running.into_iter().collect();
-        let input = sched_input(&state, &live, one_shot);
+        let input = sched_input(&state, &live, one_shot, &machine::me());
         let r = schedule(&input);
         ScheduleOut {
             start: r.start,
@@ -64,10 +98,11 @@ pub async fn agent_window_steps(root: String, live: Vec<String>) -> Result<Vec<S
     static CLOSER: LazyLock<Mutex<Closer>> = LazyLock::new(Default::default);
     blocking(move || {
         let state = tasks::load(&root);
+        let me = machine::me();
         let mine: Vec<_> = state
             .tasks
             .into_iter()
-            .filter(|t| !t.pane_id.starts_with("tmux:"))
+            .filter(|t| !t.pane_id.starts_with("tmux:") && machine::runs_here(t.runner(), &me))
             .collect();
         let s = &state.board.settings;
         CLOSER.lock().unwrap_or_else(|e| e.into_inner()).steps(
@@ -119,7 +154,7 @@ pub async fn agent_queue_preview(
 ) -> Result<QueuePreview, String> {
     blocking(move || {
         let live: HashSet<String> = running.into_iter().collect();
-        queue_preview(&tasks::load(&root), &live)
+        queue_preview(&tasks::load(&root), &live, &machine::me())
     })
     .await
 }
@@ -152,16 +187,18 @@ pub async fn agent_schedule_streams(
 ) -> Result<StreamsOut, String> {
     blocking(move || {
         let state = tasks::load(&root);
+        let streams: Vec<_> = streams
+            .into_iter()
+            .map(|s| StreamSched {
+                key: s.key,
+                phase: s.phase,
+                tasks: s.tasks,
+                files: s.files,
+            })
+            .collect();
         let r = schedule_streams(&StreamInput {
-            streams: streams
-                .into_iter()
-                .map(|s| StreamSched {
-                    key: s.key,
-                    phase: s.phase,
-                    tasks: s.tasks,
-                    files: s.files,
-                })
-                .collect(),
+            elsewhere: streams_elsewhere(&state, &streams, &machine::me()),
+            streams,
             tasks: state
                 .tasks
                 .iter()

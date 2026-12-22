@@ -47,14 +47,16 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon tasks delete ID --confirm ID
   tcon dashboard [ROOT...]                 counts, needs-you list and attention across projects
   tcon queue [get]                         the run queue and what runs now
-  tcon queue add ID... [--position end|front|priority] [--scheduled]
+  tcon queue add ID... [--position end|front|priority] [--scheduled] [--runner this|host]
   tcon queue remove ID...    tcon queue reorder ID...
   tcon queue pause | resume | stop-after-current
   tcon queue account [NAME]                which Claude account the queue is pinned to; NAME pins it
                                            (default, a config dir or its folder name; `active` unpins)
+  tcon agent send ID...                    send cards and their branches to the host
   tcon plan ID...                          start the planner on tasks
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
+  tcon agent start ID [--runner this|host] [--take-over]    which machine; take a dead host's card
   tcon settings get | set KEY=VALUE...
   tcon review start|stop|status   tcon ship [start|stop]
   tcon worktrees list [--sizes] | clean --confirm clean
@@ -238,6 +240,9 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             if p.opts.contains_key("scheduled") {
                 set("scheduled", json!(true));
             }
+            if let Some(v) = opt("runner") {
+                set("runner", json!(v));
+            }
             "queue_add"
         }
         ["queue", "remove", ..] => {
@@ -273,7 +278,17 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         }
         ["agent", "start", ..] => {
             set("id", json!(need(2, "task id")?));
+            if let Some(v) = opt("runner") {
+                set("runner", json!(v));
+            }
+            if p.opts.contains_key("take-over") {
+                set("takeOver", json!(true));
+            }
             "agent_start"
+        }
+        ["agent", "send", _, ..] => {
+            set("ids", json!(rest(2)));
+            "agent_handoff"
         }
         ["agent", "stop", ..] => {
             set("id", json!(need(2, "task id")?));

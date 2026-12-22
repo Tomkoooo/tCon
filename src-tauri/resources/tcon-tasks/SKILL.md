@@ -44,6 +44,7 @@ pane:                   # tCon terminal pane id (managed by tCon, leave as is)
 plan:                   # set by tCon when a plan is approved: plan id, phase, stream (leave as is)
 phase:
 stream:
+runner:                 # machine that runs the card: "host" or a machine id (set by tCon, leave as is)
 schedule:               # "window" or "paused": only runs in the board's time window (set by tCon, leave as is)
 ---
 
@@ -70,4 +71,5 @@ Rules for editing:
 1. List `.tcon/tasks/*.md` and read their frontmatter.
 2. Open tasks are those with `status` other than `done`. `todo` tasks are ready to work on, `inbox` tasks are untriaged notes (ask before working on them).
 3. Prefer higher `priority`, then the oldest `created`. Skip tasks whose `agent` is `running`, `planning`, `queued`, `interrupted` or `limited` (another session owns them; tCon resumes interrupted and limited agents itself).
-4. When the user asks what to do next, show a short list (id, title, status, priority) and ask which one to take.
+4. On a board synced with a host, a card with a `runner:` other than the machine you run on belongs to that machine while it is queued or being worked on: don't claim it.
+5. When the user asks what to do next, show a short list (id, title, status, priority) and ask which one to take.

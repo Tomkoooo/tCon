@@ -18,6 +18,9 @@ import {
 import { useSetting } from "../settingsKit";
 import { Icon } from "../icons";
 import "./tasks.css";
+import { useMachine } from "../../tasks/machine";
+import { HOST_RUNNER, runnerName } from "../../tasks/runnerLogic";
+import { thisMachine } from "./runnerLabel";
 
 export const DASH_STALE = "dashboard.staleDays";
 export const DASH_REVIEW = "dashboard.reviewDays";
@@ -159,6 +162,15 @@ function Kpis({ ov }: { ov: Overview }) {
   );
 }
 
+/** Where an attention row's agent runs, on boards connected to a host. */
+function RowRunner({ row }: { row: Attention }) {
+  const machines = useMachine((s) => s.byRoot);
+  const connected = row.runner === HOST_RUNNER || machines[row.root]?.synced;
+  if (!row.runner || !connected) return null;
+  const me = Object.values(machines)[0]?.id ?? "";
+  return <span className="tk-runner">{runnerName(row.runner, me, thisMachine())}</span>;
+}
+
 function Attentions({ rows, th, onOpen }: { rows: Attention[]; th: Thresholds; onOpen(r: Attention): void }) {
   return (
     <section className="dash-section">
@@ -178,6 +190,7 @@ function Attentions({ rows, th, onOpen }: { rows: Attention[]; th: Thresholds; o
                 <span className="dash-sev" aria-label={r.severity} />
                 <span className="dash-row-id">{r.taskId}</span>
                 <span className="dash-row-title">{r.title}</span>
+                <RowRunner row={r} />
                 <span className="dash-row-reason">{r.reason}</span>
                 <span className="dash-row-proj">{r.project}</span>
               </button>

@@ -13,6 +13,7 @@ import { hrefs } from "./route";
 import { Header, Menu } from "./screens";
 import { usePwa } from "./store";
 import { AgentBadge, Empty, IconButton, Sheet, Skeleton } from "./ui";
+import { HOST_RUNNER, runnerLabel, runnerOf } from "../tasks/runnerLogic";
 
 export function Queue({ root }: { root: string }) {
   const state = usePwa((s) => s.boards[root]);
@@ -44,6 +45,7 @@ function usePreview(root: string, state: BoardState): QueuePreview | null {
 }
 
 function QueueBody({ root, state }: { root: string; state: BoardState }) {
+  const hosted = state.tasks.some((t) => runnerOf(t) === HOST_RUNNER);
   const preview = usePreview(root, state);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -130,7 +132,12 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
         {order.map((id, i) => (
           <li key={id} className="row queue-row">
             <span className="queue-pos">{i + 1}</span>
-            <TaskText root={root} task={byId.get(id)!} note={preview?.waiting[id]} />
+            <TaskText
+              root={root}
+              task={byId.get(id)!}
+              note={preview?.waiting[id]}
+              where={hosted ? runnerLabel(byId.get(id)!, "", "")?.text : undefined}
+            />
             <span className="queue-buttons">
               <button
                 type="button"
@@ -170,7 +177,7 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
             {agents.map((t) => (
               <li key={t.id} className="row">
                 <TaskText root={root} task={t} />
-                <AgentBadge task={t} />
+                <AgentBadge root={root} task={t} />
               </li>
             ))}
           </ul>
@@ -199,10 +206,13 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
   );
 }
 
-function TaskText({ root, task, note }: { root: string; task: Task; note?: string }) {
+function TaskText({ root, task, note, where }: { root: string; task: Task; note?: string; where?: string }) {
   return (
     <a className="grow row-plain" href={hrefs.card(root, task.id)}>
-      <span className="meta mono">{task.id}</span>
+      <span className="meta mono">
+        {task.id}
+        {where ? ` · ${where}` : ""}
+      </span>
       <span className="title">{task.title}</span>
       {note ? <span className="dim queue-why">{note}</span> : null}
     </a>

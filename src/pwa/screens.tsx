@@ -256,7 +256,7 @@ function TaskRow({ root, task }: { root: string; task: Task }) {
           </span>
         ) : null}
       </span>
-      <AgentBadge task={task} />
+      <AgentBadge root={root} task={task} />
     </a>
   );
 }
@@ -350,7 +350,7 @@ export function Card({ root, id }: { root: string; id: string }) {
         <div className="meta-row">
           <span className="pill">{state?.board.columns.find((c) => c.id === task.status)?.title ?? task.status}</span>
           <PriorityDot priority={task.priority} />
-          <AgentBadge task={task} />
+          <AgentBadge root={root} task={task} />
           {task.branch ? <span className="mono dim">{task.branch}</span> : null}
         </div>
         {state && reviewStage(state, task) ? <p className="dim">{reviewStage(state, task)}</p> : null}

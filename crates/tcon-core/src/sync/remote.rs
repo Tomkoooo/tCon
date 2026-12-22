@@ -353,6 +353,7 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
     let _lock = SyncLock::acquire(root)?;
     let host = HttpHost::new(cfg.clone());
     let mut st = load_state(root);
+    st.machine = crate::machine::me();
     let outcome = (|| {
         if st.host_root.is_empty() || st.host_url != cfg.url {
             let me = super::matching::local_ref(root);
@@ -473,6 +474,50 @@ pub struct HostStart {
 
 /// Sync the board, then start card `id` on the host (`mode`: `work` or `plan`).
 pub fn start_on_host(root: &Path, id: &str, mode: &str) -> Result<HostStart, String> {
+    // The card is the host's from now on, before the two sides compare notes: otherwise this
+    // machine's queue could still start it.
+    let was = hand_to_host(root, id, &crate::machine::me())?;
+    let res = start_stamped(root, id, mode);
+    if res.is_err() {
+        let _ = set_runner(root, id, &was);
+    }
+    res
+}
+
+fn set_runner(root: &Path, id: &str, runner: &str) -> Result<(), String> {
+    let patch = crate::tasks::TaskPatch {
+        runner: Some(runner.to_string()),
+        ..Default::default()
+    };
+    crate::tasks::update(&root.to_string_lossy(), id, patch).map(|_| ())
+}
+
+/// Stamp the card for the host and return its previous runner. A card an agent here is working
+/// on is refused.
+fn hand_to_host(root: &Path, id: &str, me: &str) -> Result<String, String> {
+    let (all, _) = crate::tasks::read_tasks(&root.to_string_lossy());
+    let t = all
+        .iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| format!("no task {id}"))?;
+    let here = crate::machine::runs_here(t.runner(), me);
+    if here
+        && matches!(
+            t.agent.as_str(),
+            "running" | "blocked" | "planning" | "limited"
+        )
+    {
+        return Err(format!(
+            "{id} has an agent on this machine ({}): stop it first",
+            t.agent
+        ));
+    }
+    let was = t.runner().to_string();
+    set_runner(root, id, crate::machine::HOST)?;
+    Ok(was)
+}
+
+fn start_stamped(root: &Path, id: &str, mode: &str) -> Result<HostStart, String> {
     let report = sync_now(root, false)?;
     let id = report
         .renumbered

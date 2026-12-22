@@ -31,7 +31,7 @@ fn summary(t: &Task) -> Value {
     json!({
         "id": t.id, "title": t.title, "status": t.status, "priority": t.priority,
         "agent": t.agent, "labels": t.labels, "depends": t.depends, "branch": t.branch,
-        "updated": t.updated,
+        "updated": t.updated, "runner": t.runner(),
     })
 }
 
@@ -57,6 +57,7 @@ fn task_json(t: &Task) -> Value {
         for k in ["paneId", "session", "extra"] {
             o.remove(k);
         }
+        o.insert("runner".into(), json!(t.runner()));
     }
     v
 }
@@ -336,6 +337,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|id| !st.tasks.iter().any(|t| &t.id == *id && t.status == "done"))
                 .collect();
             Ok(json!({
+                "runners": st.tasks
+                    .iter()
+                    .filter(|t| t.agent == "queued" && !t.runner().is_empty())
+                    .map(|t| (t.id.clone(), json!(t.runner())))
+                    .collect::<serde_json::Map<_, _>>(),
                 "scheduled": scheduled,
                 "scheduleOpen": crate::agent::window::open_at(s, now),
                 "scheduleWaits": crate::agent::window::waits(s, now),
@@ -397,6 +403,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             }
             let next: BoardSettings = serde_json::from_value(v)
                 .map_err(|e| ToolError::Invalid(format!("bad setting value: {e}")))?;
+            let next = if args["settings"].get("autoRunner").is_some() {
+                let mut next = next;
+                next.auto_runner = match next.auto_runner.as_str() {
+                    "" => String::new(),
+                    a => crate::machine::resolve(a, &crate::machine::me()),
+                };
+                next
+            } else {
+                crate::machine::claim_automation(&cur, next, &crate::machine::me())
+            };
             let board = tasks::save_settings(&root, next).map_err(fail)?;
             serde_json::to_value(board.settings).map_err(|e| fail(e.to_string()))
         }
@@ -417,12 +433,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
         }
         "review_start" | "ship_start" => {
             let on = args["stop"].as_bool() != Some(true);
-            let mut s = tasks::load(&root).board.settings;
+            let old = tasks::load(&root).board.settings;
+            let mut s = old.clone();
             if name == "review_start" {
                 s.review_run = on;
             } else {
                 s.ship_requested = on;
             }
+            let s = crate::machine::claim_automation(&old, s, &crate::machine::me());
             let board = tasks::save_settings(&root, s).map_err(fail)?;
             Ok(json!({
                 "reviewRun": board.settings.review_run,

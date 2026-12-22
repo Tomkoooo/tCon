@@ -34,6 +34,10 @@ import { planPrompt, resumePrompt, SCHEDULED_NOTE, workPrompt } from "./prompts"
 import { enforceWindow, scheduleOf } from "./scheduled";
 import { pendingCount, taskStreamKey } from "./landingLogic";
 import { isQueued, queueOrder } from "./queueOrder";
+import { activeElsewhere, describeRunner, runnerOf, runsHere } from "./runnerLogic.ts";
+import { loadMachine, myRunner } from "./machine";
+import { boardSyncApi } from "../sync/api";
+import { ask } from "@tauri-apps/plugin-dialog";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { STUCK, unblockStep, type UnblockMemo } from "./unblock";
@@ -374,9 +378,12 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   });
   if (!paneId) return false;
   if (mode === "plan") {
-    await useTasks
-      .getState()
-      .update(root, task.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
+    await useTasks.getState().update(root, task.id, {
+      agent: "planning",
+      runner: myRunner(root),
+      paneId,
+      log: "Claude planner started in tCon",
+    });
     return true;
   }
   const status = task.status === "inbox" || task.status === "todo" ? "in-progress" : undefined;
@@ -384,6 +391,7 @@ async function launchInner(root: string, task: Task, mode: AgentMode = "work"): 
   retries.delete(keyOf(root, task.id));
   await useTasks.getState().update(root, task.id, {
     agent: "running",
+    runner: myRunner(root),
     paneId,
     status,
     session,
@@ -426,7 +434,7 @@ export async function launchCustomAgent(
       ...AGENT_TAB,
     });
     if (!paneId) return false;
-    await useTasks.getState().update(root, task.id, { agent: "running", paneId, session, log });
+    await useTasks.getState().update(root, task.id, { agent: "running", runner: myRunner(root), paneId, session, log });
     return true;
   } finally {
     busyKeys.delete(key);
@@ -526,11 +534,12 @@ async function launchStream(root: string, ref: StreamRef): Promise<boolean> {
     if (!paneId) return false;
     // Every card of the stream shows its branch; the current one owns the terminal and session.
     for (const t of open.slice(1))
-      await useTasks.getState().update(root, t.id, { worktree: wt.path, branch: wt.branch });
+      await useTasks.getState().update(root, t.id, { runner: myRunner(root), worktree: wt.path, branch: wt.branch });
     const cur = open[0];
     retries.delete(keyOf(root, cur.id));
     await useTasks.getState().update(root, cur.id, {
       agent: "running",
+      runner: myRunner(root),
       paneId,
       session,
       status: cur.status === "inbox" || cur.status === "todo" ? "in-progress" : undefined,
@@ -561,11 +570,13 @@ async function advanceStreams(root: string, prev: BoardState, next: BoardState) 
     if (
       !following ||
       livePane(following) ||
+      !runsHere(following, myRunner(root)) ||
       (following.agent !== "queued" && following.agent !== "idle" && following.agent !== "")
     )
       continue;
     await useTasks.getState().update(root, following.id, {
       agent: "running",
+      runner: myRunner(root),
       paneId: t.paneId,
       session: t.session,
       worktree: t.worktree,
@@ -663,9 +674,12 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
       });
       if (!paneId) continue;
       for (const t of group)
-        await useTasks
-          .getState()
-          .update(root, t.id, { agent: "planning", paneId, log: "Claude planner started in tCon" });
+        await useTasks.getState().update(root, t.id, {
+          agent: "planning",
+          runner: myRunner(root),
+          paneId,
+          log: "Claude planner started in tCon",
+        });
       started += group.length;
     } finally {
       keys.forEach((k) => busyKeys.delete(k));
@@ -674,8 +688,34 @@ export async function planTasks(root: string, ids: string[]): Promise<number> {
   return started;
 }
 
+/** A card another machine holds is only touched after an explicit "Take over". Returns whether
+ *  this machine may go on with it. `takeOver`: "ask" shows a dialog, true / false decide. */
+async function claim(root: string, task: Task, takeOver: boolean | "ask"): Promise<boolean> {
+  const me = myRunner(root);
+  if (!me || !activeElsewhere(task, me)) return true;
+  const where = describeRunner(runnerOf(task));
+  const yes =
+    takeOver === "ask"
+      ? await ask(
+          `${task.id} is ${task.agent} on ${where}. Take it over only if that machine can't finish it: nothing is stopped there, and its unpushed work stays there.`,
+          { title: `Take over ${task.id}?`, kind: "warning", okLabel: "Take over" },
+        )
+      : takeOver;
+  if (!yes) {
+    if (takeOver === false) throw new Error(`${task.id} is ${task.agent} on ${where}`);
+    return false;
+  }
+  await tasksApi.takeOver(root, task.id);
+  await useTasks.getState().load(root);
+  return true;
+}
+
 /** "Let Claude work on this": start now, or queue when the board's agent limit is reached. */
-export async function startAgent(root: string, id: string): Promise<void> {
+export async function startAgent(
+  root: string,
+  id: string,
+  opts: { takeOver?: boolean | "ask"; runner?: string } = {},
+): Promise<void> {
   root = trim(root);
   if (isRemotePath(root)) {
     await onHost(root, () => remoteAgents.start(root, id));
@@ -683,8 +723,18 @@ export async function startAgent(root: string, id: string): Promise<void> {
   }
   const store = useTasks.getState();
   await store.load(root);
-  const state = useTasks.getState().boards[root]?.state;
-  const task = state?.tasks.find((t) => t.id === id);
+  await loadMachine(root);
+  if (opts.runner === "host" && myRunner(root) !== "host") {
+    await boardSyncApi.start(root, id);
+    await useTasks.getState().load(root);
+    return;
+  }
+  let state = useTasks.getState().boards[root]?.state;
+  let task = state?.tasks.find((t) => t.id === id);
+  if (!state || !task) return;
+  if (!(await claim(root, task, opts.takeOver ?? "ask"))) return;
+  state = useTasks.getState().boards[root]?.state;
+  task = state?.tasks.find((t) => t.id === id);
   if (!state || !task) return;
   if (livePane(task) && (task.agent === "running" || task.agent === "blocked" || task.agent === "planning")) {
     openAgentTerminal(root, id);
@@ -708,19 +758,49 @@ export async function startAgent(root: string, id: string): Promise<void> {
   await launch(root, task);
 }
 
+/** The open, not yet started cards that share a plan stream with `t`: a stream moves as a whole. */
+function streamSiblings(state: BoardState, t: Task): Task[] {
+  const key = taskStreamKey(t);
+  if (!key) return [];
+  return state.tasks.filter(
+    (x) =>
+      x.id !== t.id &&
+      taskStreamKey(x) === key &&
+      !["review", "done"].includes(x.status) &&
+      ["", "idle", "queued", "failed"].includes(x.agent),
+  );
+}
+
 /** Add tasks to the run queue (at the board's pickup position, or `position`) and pump it.
- *  `scheduled` cards only run inside the board's time window. */
-export async function enqueue(root: string, ids: string[], position?: string, scheduled = false): Promise<void> {
+ *  `scheduled` cards only run inside the board's time window. `runner` = the machine that runs
+ *  them (default: this one; then a card queued for another machine stays theirs). */
+export async function enqueue(
+  root: string,
+  ids: string[],
+  position?: string,
+  scheduled = false,
+  runner?: string,
+): Promise<void> {
   root = trim(root);
   const store = useTasks.getState();
-  const state = store.boards[root]?.state;
+  await loadMachine(root);
+  const state = useTasks.getState().boards[root]?.state;
   if (!state) return;
+  const me = myRunner(root);
+  const target = runner ?? me;
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const fresh = ids.filter((id) => {
     const t = byId.get(id);
     if (scheduled && t && taskStreamKey(t)) {
       store.setNotice(`${id} belongs to a plan stream; streams can't be scheduled.`, true);
       return false;
+    }
+    if (t && me && activeElsewhere(t, me)) {
+      if (t.agent !== "queued") {
+        store.setNotice(`${id} is ${t.agent} on ${describeRunner(runnerOf(t))}; take it over there first.`, true);
+        return false;
+      }
+      if (!runner) return false;
     }
     return t && t.status !== "done" && !(livePane(t) && ["running", "blocked", "planning"].includes(t.agent));
   });
@@ -731,10 +811,14 @@ export async function enqueue(root: string, ids: string[], position?: string, sc
     if (t.agent !== "queued")
       await store.update(root, id, {
         agent: "queued",
+        runner: target,
         schedule,
         log: scheduled ? "Queued for the schedule window" : "Queued for a Claude agent",
       });
-    else if (!!scheduleOf(t) !== scheduled) await store.update(root, id, { schedule });
+    else if (!!scheduleOf(t) !== scheduled || runnerOf(t) !== target)
+      await store.update(root, id, { schedule, runner: target });
+    for (const s of streamSiblings(state, t))
+      if (runnerOf(s) !== target) await store.update(root, s.id, { runner: target });
   }
   const cur = useTasks.getState().boards[root]?.state ?? state;
   const order = await tasksApi.insertQueue(
@@ -745,6 +829,8 @@ export async function enqueue(root: string, ids: string[], position?: string, sc
   );
   await store.setQueue(root, order);
   void pumpQueue(root);
+  // Send it to the other machine at once.
+  if (target !== me) void boardSyncApi.now(root).catch(() => {});
 }
 
 /** Drag-and-drop reorder of the run queue. */
@@ -811,7 +897,7 @@ export const boardRoots = () =>
 const hadWork = new Set<string>();
 function checkDrained(root: string, state: BoardState) {
   const busy = busyCount(state);
-  const waiting = pendingCount(state.tasks);
+  const waiting = pendingCount(state.tasks.filter((t) => runsHere(t, myRunner(root))));
   const name = projectForRoot(root)?.name ?? root;
   if (stopping.has(root) && busy === 0) {
     stopping.delete(root);
@@ -834,6 +920,12 @@ export async function stopAgent(root: string, id: string, opts: { pump?: boolean
   }
   const task = taskById(root, id);
   if (!task) return;
+  await loadMachine(root);
+  // Leaving the shared queue is fine; another machine's agent can't be stopped from here.
+  if (task.agent !== "queued" && activeElsewhere(task, myRunner(root))) {
+    useTasks.getState().setNotice(`${id} runs on ${describeRunner(runnerOf(task))}: stop it there.`, true);
+    return;
+  }
   const pane = livePane(task);
   if (pane) {
     const ws = useWorkspace.getState();
@@ -1043,7 +1135,8 @@ function usageHold(root: string, state: BoardState, account: BoardAccount): Usag
     : reserve.session || reserve.weekly
       ? checkBudget(reserve, acc.usage[accountId], Date.now())
       : null;
-  if (!check?.blocked || queueOrder(state).length === 0) {
+  const me = myRunner(root);
+  if (!check?.blocked || !state.tasks.some((t) => isQueued(t) && runsHere(t, me))) {
     setHold(root, null);
     holdNotified.delete(root);
     window.clearTimeout(holdTimers.get(root));
@@ -1086,11 +1179,23 @@ function usageHold(root: string, state: BoardState, account: BoardAccount): Usag
 /** Start whatever the scheduler says may start now (run mode, free slots, dependencies,
  *  file conflicts, pause). */
 const pumping = new Set<string>();
+/** Boards whose queue waits while cards are on their way to the host (`handoff.ts`). */
+const held = new Map<string, number>();
+export function holdQueue(root: string): () => void {
+  root = trim(root);
+  held.set(root, (held.get(root) ?? 0) + 1);
+  return () => {
+    const n = (held.get(root) ?? 1) - 1;
+    if (n > 0) held.set(root, n);
+    else held.delete(root);
+  };
+}
+
 export async function pumpQueue(root: string): Promise<void> {
   root = trim(root);
   // The host pumps its own queue whenever its board changes (T-44).
   if (isRemotePath(root)) return;
-  if (pumping.has(root)) return;
+  if (pumping.has(root) || held.has(root)) return;
   pumping.add(root);
   try {
     for (let guard = 0; guard < 32; guard++) {
@@ -1098,6 +1203,7 @@ export async function pumpQueue(root: string): Promise<void> {
       if (!state || !projectForRoot(root)) return;
       // Offline: the queue waits (paused) and carries on when the connection is back.
       if (!isOnline()) return;
+      await loadMachine(root);
       // Usage reserve: keep the rest of the 5h / weekly limit for the user. "Next only" is an explicit request and goes through.
       const account = await boardAccount(root);
       if (!oneShot.has(root) && usageHold(root, state, account)) {
@@ -1133,7 +1239,8 @@ export async function pumpQueue(root: string): Promise<void> {
         return;
       }
       if (oneShot.delete(root)) useTasks.getState().setNotice("Started the next task; the queue stays stopped.");
-      const rest = r.queue.filter((id) => !r.start.includes(id));
+      // The whole queue: other machines' cards keep their place.
+      const rest = queueOrder(state).filter((id) => !r.start.includes(id));
       await useTasks.getState().setQueue(root, rest, r.batch ?? undefined);
       let launched = 0;
       for (const id of r.start) {
@@ -1162,6 +1269,11 @@ export async function resumeAgent(root: string, id: string, why = "Resumed", cus
   const task = taskById(root, id);
   const project = projectForRoot(root);
   if (!task || !project) return false;
+  await loadMachine(root);
+  if (!runsHere(task, myRunner(root))) {
+    useTasks.getState().setNotice(`${id} runs on ${describeRunner(runnerOf(task))}: resume it there.`, true);
+    return false;
+  }
   if (!isSessionId(task.session)) {
     await useTasks
       .getState()
@@ -1242,6 +1354,7 @@ async function reapDeadAgents(root: string) {
       !t ||
       busyKeys.has(key) ||
       !t.paneId ||
+      !runsHere(t, myRunner(root)) ||
       !(t.agent === "running" || t.agent === "blocked" || t.agent === "planning") ||
       livePane(t)
     )
@@ -1336,7 +1449,7 @@ async function reconcileAgents() {
 const askedResume = new Set<string>();
 function offerResume(root: string, state: BoardState) {
   for (const t of state.tasks) {
-    if (t.agent !== "interrupted" || livePane(t)) continue;
+    if (t.agent !== "interrupted" || livePane(t) || !runsHere(t, myRunner(root))) continue;
     const key = keyOf(root, t.id);
     if (askedResume.has(key) || retries.has(key) || netWaiting.has(key)) continue;
     if (!isOnline()) {
@@ -1425,7 +1538,7 @@ async function onLimit(paneId: string, message: string, resetAt: number | null, 
 }
 
 /** Close an agent's terminal without touching its card (the schedule window closed). */
-function closeAgentPane(task: Task) {
+export function closeAgentPane(task: Task) {
   const pane = livePane(task);
   const ws = useWorkspace.getState();
   const found = pane ? findPane(ws, pane) : null;
@@ -1460,7 +1573,7 @@ async function enforceSchedule(root: string): Promise<void> {
   const held: string[] = [];
   try {
     const parked = await enforceWindow({
-      tasks: state.tasks,
+      tasks: state.tasks.filter((t) => runsHere(t, myRunner(root))),
       live: state.tasks.filter(livePane).map((t) => t.id),
       steps: (live) => tasksApi.windowSteps(root, live),
       warn: async (id) => {
@@ -1496,7 +1609,7 @@ export async function resumeLimited(root: string, why: string): Promise<void> {
   limitTimers.delete(root);
   const st = useTasks.getState().boards[root]?.state;
   for (const t of st?.tasks ?? []) {
-    if (t.agent !== "limited") continue;
+    if (t.agent !== "limited" || !runsHere(t, myRunner(root))) continue;
     if (await parkIfOutsideWindow(root, t)) continue;
     const pane = livePane(t);
     if (pane) {
@@ -1525,6 +1638,7 @@ async function onAccountSwitch(prevConfig: string | null) {
     if ((await boardAccount(root)).pinned) continue;
     let moved = false;
     for (const t of st.tasks) {
+      if (!runsHere(t, myRunner(root))) continue;
       const waiting = t.agent === "queued" && isPaused(t);
       if ((t.agent !== "limited" && t.agent !== "interrupted" && !waiting) || !isSessionId(t.session)) continue;
       await sessionsApi.copy(prevConfig, newConfig, t.worktree || project.rootPath, t.session).catch(() => false);
@@ -1669,7 +1783,9 @@ export function installAgentRuntime(): () => void {
     // A board on another tCon (T-44): its host runs the queue, reaping and notifications.
     if (isRemotePath(root)) return;
     // Never on the first load of a board.
-    if (prev && projectForRoot(root)) {
+    const automate = async () => {
+      // Auto-pickup and inbox planning run on one machine only (`autoRunner`).
+      if (!prev || !projectForRoot(root) || (await loadMachine(root))?.automation === false) return;
       const before = new Map(prev.tasks.map((t) => [t.id, t.status]));
       const idle = (t: Task) => t.agent === "idle" || !t.agent;
       const s = next.board.settings;
@@ -1692,22 +1808,26 @@ export function installAgentRuntime(): () => void {
             fresh.map((t) => t.id),
           );
       }
-    }
+    };
+    void automate();
     if (prev) {
       notifyTransitions(root, prev, next);
       closeFinishedAgents(root, prev, next);
     }
-    void loadPlans(root, next).then(async () => {
-      if (prev) await advanceStreams(root, prev, next);
-      void pumpQueue(root);
-    });
+    void loadMachine(root)
+      .then(() => loadPlans(root, next))
+      .then(async () => {
+        if (prev) await advanceStreams(root, prev, next);
+        void pumpQueue(root);
+      });
     // A task that left Todo / got an agent no longer needs its prompt.
     for (const p of useTasks.getState().prompts) {
       if (p.root !== root) continue;
       const t = next.tasks.find((x) => x.id === p.taskId);
       if (!t || t.status !== "todo" || (t.agent !== "idle" && t.agent !== "")) useTasks.getState().dismissPrompt(p.key);
     }
-    void reapDeadAgents(root).then(async () => {
+    void loadMachine(root).then(async () => {
+      await reapDeadAgents(root);
       await enforceSchedule(root);
       const st = useTasks.getState().boards[root]?.state;
       if (st) offerResume(root, st);

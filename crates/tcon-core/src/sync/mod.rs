@@ -7,7 +7,9 @@
 //!   store ([`engine::DirRemote`]) and the status the UI and the tools show.
 //! - [`matching`]: pair a local and a host project by git remote, not by path.
 //! - [`remote`]: the HTTP client for the host's `sync_*` commands.
+//! - [`handoff`]: move queued or stopped cards to the host, their branches as a git bundle.
 pub mod engine;
+pub mod handoff;
 pub mod matching;
 pub mod merge;
 pub mod paths;

@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tcon_core::agent::schedule::insert_into_queue;
-use tcon_core::agent::window;
+use tcon_core::agent::{plans, window};
+use tcon_core::machine;
 use tcon_core::tasks::{self, TaskPatch};
 use tcon_core::tools::ipc::{self, Handler, Owner};
 use tcon_core::tools::{self, Mode, ToolError};
@@ -60,8 +61,28 @@ impl AppState {
             return Err(ToolError::Invalid(format!("no such task: {x}")));
         }
         self.watchers.ensure(&root);
+        let me = self.machine();
+        if matches!(name, "agent_start" | "agent_resume" | "agent_stop")
+            && let Some(t) = state.tasks.iter().find(|t| t.id == id)
+        {
+            if args["takeOver"].as_bool() == Some(true) {
+                machine::take_over(&root, id, &me).map_err(ToolError::Failed)?;
+            } else if let Some(why) = machine::refuse_elsewhere(t, &me)
+                // Taking a card out of the shared queue is not touching another machine's agent.
+                && !(name == "agent_stop" && t.agent == "queued")
+            {
+                return Err(ToolError::Invalid(why));
+            }
+        }
         match name {
             "agent_start" => {
+                let target = machine::resolve(args["runner"].as_str().unwrap_or(""), &me);
+                if target != me {
+                    return Err(ToolError::Invalid(format!(
+                        "this tcon can't start a terminal on {}: queue the task for it instead (queue_add with runner)",
+                        machine::describe(&target)
+                    )));
+                }
                 self.runner
                     .start(&root, id, "work")
                     .map_err(ToolError::Failed)?;
@@ -91,8 +112,30 @@ impl AppState {
                     })
                     .collect();
                 let scheduled = args["scheduled"].as_bool() == Some(true);
+                let asked = args["runner"].as_str().unwrap_or("").trim();
+                let target = machine::resolve(asked, &me);
+                // Without `runner`, a card queued for another machine stays theirs.
+                let fresh: Vec<String> = fresh
+                    .into_iter()
+                    .filter(|i| {
+                        !asked.is_empty()
+                            || !state
+                                .tasks
+                                .iter()
+                                .any(|t| &t.id == i && machine::active_elsewhere(t, &me))
+                    })
+                    .collect();
+                for i in &fresh {
+                    if let Some(t) = state.tasks.iter().find(|t| &t.id == i)
+                        && t.agent != "queued"
+                        && let Some(why) = machine::refuse_elsewhere(t, &me)
+                    {
+                        return Err(ToolError::Invalid(why));
+                    }
+                }
                 for i in &fresh {
                     let patch = TaskPatch {
+                        runner: Some(target.clone()),
                         agent: Some("queued".into()),
                         // As on the desktop: queueing without it takes a card off the schedule.
                         schedule: Some(if scheduled { window::WINDOW } else { "" }.into()),
@@ -100,6 +143,7 @@ impl AppState {
                         ..Default::default()
                     };
                     tasks::update(&root, i, patch).map_err(ToolError::Failed)?;
+                    plans::set_stream_runner(&root, i, &target);
                 }
                 let rest: Vec<String> = state
                     .board
@@ -169,7 +213,7 @@ impl AppState {
         }
         let t = now.tasks.iter().find(|t| t.id == id);
         Ok(t.map_or(Value::Null, |t| {
-            json!({ "id": t.id, "title": t.title, "status": t.status, "agent": t.agent, "branch": t.branch })
+            json!({ "id": t.id, "title": t.title, "status": t.status, "agent": t.agent, "branch": t.branch, "runner": t.runner() })
         }))
     }
 }

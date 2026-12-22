@@ -9,6 +9,11 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- **Send to host** moves queued or running tasks to the host with their branches, without pushing to your git
+  remote (`tcon agent send`). A running agent commits and stops first.
+- Cards, queue rows, the task drawer, the dashboard and the phone app show whether a task runs on the host or on your
+  computer.
+- Boards synced with a host have a **Run on** choice (this computer or the host) in the Run queue, `tcon queue add --runner host`, and a **Take over** confirmation for work stuck on a dead machine.
 - Workspace sync for projects that aren't git repositories: `tcon sync workspace status|push|pull` (and buttons in
   Settings → Sync) copy their files to your host and bring back what it created, without overwriting anything.
   Nested repositories are cloned on the host from their remote, and unpushed work in them is reported.
@@ -38,6 +43,9 @@ Each release's section becomes its GitHub release notes.
 
 - Starting tCon again while it is already running now shows its window instead of opening a second app.
 - `tcon review start|stop` and `tcon ship` now run, instead of opening a second app or failing with "unknown command".
+- A task queued for the host no longer also starts on your computer, and opening the app while the host works a queue no
+  longer starts a second one. Each queued or running card belongs to one machine, and auto-pickup, inbox planning, review
+  and ship run on one machine only. Update the host to the same release as the app.
 - Project search works with git older than 2.38 (it failed with "unknown option max-count").
 - `tcon job -- <command>` passes the command's own options through instead of failing with "needs a value".
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage

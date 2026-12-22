@@ -20,6 +20,12 @@
   font-size: var(--fs-xs); line-height: 1; white-space: nowrap;
   color: var(--fg-dim); background: var(--bg-3);
 }
+.tkq-send { grid-column: 2; justify-self: start; }
+.tk-runner {
+  display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 var(--sp-1);
+  border: 1px solid var(--border); border-radius: var(--radius-s);
+  font-size: var(--fs-xs); line-height: 1; white-space: nowrap; color: var(--fg-dim);
+}
 .tk-agent .claude-mark { color: inherit; }
 .tk-agent-compact { padding: 0 2px; background: transparent; }
 .tk-agent-working { color: var(--working); background: color-mix(in srgb, var(--working) 14%, transparent); }

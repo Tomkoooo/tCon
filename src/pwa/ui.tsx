@@ -4,6 +4,8 @@ import type { Task } from "../tasks/types";
 import { agentLabel } from "./board";
 import { reconnect, useHostUi } from "./host";
 import { reloadNow, useUpdate } from "./update";
+import { HOST_RUNNER, runnerLabel, runnerOf } from "../tasks/runnerLogic";
+import { usePwa } from "./store";
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
@@ -19,13 +21,22 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
-export function AgentBadge({ task }: { task: Task }) {
+/** The agent state of a card; with `root`, also where it runs on a board connected to a host. */
+export function AgentBadge({ task, root }: { task: Task; root?: string }) {
+  const hosted = usePwa((s) => !!root && !!s.boards[root]?.tasks.some((t) => runnerOf(t) === HOST_RUNNER));
   const a = agentLabel(task);
-  if (!a.label) return null;
+  const where = hosted ? runnerLabel(task, "", "") : null;
+  const queued = task.agent === "queued" && !!where;
+  if (!a.label && !where) return null;
   return (
-    <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>
-      {a.label}
-    </span>
+    <>
+      {where && !queued ? <span className="badge">{where.name}</span> : null}
+      {a.label ? (
+        <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>
+          {queued ? where.text : a.label}
+        </span>
+      ) : null}
+    </>
   );
 }
 

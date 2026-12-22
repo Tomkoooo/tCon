@@ -557,6 +557,7 @@ impl Runner {
         let patch = if mode == "plan" {
             TaskPatch {
                 agent: Some("planning".into()),
+                runner: Some(tcon_core::machine::HOST.into()),
                 pane_id: Some(pane),
                 log: Some("Claude planner started by tcon-host".into()),
                 ..Default::default()
@@ -573,6 +574,7 @@ impl Runner {
             };
             TaskPatch {
                 agent: Some("running".into()),
+                runner: Some(tcon_core::machine::HOST.into()),
                 status: (task.status == "inbox" || task.status == "todo")
                     .then(|| "in-progress".into()),
                 pane_id: Some(pane),
@@ -711,6 +713,7 @@ impl Runner {
                 root,
                 &t.id,
                 TaskPatch {
+                    runner: Some(tcon_core::machine::HOST.into()),
                     worktree: Some(wt.path.clone()),
                     branch: Some(wt.branch.clone()),
                     ..Default::default()
@@ -727,6 +730,7 @@ impl Runner {
             &first.id,
             TaskPatch {
                 agent: Some("running".into()),
+                runner: Some(tcon_core::machine::HOST.into()),
                 status: matches!(first.status.as_str(), "inbox" | "todo")
                     .then(|| "in-progress".into()),
                 pane_id: Some(format!("{PANE_PREFIX}{name}")),
@@ -797,6 +801,7 @@ impl Runner {
             id,
             TaskPatch {
                 agent: Some("running".into()),
+                runner: Some(tcon_core::machine::HOST.into()),
                 pane_id: Some(format!("{PANE_PREFIX}{name}")),
                 session: Some(session.clone()),
                 log: Some(log.into()),
@@ -1016,6 +1021,10 @@ impl Runner {
             if live.contains(name)
                 || !matches!(t.agent.as_str(), "running" | "blocked" | "planning")
             {
+                continue;
+            }
+            // Taken over by another machine: its state is no longer ours to report.
+            if !tcon_core::machine::runs_here(t.runner(), tcon_core::machine::HOST) {
                 continue;
             }
             let (agent, log) = if t.agent == "planning" {
