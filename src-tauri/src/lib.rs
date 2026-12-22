@@ -234,7 +234,17 @@ pub fn run() {
             w.visible = false;
         }
     }
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // One app per user (T-134): a second launch shows the running window. Must be the first
+    // plugin. Release only, so `tauri dev` still runs next to the installed app.
+    if !cfg!(debug_assertions) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !background::is_hidden_launch(&args) {
+                background::show_main(app);
+            }
+        }));
+    }
+    builder
         // Background mode (src/background.rs): global shortcut → quick panel, launch at login.
         .plugin(background::shortcut_plugin())
         .plugin(background::autostart_plugin())
