@@ -8,10 +8,19 @@ Do these stages in order. Update the task file at every stage so the board shows
    If tCon started you in a separate git worktree (the prompt says so), the task file isn't in that worktree: edit it at the absolute path you were given, commit in the worktree, and don't merge or push.
 2. **Understand.** Read the task and its description carefully, then inspect the relevant code. If the request is ambiguous or you need a decision, go to "Blocked" below instead of guessing.
 3. **Plan.** Write a short, concrete plan (numbered steps, files to touch, how you'll verify) under `## Plan`. Log `Plan written`. If `## Plan` already holds a triage plan (see below), follow it and only add to it; don't rewrite it.
-4. **Implement.** Make the changes. Log notable milestones (one line each, not a diary).
+4. **Implement.** Make the changes. If the card has a `role:` and that subagent is available, give it that part of the work (see "Roles"). Log notable milestones (one line each, not a diary).
 5. **Verify.** Run the project's checks (wrap every build, test, lint-with-compile or install in `tcon job --`, e.g. `tcon job -- cargo test`, `tcon job -- npm run build`, `tcon job -- npm ci`: a small host runs one heavy job at a time and the command waits for its turn. Without a limit it just runs. Light work like editing, reading and git needs no wrapper): the test suite, typecheck, linter and build as applicable (look at package.json scripts, Cargo.toml, Makefile, CI config). Write what you ran and the results under `## Verification`. Fix failures before going on. If something can't be verified automatically, say so there. In a separate worktree, delete the build output you made for these checks afterwards (`target/`, `dist/`, `.next/`, …): every worktree has its own and they fill the disk fast.
 6. **Commit.** Stage only the files you changed for this task and commit with a message that starts with the task id, e.g. `T-12: Fix login redirect loop`. Don't push unless the task or the user asks. Append the short commit hash to `commits:`.
 7. **Hand off.** Set `status: review`, `agent: done`, log `Done — ready for review` with a one-line summary. Leave `done` to the user unless they told you to close it.
+
+## Roles
+
+`role:` on a card says which specialist does its work. With the role agents installed (setting
+`claude.eccAgents`, off by default, only the user turns it on) it names the subagent `tcon-ecc-planner`,
+`-architect`, `-code-reviewer` (role `review`), `-security-reviewer` (`security`), `-tdd-guide` (`tdd`),
+`-build-error-resolver` (`build`), `-e2e-runner` (`e2e`) or `-doc-updater` (`docs`). Use the one the card
+names for that part of the work, with a short prompt that points to the card file. If it isn't among your
+subagents, do the work yourself. Set it with `tcon tasks update ID --role security` or by editing the file.
 
 ## Scheduled runs
 

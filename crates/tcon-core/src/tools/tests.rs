@@ -553,3 +553,26 @@ fn cli_leaves_job_options_to_the_job_command() {
     let err = String::from_utf8(err).unwrap();
     assert!(err.starts_with("tcon job"), "{err}");
 }
+
+#[test]
+fn a_card_role_is_set_read_and_cleared() {
+    let root = temp_project();
+    let t = call(
+        &root,
+        "tasks_create",
+        json!({"title": "one", "role": "security"}),
+    )
+    .unwrap();
+    assert_eq!(t["role"], "security");
+    let id = t["id"].as_str().unwrap().to_string();
+    let t = call(&root, "tasks_update", json!({"id": id, "role": "docs"})).unwrap();
+    assert_eq!(t["role"], "docs");
+    assert_eq!(
+        call(&root, "tasks_list", json!({})).unwrap()[0]["role"],
+        "docs"
+    );
+    let t = call(&root, "tasks_update", json!({"id": id, "role": ""})).unwrap();
+    assert_eq!(t["role"], "");
+    assert!(check_call("tasks_update", &json!({"id": "T-1", "role": "nope"})).is_err());
+    let _ = std::fs::remove_dir_all(root);
+}

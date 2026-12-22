@@ -8,6 +8,7 @@ import { api } from "../api";
 import { accountLabel, planLabel, useAccounts } from "../store/accounts";
 import { useWorkspace } from "../store/workspace";
 import { useTheming } from "../theming/store";
+import { AgentRosterRow } from "./AgentRosterRow";
 import { MODEL_PRESETS, MODEL_ROUTER_SETTING, MODEL_SETTING, isPresetModel, normalizeModel } from "../claudeModel";
 import { keepSkillInstalled, useIntegration } from "../integration/store";
 import type { Account } from "../types";
@@ -545,6 +546,7 @@ function ClaudeSection() {
         <ModelPicker value={normalizeModel(raw)} onChange={(v) => void setSetting(MODEL_SETTING, v)} />
       </SettingRow>
       <ModelRouterRow />
+      <AgentRosterRow />
       <CloseAgentTerminalsRow />
       <AutoCleanupRow />
       <UsageReserveRows />

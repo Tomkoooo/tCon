@@ -242,6 +242,11 @@ fn main() {
             eprintln!("model routing in {}: {e}", s.config_dir);
         }
     }
+    for s in tcon_core::tasks::sync_roster(&st.home, &accounts, true) {
+        if let Some(e) = s.error {
+            eprintln!("role agents in {}: {e}", s.config_dir);
+        }
+    }
 
     // The `tcon` command and MCP server reach the agents through this socket.
     #[cfg(unix)]

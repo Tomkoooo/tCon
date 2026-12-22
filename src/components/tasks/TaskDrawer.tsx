@@ -21,6 +21,7 @@ import {
 import { runOnRunner } from "../../tasks/machine";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
+import { cardRole, ROLES } from "../../tasks/roles";
 import { useWorkspace } from "../../store/workspace";
 import { confirmDelete } from "./TasksView";
 import { AgentChip, ClaudeMark, PriorityIcon, StatusIcon, labelColor, relTime, useAgentView } from "./parts";
@@ -264,6 +265,21 @@ export function TaskDrawer({
                 ))}
                 {!PRIORITIES.some((p) => p.id === task.priority) && (
                   <option value={task.priority}>{task.priority}</option>
+                )}
+              </select>
+            </span>
+
+            <span className="tkd-prop-label">Role</span>
+            <span className="tkd-prop">
+              <select value={cardRole(task)} onChange={(e) => void st.update(root, task.id, { role: e.target.value })}>
+                <option value="">None</option>
+                {ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+                {cardRole(task) && !ROLES.some((r) => r.id === cardRole(task)) && (
+                  <option value={cardRole(task)}>{cardRole(task)}</option>
                 )}
               </select>
             </span>

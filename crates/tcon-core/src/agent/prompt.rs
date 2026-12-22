@@ -2,7 +2,7 @@
 //! identical, and both are checked against `prompt_fixture.json` (here and in
 //! `tests/agentPrompt.test.ts`). Change both together and regenerate the fixture.
 use super::plans::StreamRef;
-use crate::tasks::Task;
+use crate::tasks::{Task, role_agent};
 
 /// Added to the work and resume prompts of a scheduled card.
 pub const SCHEDULED_NOTE: &str = "This is a scheduled run: it only works inside a time window, so you may be stopped when it closes and continued later. Commit in small steps and keep the Progress log current.";
@@ -46,8 +46,12 @@ pub fn build_prompt(task: &Task, root: &str, wt: Option<&WorktreeInfo>) -> Strin
     one_line(&format!(
         r#"
     Work on tCon task {id} ("{title}") with the tcon-tasks skill: read {work} and follow it. {where_}
-    Commit message prefix: "{id}:". If you need a decision from me, set agent: blocked and ask me here. {note}
+    Commit message prefix: "{id}:". If you need a decision from me, set agent: blocked and ask me here. {role} {note}
   "#,
+        role = role_agent(task.role()).map_or_else(String::new, |agent| format!(
+            "This card's role is {}: use the {agent} subagent for that part of the work (I authorize spawning it); if it isn't available, do it yourself.",
+            task.role()
+        )),
         note = if task.schedule().is_empty() {
             ""
         } else {
@@ -73,8 +77,11 @@ pub fn build_stream_prompt(
         .iter()
         .enumerate()
         .map(|(i, t)| {
+            let role = role_agent(t.role()).map_or_else(String::new, |agent| {
+                format!(", role {}: subagent {agent}", t.role())
+            });
             format!(
-                "{}. {} (\"{}\", file {root}/.tcon/tasks/{}.md)",
+                "{}. {} (\"{}\", file {root}/.tcon/tasks/{}.md{role})",
                 i + 1,
                 t.id,
                 one_line(&t.title),
@@ -84,6 +91,11 @@ pub fn build_stream_prompt(
         .collect::<Vec<_>>()
         .join("; ");
     let first = tasks.first().map(|t| t.id.as_str()).unwrap_or("");
+    let roles = if tasks.iter().any(|t| role_agent(t.role()).is_some()) {
+        "Use the subagent named next to a task for that part of its work (I authorize spawning it); if it isn't available, do it yourself."
+    } else {
+        ""
+    };
     let from = if from.is_empty() {
         String::new()
     } else {
@@ -98,7 +110,7 @@ pub fn build_stream_prompt(
     and record the results under ## Verification, commit with a message starting with the task id ("{first}: …"), then set status: review and agent: done and log "Done — ready for review".
     One commit series per task, so the history shows which commit belongs to which task. As soon as a task is committed, carry on with the next one in this same session (claim it: status: in-progress, agent: running, branch: {branch});
     don't wait for me between tasks, and don't touch the cards of other streams. When the last task is done, stop.
-    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here.
+    If you need a decision from me, set agent: blocked on the current task, log the question, and ask me here. {roles}
   "#,
         key = stream.key,
         title = one_line(&stream.title),
@@ -153,6 +165,8 @@ mod tests {
         title: String,
         #[serde(default)]
         schedule: String,
+        #[serde(default)]
+        role: String,
     }
     #[derive(Deserialize)]
     struct Wt {
@@ -208,6 +222,14 @@ mod tests {
         assert!(p.contains("(made from main + tcon/T-0)"));
         assert!(p.contains("(\"T-1: …\")"));
         assert!(!p.contains("  "));
+        assert!(!p.contains("subagent"));
+        let t = Task {
+            extra: vec![("role".into(), "docs".into())],
+            ..t
+        };
+        let p = build_stream_prompt(&sref, &[&t], "/r/", &wt, &[]);
+        assert!(p.contains("T-1.md, role docs: subagent tcon-ecc-doc-updater)"));
+        assert!(p.ends_with("if it isn't available, do it yourself."));
     }
 
     #[test]
@@ -221,7 +243,10 @@ mod tests {
                 .map(|t| Task {
                     id: t.id.clone(),
                     title: t.title.clone(),
-                    extra: vec![("schedule".into(), t.schedule.clone())],
+                    extra: vec![
+                        ("schedule".into(), t.schedule.clone()),
+                        ("role".into(), t.role.clone()),
+                    ],
                     ..Default::default()
                 })
                 .collect();
