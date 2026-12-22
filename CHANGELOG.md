@@ -9,9 +9,16 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- Phone app: a **Run queue** screen per project shows what starts next and why it waits. Move tasks up
+  or down, remove or add them, stop after the current ones or resume, start just the next one, and set
+  how many agents work at a time.
 - Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
   agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
   pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
+
+### Fixed
+
+- Phone app: swiping in a terminal now scrolls back through its output (needs the updated host).
 
 ## [0.4.0-alpha.6] - 2026-12-06
 

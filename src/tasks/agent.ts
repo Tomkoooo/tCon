@@ -32,6 +32,7 @@ import { useTheming } from "../theming/store";
 import { create } from "zustand";
 import { planPrompt, resumePrompt, workPrompt } from "./prompts";
 import { taskStreamKey } from "./landingLogic";
+import { queueOrder } from "./queueOrder";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { STUCK, unblockStep, type UnblockMemo } from "./unblock";
@@ -227,16 +228,7 @@ export function canQueue(task: Task): boolean {
   return !(livePane(task) && ["running", "blocked", "planning"].includes(task.agent));
 }
 
-/** The run queue in start order: the board's `runQueue` (queued tasks only), then queued
- *  tasks it doesn't list yet (oldest first). */
-export function queueOrder(state: BoardState): string[] {
-  const queued = new Map(state.tasks.filter((t) => t.agent === "queued" && !taskStreamKey(t)).map((t) => [t.id, t]));
-  const out = (state.board.runQueue ?? []).filter((id) => queued.has(id));
-  const rest = [...queued.values()]
-    .filter((t) => !out.includes(t.id))
-    .sort((a, b) => a.updated.localeCompare(b.updated));
-  return [...out, ...rest.map((t) => t.id)];
-}
+export { queueOrder };
 
 /** `<plan>-<stream>` of a card in an approved plan (frontmatter keys tCon wrote on approval), or "". */
 export { taskStreamKey };

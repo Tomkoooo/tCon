@@ -86,9 +86,9 @@ function Projects({ ov }: { ov: Overview }) {
               ))}
             </div>
             <div className="dash-proj-foot">
-              <span>
-                {p.active}/{p.maxAgents} agents working{p.queued ? ` · ${p.queued} queued` : ""}
-              </span>
+              <a href={hrefs.queue(p.root)}>
+                {p.active}/{p.maxAgents} agents working{p.queued ? ` · ${p.queued} queued` : ""} · Queue
+              </a>
               {p.needsYou > 0 ? (
                 <a className="pill warn" href={hrefs.needs(p.root)}>
                   {p.needsYou} need you

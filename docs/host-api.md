@@ -159,6 +159,7 @@ folder name, non-alphanumerics replaced by `_`). The task's `pane` field is set 
 | `agent_status` | `root` | `AgentInfo[]` (every task with a host agent or a live session) |
 | `agent_tail` | `root, id, lines?: number` (default 200, max 2000) | `{ text: string }` |
 | `agent_watch` | `root, id` | `{ text: string }` (the last 60 lines now; `""` when no agent runs) |
+| `agent_queue_preview` | `root` | `{ order: string[], waiting: { [id]: reason }, groups: string[][], phases }`; starts nothing |
 | `queue_pump` | `root, oneShot?: boolean` | `{ started: string[], failed: [id, reason][], waiting: { [id]: reason } }` |
 
 ```ts
@@ -251,7 +252,11 @@ interface TermInfo {
 
 **`GET /api/term/ws?id=<session>&cols=<n>&rows=<n>`** attaches to a session over a WebSocket (xterm.js
 in the phone web app). `id` must be one of the host's own `tcon-…` sessions. Binary frames carry the
-raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`.
+raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`
+or `{"type":"scroll","lines":10}` (positive = back to older output, at most 200). The attach draws on
+the alternate screen, so the browser has no scrollback: the host scrolls instead, through tmux's copy
+mode (left again before typed input and on disconnect), or, when a full-screen app runs in the pane,
+with mouse-wheel reports or arrow keys.
 The host closes the socket with code 1000 when the session ended. Closing the socket only detaches;
 the session keeps running. Errors before the upgrade are `400` (bad id), `403` (wrong `Origin`,
 terminals off), `404` (no such session) and `401`.
@@ -383,7 +388,7 @@ Use the session token like the host token. Scopes per command:
 
 | Scope | Commands |
 | --- | --- |
-| `view` | `tasks_load`, `agent_status`, `GET /api/projects`, `/api/events`, the desktop's read commands |
+| `view` | `tasks_load`, `agent_status`, `agent_queue_preview`, `GET /api/projects`, `/api/events`, the desktop's read commands |
 | `tasks` | board writes (`task_*`, `tasks_init`, `tasks_set_queue`), `agent_start/stop/resume`, `queue_pump`; task patches limited to title, status, priority, labels, description, log and `agent: queued \| idle` |
 | `terminal` | `agent_tail`, `tasks_save_settings` (board settings hold shell commands), `GET /api/term`, the desktop's `fs_write_text` (`path`, `content`; existing files only) |
 

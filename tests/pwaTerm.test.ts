@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keyBytes, nextBackoff, termUrl } from "../src/pwa/termKeys.ts";
+import { keyBytes, nextBackoff, swipeLines, termUrl } from "../src/pwa/termKeys.ts";
 import { parseRoute, hrefs } from "../src/pwa/route.ts";
 
 test("key bar buttons send the bytes a terminal expects", () => {
@@ -30,4 +30,12 @@ test("terminal routes round-trip", () => {
     root,
     id: "tcon-my_app-term-1",
   });
+});
+
+test("a swipe becomes whole lines and keeps the rest", () => {
+  assert.deepEqual(swipeLines(0, 10, 16), { lines: 0, carry: 10 });
+  assert.deepEqual(swipeLines(10, 10, 16), { lines: 1, carry: 4 });
+  assert.deepEqual(swipeLines(0, -40, 16), { lines: -2, carry: -8 });
+  assert.deepEqual(swipeLines(0, -5, 16), { lines: 0, carry: -5 });
+  assert.equal(swipeLines(0, 50, 0).lines, 0);
 });

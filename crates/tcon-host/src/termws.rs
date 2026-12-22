@@ -1,6 +1,7 @@
 //! `GET /api/term/ws?id=<tmux session>&cols=&rows=`: a terminal over a WebSocket. The host runs
 //! `tmux attach` in a PTY and pipes it: binary frames are raw input/output bytes, text frames
-//! from the client are JSON control messages (`{"type":"resize","cols":80,"rows":24}`). Closing
+//! from the client are JSON control messages (`{"type":"resize","cols":80,"rows":24}`,
+//! `{"type":"scroll","lines":10}`, see [`Scroller`]). Closing
 //! the socket only drops the attach client; the tmux session (and Claude in it) lives on.
 //! The `/api` guard has already checked the token and the `Origin` header.
 use std::io::{Read, Write};
@@ -138,6 +139,7 @@ pub async fn ws(
 }
 
 async fn bridge(st: Arc<AppState>, id: String, cols: u16, rows: u16, mut sock: WebSocket) {
+    let target = id.clone();
     let s = st.clone();
     let spawned = tokio::task::spawn_blocking(move || Attach::spawn(&s.runner, &id, cols, rows))
         .await
@@ -155,11 +157,14 @@ async fn bridge(st: Arc<AppState>, id: String, cols: u16, rows: u16, mut sock: W
             return;
         }
     };
-    pump(&mut att, &mut sock).await;
+    let mut scroller = Scroller::new(st.clone(), target);
+    pump(&mut att, &mut sock, &mut scroller).await;
+    // Not left in copy mode: whatever types into the session next would be swallowed by it.
+    scroller.leave().await;
     // `att` drops here: the tmux client is killed, the session stays.
 }
 
-async fn pump(att: &mut Attach, sock: &mut WebSocket) {
+async fn pump(att: &mut Attach, sock: &mut WebSocket, scroller: &mut Scroller) {
     loop {
         tokio::select! {
             out = att.out.recv() => match out {
@@ -181,11 +186,18 @@ async fn pump(att: &mut Attach, sock: &mut WebSocket) {
             },
             msg = sock.recv() => match msg {
                 Some(Ok(Message::Binary(b))) => {
+                    scroller.leave().await;
                     if att.writer.write_all(&b).and_then(|_| att.writer.flush()).is_err() {
                         return;
                     }
                 }
-                Some(Ok(Message::Text(t))) => control(att, t.as_str()),
+                Some(Ok(Message::Text(t))) => match serde_json::from_str(t.as_str()) {
+                    Ok(Control::Resize { cols, rows }) => {
+                        let _ = att.master.resize(size(cols, rows));
+                    }
+                    Ok(Control::Scroll { lines }) => scroller.scroll(lines).await,
+                    Ok(Control::Ping) | Err(_) => {}
+                },
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,
                 Some(Ok(_)) => {} // ping/pong are answered by axum
             },
@@ -197,12 +209,141 @@ async fn pump(att: &mut Attach, sock: &mut WebSocket) {
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Control {
     Resize { cols: u16, rows: u16 },
+    Scroll { lines: i32 },
     Ping,
 }
 
-fn control(att: &mut Attach, text: &str) {
-    if let Ok(Control::Resize { cols, rows }) = serde_json::from_str(text) {
-        let _ = att.master.resize(size(cols, rows));
+/// Lines one scroll message may move.
+const MAX_SCROLL: i32 = 200;
+/// Lines one notch of a mouse wheel moves in most full-screen apps.
+const WHEEL_LINES: i32 = 3;
+
+/// What a swipe does in a session, decided by what runs in its pane.
+#[derive(Debug, PartialEq)]
+enum Scroll {
+    /// Plain output: move through tmux's history in copy mode.
+    History,
+    /// A full-screen app that reads the mouse: wheel notches.
+    Wheel,
+    /// A full-screen app without mouse support (a pager, an editor): arrow keys.
+    Arrows,
+}
+
+/// `flags` = `#{pane_in_mode} #{alternate_on} #{mouse_any_flag}`.
+fn scroll_kind(flags: &str) -> Scroll {
+    let f: Vec<bool> = flags.split_whitespace().map(|x| x == "1").collect();
+    match f[..] {
+        [false, true, true] => Scroll::Wheel,
+        [false, true, false] => Scroll::Arrows,
+        _ => Scroll::History,
+    }
+}
+
+/// The tmux commands for one swipe of `lines` (positive = back to older output).
+fn scroll_commands(kind: Scroll, target: &str, lines: i32) -> Vec<Vec<String>> {
+    let lines = lines.clamp(-MAX_SCROLL, MAX_SCROLL);
+    if lines == 0 {
+        return vec![];
+    }
+    let up = lines > 0;
+    let n = lines.unsigned_abs();
+    let cmd = |args: &[&str]| args.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    match kind {
+        Scroll::History => {
+            let dir = if up { "scroll-up" } else { "scroll-down" };
+            // `-e`: copy mode ends by itself at the bottom. Scrolling down outside of it does
+            // nothing, so only an upward swipe enters it.
+            let mut out = vec![];
+            if up {
+                out.push(cmd(&["copy-mode", "-e", "-t", target]));
+            }
+            out.push(cmd(&[
+                "send-keys",
+                "-t",
+                target,
+                "-X",
+                "-N",
+                &n.to_string(),
+                dir,
+            ]));
+            out
+        }
+        Scroll::Wheel => {
+            // SGR mouse report: button 64 = wheel up, 65 = wheel down.
+            let notch = format!("\x1b[<{};1;1M", if up { 64 } else { 65 });
+            let notches = n.div_ceil(WHEEL_LINES as u32) as usize;
+            vec![cmd(&[
+                "send-keys",
+                "-t",
+                target,
+                "-l",
+                &notch.repeat(notches),
+            ])]
+        }
+        Scroll::Arrows => {
+            let key = if up { "Up" } else { "Down" };
+            vec![cmd(&["send-keys", "-t", target, "-N", &n.to_string(), key])]
+        }
+    }
+}
+
+/// Scrolls one session through tmux. The attach client draws on the alternate screen, so the
+/// browser's terminal has no scrollback of its own to swipe through.
+struct Scroller {
+    st: Arc<AppState>,
+    /// `=<session>:`
+    target: String,
+    /// The pane may be in copy mode because of us.
+    in_history: bool,
+}
+
+impl Scroller {
+    fn new(st: Arc<AppState>, id: String) -> Self {
+        Self {
+            st,
+            target: format!("={id}:"),
+            in_history: false,
+        }
+    }
+
+    async fn scroll(&mut self, lines: i32) {
+        let (st, target) = (self.st.clone(), self.target.clone());
+        let history = tokio::task::spawn_blocking(move || {
+            let flags = st
+                .runner
+                .tmux_ok(&[
+                    "display-message",
+                    "-p",
+                    "-t",
+                    &target,
+                    "#{pane_in_mode} #{alternate_on} #{mouse_any_flag}",
+                ])
+                .unwrap_or_default();
+            let kind = scroll_kind(&flags);
+            let history = kind == Scroll::History;
+            for c in scroll_commands(kind, &target, lines) {
+                let args: Vec<&str> = c.iter().map(String::as_str).collect();
+                let _ = st.runner.tmux(&args);
+            }
+            history
+        })
+        .await
+        .unwrap_or(false);
+        self.in_history |= history && lines > 0;
+    }
+
+    /// Before typed input: back to the live screen, or copy mode would swallow the keys.
+    async fn leave(&mut self) {
+        if !std::mem::take(&mut self.in_history) {
+            return;
+        }
+        let (st, target) = (self.st.clone(), self.target.clone());
+        // Fails harmlessly when a swipe back down already ended copy mode.
+        let _ = tokio::task::spawn_blocking(move || {
+            st.runner
+                .tmux(&["send-keys", "-t", &target, "-X", "cancel"])
+        })
+        .await;
     }
 }
 
@@ -221,7 +362,30 @@ mod tests {
         let c: Control = serde_json::from_str(r#"{"type":"resize","cols":90,"rows":30}"#).unwrap();
         assert!(matches!(c, Control::Resize { cols: 90, rows: 30 }));
         assert!(serde_json::from_str::<Control>(r#"{"type":"ping"}"#).is_ok());
+        let s: Control = serde_json::from_str(r#"{"type":"scroll","lines":-4}"#).unwrap();
+        assert!(matches!(s, Control::Scroll { lines: -4 }));
         assert!(serde_json::from_str::<Control>("garbage").is_err());
+    }
+
+    #[test]
+    fn swipes_scroll_what_runs_in_the_pane() {
+        assert_eq!(scroll_kind("0 0 0\n"), Scroll::History);
+        assert_eq!(scroll_kind("1 1 1"), Scroll::History);
+        assert_eq!(scroll_kind("0 1 1"), Scroll::Wheel);
+        assert_eq!(scroll_kind("0 1 0"), Scroll::Arrows);
+
+        let up = scroll_commands(Scroll::History, "=s:", 5);
+        assert_eq!(up[0], ["copy-mode", "-e", "-t", "=s:"]);
+        assert_eq!(up[1].last().unwrap(), "scroll-up");
+        let down = scroll_commands(Scroll::History, "=s:", -5);
+        assert_eq!(down.len(), 1);
+        assert_eq!(down[0].last().unwrap(), "scroll-down");
+        assert_eq!(
+            scroll_commands(Scroll::Wheel, "=s:", 4)[0][4],
+            "\x1b[<64;1;1M".repeat(2)
+        );
+        assert_eq!(scroll_commands(Scroll::Arrows, "=s:", 9999)[0][4], "200");
+        assert!(scroll_commands(Scroll::Arrows, "=s:", 0).is_empty());
     }
 
     /// The bridge moves bytes both ways through a PTY (a stand-in for `tmux attach`).

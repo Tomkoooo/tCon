@@ -27,6 +27,7 @@ Without pairing you can paste the host token instead: run `tcon-host token` on t
 
 - **Home** is the dashboard across all projects, the same numbers as the desktop's Dashboard tab. The tiles at the top are links: **need you** opens exactly those cards (blocked agents and cards in Review), **agents working** and **need attention** open their cards. Each project card shows its cards per column (tap a column for that board tab), its agents and **N need you** for that project. **Recent activity** lists the newest progress-log lines. On a phone the project cards stack; in a wide browser they sit in a grid. The folder icon in the header opens the plain **Projects** list.
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
+- **Run queue** (the queue icon on a board, or the agents line of a project on Home): what starts next and why it waits. Move tasks up or down, remove them, **Add a task**, **Stop after current**, **Resume**, **Start next only**, and set **Agents at a time**. A device paired with the Tasks scope can reorder, add and remove; stopping, resuming and the agent limit are board settings and need the Terminal scope.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** (menu) lists agents that are blocked or finished and waiting for you.
 - **Needs you**: for a blocked agent, answer with **Yes**, **No** or a typed message under its last terminal lines. This needs a device paired with the Terminal scope and the desktop app running the agent.
@@ -34,6 +35,7 @@ Without pairing you can paste the host token instead: run `tcon-host token` on t
 - **Open terminal** on a running agent opens the agent's tmux session in a terminal inside the app. No extra web terminal is needed.
 - **Allow / Deny**: when an agent shows a permission or choice prompt, its card and Needs you show the question with **Allow** and **Deny** buttons. Below them a box sends an answer or a follow-up to the agent.
 - **Terminals** (the terminal icon on a board): shells and Claude sessions on the host, running in tmux. **New shell** starts a shell in the project folder. **New Claude session** starts Claude there; pick an earlier card session to continue it, a model, and a Claude account if the host has several. Close the page whenever you like: the terminal keeps running, and you reopen it from this list on any device. Terminals nobody uses for 24 hours are closed.
+- **Swipe** up or down in a terminal to read back through the output. Typing jumps to the live screen again.
 - **The key bar** under a terminal has Esc, Tab, the arrows, Ctrl-C, Ctrl (tap it, then a letter), Shift+Enter (a new line in Claude's input) and Paste. **A−** and **A+** change the text size. Turn the phone sideways for a wider screen.
 
 The board updates live. A change from the desktop, another phone or an agent shows up within a second, without reloading.

@@ -160,7 +160,7 @@ main.wide { max-width: 1100px; }
 /* Terminals (T-87) */
 .term-screen { display: flex; flex-direction: column; overflow: hidden; background: var(--term-bg); }
 .term-screen .top { position: static; flex: none; }
-.term-box { flex: 1; min-height: 0; padding: var(--sp-1); }
+.term-box { flex: 1; min-height: 0; padding: var(--sp-1); touch-action: none; /* swipes scroll the terminal (Terminal.tsx) */ }
 .term-box .xterm { height: 100%; }
 .term-box .xterm-helper-textarea { font-size: 16px !important; /* no iOS zoom on focus */ }
 .term-status { flex: none; padding: var(--sp-1) var(--sp-3); background: var(--warn); color: var(--bg); text-align: center; font-size: var(--fs-s); }
@@ -175,3 +175,12 @@ main.wide { max-width: 1100px; }
 .answer-form { display: flex; gap: var(--sp-2); }
 .answer-form .btn { flex: none; }
 .shell:has(.term-screen) { padding-bottom: 0; }
+/* Run queue (T-120) */
+.queue-row { flex-wrap: wrap; }
+.queue-row .row-plain { flex: 1 1 60%; margin: 0; }
+.queue-pos { color: var(--fg-dim); font-size: var(--fs-s); }
+.queue-buttons { display: flex; margin-left: auto; }
+.queue-why { font-size: var(--fs-s); }
+.queue-add { justify-content: flex-start; text-align: left; }
+.stepper { display: flex; align-items: center; gap: var(--sp-3); }
+.stepper .grow { flex-direction: row; }

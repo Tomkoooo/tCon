@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { Dashboard, DashList } from "./Dashboard";
 import { Board, Card, Needs, Projects } from "./screens";
 import { Terminals } from "./Terminals";
+import { Queue } from "./Queue";
 import { useHostUi } from "./host";
 import { useRoute } from "./route";
 import { startEvents, usePwa } from "./store";
@@ -37,6 +38,7 @@ export default function App() {
       {route.page === "needs" && <Needs key={route.root ?? ""} root={route.root} />}
       {route.page === "list" && <DashList kind={route.kind} />}
       {route.page === "board" && <Board key={route.root + (route.col ?? "")} root={route.root} col={route.col} />}
+      {route.page === "queue" && <Queue key={route.root} root={route.root} />}
       {route.page === "settings" && <Settings />}
       {route.page === "card" && <Card key={route.root + route.id} root={route.root} id={route.id} />}
       {route.page === "terms" && <Terminals key={route.root} root={route.root} />}

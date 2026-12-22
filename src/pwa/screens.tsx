@@ -160,6 +160,9 @@ export function Board({ root, col: initialCol }: { root: string; col?: string })
   return (
     <>
       <Header title={rootName(root)} back={hrefs.home}>
+        <a className="btn icon-btn" href={hrefs.queue(root)} aria-label="Run queue" title="Run queue">
+          <Icon name="queue" size={20} />
+        </a>
         <a className="btn icon-btn" href={hrefs.terms(root)} aria-label="Terminals" title="Terminals">
           <Icon name="terminal" size={20} />
         </a>
