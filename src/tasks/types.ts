@@ -181,6 +181,8 @@ export interface TaskPatch {
   planKeys?: [string, string][];
   /** `schedule:` key of a scheduled card ("" removes it) */
   schedule?: string;
+  /** `role:` key: the roster agent that does the work ("" removes it) */
+  role?: string;
   /** `runner:` key: the machine that runs the card ("" removes it) */
   runner?: string;
   /** line appended to "## Progress log" */

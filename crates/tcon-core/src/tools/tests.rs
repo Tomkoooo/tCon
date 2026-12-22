@@ -632,3 +632,40 @@ fn review_status_names_what_the_final_review_waits_for() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_card_role_is_set_read_and_cleared() {
+    let root = temp_project();
+    let t = call(
+        &root,
+        "tasks_create",
+        json!({"title": "one", "role": "security"}),
+    )
+    .unwrap();
+    assert_eq!(t["role"], "security");
+    let id = t["id"].as_str().unwrap().to_string();
+    let t = call(&root, "tasks_update", json!({"id": id, "role": "docs"})).unwrap();
+    assert_eq!(t["role"], "docs");
+    assert_eq!(
+        call(&root, "tasks_list", json!({})).unwrap()[0]["role"],
+        "docs"
+    );
+    let t = call(&root, "tasks_update", json!({"id": id, "role": ""})).unwrap();
+    assert_eq!(t["role"], "");
+    assert!(check_call("tasks_update", &json!({"id": "T-1", "role": "nope"})).is_err());
+    // The CLI flag reaches the same key, on create and update, and refuses unknown roles.
+    let run = |args: &[&str]| {
+        let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        args.extend(["--root".into(), root.to_string_lossy().into_owned()]);
+        cli::run(&args, &root, &mut Vec::new(), &mut Vec::new())
+    };
+    let role_of = |id: &str| call(&root, "tasks_get", json!({"id": id})).unwrap()["role"].clone();
+    assert_eq!(run(&["tasks", "update", &id, "--role", "tdd"]), 0);
+    assert_eq!(role_of(&id), "tdd");
+    assert_ne!(run(&["tasks", "update", &id, "--role", "nope"]), 0);
+    assert_eq!(role_of(&id), "tdd");
+    assert_eq!(run(&["tasks", "create", "two", "--role", "e2e"]), 0);
+    let all = call(&root, "tasks_list", json!({})).unwrap();
+    assert!(all.as_array().unwrap().iter().any(|t| t["role"] == "e2e"));
+    let _ = std::fs::remove_dir_all(root);
+}

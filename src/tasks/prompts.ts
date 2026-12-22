@@ -5,10 +5,12 @@
 // init, so an agent without the skill installed (or in another account) reads the same files
 // by absolute path. Keep them short: reference tasks by id and path, never paste their text.
 
+import { cardRole, roleAgent } from "./roles.ts";
+
 export interface PromptTask {
   id: string;
   title: string;
-  /** frontmatter keys; `schedule` marks a scheduled card */
+  /** frontmatter keys; `schedule` marks a scheduled card, `role` names a roster agent */
   extra?: [string, string][];
 }
 
@@ -32,9 +34,13 @@ export function workPrompt(task: PromptTask, root: string, wt?: PromptWorktree):
     ? `You are in a separate git worktree at ${wt.path} on branch ${wt.branch} (from ${wt.base}); commit there, don't merge or push, and delete your test builds (target/, dist/, .next/) when the checks have run. The task file is NOT in this worktree: edit it at ${root}/.tcon/tasks/${id}.md.`
     : `The task file is ${root}/.tcon/tasks/${id}.md.`;
   const note = task.extra?.some(([k, v]) => k === "schedule" && v) ? SCHEDULED_NOTE : "";
+  const agent = roleAgent(cardRole(task));
+  const role = agent
+    ? `This card's role is ${cardRole(task)}: use the ${agent} subagent for that part of the work (I authorize spawning it); if it isn't available, do it yourself.`
+    : "";
   return oneLine(`
     Work on tCon task ${id} ("${oneLine(task.title)}") with the tcon-tasks skill: read ${proto(root, "work.md")} and follow it. ${where}
-    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here. ${note}
+    Commit message prefix: "${id}:". If you need a decision from me, set agent: blocked and ask me here. ${role} ${note}
   `);
 }
 

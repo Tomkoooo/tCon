@@ -32,7 +32,7 @@ fn summary(t: &Task) -> Value {
     json!({
         "id": t.id, "title": t.title, "status": t.status, "priority": t.priority,
         "agent": t.agent, "labels": t.labels, "depends": t.depends, "branch": t.branch,
-        "updated": t.updated, "runner": t.runner(),
+        "updated": t.updated, "runner": t.runner(), "role": t.role(),
     })
 }
 
@@ -46,6 +46,7 @@ fn patch_of(args: &Value) -> TaskPatch {
         branch: opt(args, "branch"),
         depends: strings(args, "depends"),
         description: opt(args, "description"),
+        role: opt(args, "role"),
         log: opt(args, "log"),
         ..TaskPatch::default()
     }
@@ -59,6 +60,7 @@ fn task_json(t: &Task) -> Value {
             o.remove(k);
         }
         o.insert("runner".into(), json!(t.runner()));
+        o.insert("role".into(), json!(t.role()));
     }
     v
 }
@@ -274,10 +276,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .unwrap_or("inbox");
             let t = tasks::create(&root, s(args, "title"), s(args, "description"), status)
                 .map_err(fail)?;
-            let t = if args["priority"].is_string() || args["labels"].is_array() {
+            let t = if args["priority"].is_string()
+                || args["labels"].is_array()
+                || args["role"].is_string()
+            {
                 let patch = TaskPatch {
                     priority: opt(args, "priority"),
                     labels: strings(args, "labels"),
+                    role: opt(args, "role"),
                     ..TaskPatch::default()
                 };
                 tasks::update(&root, &t.id, patch).map_err(fail)?

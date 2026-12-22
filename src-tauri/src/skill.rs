@@ -107,6 +107,8 @@ pub struct SkillReport {
     pub statuses: Vec<SkillStatus>,
     /// Model routing (agents + skill) per config dir.
     pub router: Vec<RouterStatus>,
+    /// Role agents per config dir.
+    pub roster: Vec<RouterStatus>,
 }
 
 fn state_of(current: Option<&str>, want: &str) -> (&'static str, Option<String>) {
@@ -205,15 +207,20 @@ pub fn install_into_repo(root: &str) -> Result<String, String> {
 
 // ---------------- tauri commands ----------------
 
-/// The skill (per `install_missing`) and model routing (per `claude.modelRouter`) in one report.
+/// The skill (per `install_missing`), model routing (`claude.modelRouter`) and the role agents
+/// (`claude.eccAgents`) in one report.
 fn report(config_dirs: &[String], write: bool, install_missing: bool) -> SkillReport {
     let router = dirs::home_dir()
         .map(|h| tcon_core::tasks::sync_router(&h, config_dirs, write))
+        .unwrap_or_default();
+    let roster = dirs::home_dir()
+        .map(|h| tcon_core::tasks::sync_roster(&h, config_dirs, write))
         .unwrap_or_default();
     SkillReport {
         app_version: APP_VERSION.into(),
         statuses: sync(config_dirs, write, install_missing),
         router,
+        roster,
     }
 }
 

@@ -17,6 +17,8 @@ interface IntegrationState {
   appVersion: string | null;
   skills: SkillStatus[];
   router: RouterStatus[];
+  /** role agents per config dir */
+  roster: RouterStatus[];
   /** account config dir → link problems */
   links: Record<string, LinkIssue[]>;
   orphans: OrphanDir[];
@@ -48,6 +50,7 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
   appVersion: null,
   skills: [],
   router: [],
+  roster: [],
   links: {},
   orphans: [],
   checking: false,
@@ -68,6 +71,7 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
         appVersion: report.appVersion,
         skills: report.statuses,
         router: report.router,
+        roster: report.roster,
         links: Object.fromEntries(links.map((l) => [l.dir, l.issues])),
         orphans,
         lastChecked: Date.now(),
@@ -87,7 +91,13 @@ export const useIntegration = create<IntegrationState>((set, get) => ({
       // Missing links are created (never replaced) so accounts share ~/.claude/skills.
       await Promise.all(accountDirs().map((d) => api.accountPrepareDir(d).catch(() => undefined)));
       const report = await api.skillSync(await configDirs(), installMissing);
-      set({ appVersion: report.appVersion, skills: report.statuses, router: report.router, error: null });
+      set({
+        appVersion: report.appVersion,
+        skills: report.statuses,
+        router: report.router,
+        roster: report.roster,
+        error: null,
+      });
       const updated = report.statuses.filter((s) => s.updated).length;
       const failed = report.statuses.filter((s) => s.error);
       if (failed.length)
