@@ -45,3 +45,9 @@ test("waits for the asked agents to stop", () => {
   assert.equal(handoffStep([running], true), "send");
   assert.equal(handoffStep([card("T-1", { agent: "done", status: "review" })], false), "finished");
 });
+
+test("a card waiting for review is not sent back to work", () => {
+  assert.equal(canSend(card("T-1", { status: "review", agent: "done", runner: "me" }), "me"), false);
+  assert.equal(canSend(card("T-1", { status: "review", agent: "idle" }), "me"), false);
+  assert.equal(canSend(card("T-1", { status: "todo", agent: "idle" }), "me"), true);
+});

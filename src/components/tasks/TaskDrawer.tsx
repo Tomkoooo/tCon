@@ -21,7 +21,8 @@ import {
   stopAgent,
   taskStreamKey,
 } from "../../tasks/agent";
-import { runOnRunner } from "../../tasks/machine";
+import { myRunner, runOnRunner } from "../../tasks/machine";
+import { describeRunner, runnerOf, runsHere } from "../../tasks/runnerLogic";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
 import { useWorkspace } from "../../store/workspace";
@@ -421,9 +422,11 @@ export function TaskDrawer({
           </div>
           {lost && (
             <div className="tkd-dim">
-              {hostSession
-                ? `This agent runs under tcon-host, not in this app: attach with tmux attach -t ${hostSession}, or open it in the host's web app.`
-                : "This app has no terminal for this agent."}
+              {!runsHere(task, myRunner(root))
+                ? `This agent runs on ${describeRunner(runnerOf(task))}, not in this app.`
+                : hostSession
+                  ? `This agent runs under tcon-host, not in this app: attach with tmux attach -t ${hostSession}, or open it in the host's web app.`
+                  : "This app has no terminal for this agent."}
             </div>
           )}
           {task.worktree && task.branch.startsWith("tcon/") && (

@@ -151,3 +151,16 @@ fn only_task_branches_are_written() {
     assert!(receive(&r.host, &bad, None).is_err());
     assert!(task_branch("tcon/../x").is_err());
 }
+
+#[test]
+fn a_card_waiting_for_review_is_not_sent() {
+    let card = |status: &str, agent: &str| Task {
+        id: "T-1".into(),
+        status: status.into(),
+        agent: agent.into(),
+        ..Default::default()
+    };
+    let ids = ["T-1".to_string()];
+    assert!(group(&[card("review", "done")], &ids).is_err());
+    assert!(group(&[card("todo", "queued")], &ids).is_ok());
+}

@@ -95,6 +95,10 @@ fn group<'a>(all: &'a [Task], ids: &[String]) -> Result<Vec<&'a Task>, String> {
         if t.status == "done" {
             return Err(format!("{id} is done"));
         }
+        // Queueing a finished card would have an agent work it again.
+        if t.status == "review" && matches!(t.agent.as_str(), "" | "idle" | "done") {
+            return Err(format!("{id} is waiting for review"));
+        }
         let key = task_stream_key(t);
         let mates = all.iter().filter(|x| {
             x.id == t.id

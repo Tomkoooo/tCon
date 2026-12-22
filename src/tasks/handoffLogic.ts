@@ -23,9 +23,12 @@ export function sendableIds(tasks: Task[], me: string): string[] {
     .map((t) => t.id);
 }
 
-/** May this card be offered "Send to host" here? */
+/** May this card be offered "Send to host" here? A card waiting for review or merge is not: queueing
+ *  it would have an agent work it again. */
 export function canSend(t: Task, me: string): boolean {
-  return t.status !== "done" && runnerOf(t) !== HOST_RUNNER && (!t.agent || t.agent === "idle" || runsHere(t, me));
+  const idle = !t.agent || t.agent === "idle";
+  if (t.status === "done" || (t.status === "review" && (idle || t.agent === "done"))) return false;
+  return runnerOf(t) !== HOST_RUNNER && (idle || runsHere(t, me));
 }
 
 /** What to do after asking live agents to save: keep waiting, send, or give up because one of
