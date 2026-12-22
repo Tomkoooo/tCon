@@ -7,6 +7,11 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+## [0.4.0-alpha.8] - 2026-12-22
+
+Queues that run by themselves: give a run a goal, follow the final review, hand tasks to your host and tie a
+project to one Claude account. Update the desktop app and `tcon-host` together: both need this release.
+
 ### Added
 
 - **Role agents** (Settings → Claude, off by default): eight specialist agents adapted from ECC (MIT), such as
@@ -341,7 +346,8 @@ The first public alpha. macOS (Apple Silicon and Intel) and Linux.
 - **Auto-update:** tCon checks GitHub for signed updates on launch and every 6 hours, shows a notice with the release notes, and installs and restarts when you choose. "Check for Updates…" is in the app menu and in Settings → Updates.
 - **Releases and CI:** signed updater bundles, typecheck, build, tests, clippy, `npm audit` and `cargo audit` on every push.
 
-[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.7...HEAD
+[Unreleased]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.8...HEAD
+[0.4.0-alpha.8]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.7...v0.4.0-alpha.8
 [0.4.0-alpha.7]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.6...v0.4.0-alpha.7
 [0.4.0-alpha.6]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.5...v0.4.0-alpha.6
 [0.4.0-alpha.5]: https://github.com/Tomkoooo/tCon/compare/v0.4.0-alpha.4...v0.4.0-alpha.5
