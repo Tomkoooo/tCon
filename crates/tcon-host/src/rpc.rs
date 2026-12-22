@@ -4,6 +4,7 @@
 //!
 //! Paired devices need the scope [`crate::remote::scope_for`] names, may only set a few task
 //! fields ([`crate::remote::check_device_patch`]), and every change they make is audited.
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -12,6 +13,8 @@ use axum::{Extension, Json};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::agent::memory;
+use tcon_core::agent::pump::{self, AgentLauncher};
 use tcon_core::sync;
 use tcon_core::sync::engine::{DirRemote, PushFile, Remote};
 use tcon_core::sync::matching::ProjectRef;
@@ -45,6 +48,7 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
     ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
+    ("agent_queue_preview", agent_queue_preview),
     ("push_public_key", push_public_key),
     ("push_subscribe", push_subscribe),
     ("push_unsubscribe", push_unsubscribe),
@@ -437,6 +441,37 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+/// Why the queue is in this order and why tasks wait; starts nothing.
+fn agent_queue_preview(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let state = tasks::load(&root);
+    let live: HashSet<String> = match &st.desktop {
+        Some(d) => state
+            .tasks
+            .iter()
+            .filter(|t| !t.pane_id.is_empty() && d.pty().is_alive(&t.pane_id))
+            .map(|t| t.id.clone())
+            .collect(),
+        None => st.runner.live(&root),
+    };
+    let mut preview = pump::queue_preview(&state, &live);
+    // The host's memory guard holds the whole queue: say that instead of the scheduler's reason.
+    if st.desktop.is_none()
+        && let Some(why) = st
+            .runner
+            .memory()
+            .and_then(|m| memory::hold_reason(state.board.settings.min_free_mem_mb, m))
+    {
+        preview.waiting = preview
+            .order
+            .iter()
+            .map(|id| (id.clone(), why.clone()))
+            .collect();
+    }
+    to_json(preview)
 }
 
 // ---- notifications (docs/host-api.md "Notifications") ----

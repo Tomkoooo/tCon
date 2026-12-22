@@ -26,6 +26,8 @@ Choose one:
 Add a task with the picker below the list. Remove one with ✕. Drag to reorder. A task that depends on others (`Depends:` in its plan) waits for them.
 **Stop after current** lets running agents finish and starts no more.
 
+The [phone app](../phone.md#daily-use) has the same queue: reorder, add, remove, stop and resume.
+
 ## Scheduled tasks
 
 Work that matters less can wait for hours when you don't need your Claude limits yourself.

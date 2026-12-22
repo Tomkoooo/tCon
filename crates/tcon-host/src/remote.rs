@@ -447,6 +447,7 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
     Some(match cmd {
         "tasks_load"
         | "agent_status"
+        | "agent_queue_preview"
         | "dashboard_get"
         | "host_info"
         | "checkout_status"

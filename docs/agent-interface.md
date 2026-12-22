@@ -190,7 +190,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `task_worktree_list` | `worktrees_list` |
 | `task_worktree_clean` | `worktrees_clean` |
 | `agent_schedule` | UI only: the desktop asks the engine what may start; agents and the host get this from `queue_pump` |
-| `agent_queue_preview` | UI only: Run queue panel preview (agents read `queue_list`) |
+| `agent_queue_preview` | UI only: preview of the Run queue panel and the phone queue screen (agents read `queue_get`) |
 | `agent_schedule_streams` | UI only: the desktop asks the engine which plan streams may start (the host's `queue_pump` does it itself) |
 | `agent_window` | UI only: the desktop asks whether the schedule window is open (agents read `queue_get`) |
 | `agent_window_steps` | UI only: the engine's own decision to tell scheduled agents to save and stop them (the host does it in its sweep) |

@@ -174,7 +174,6 @@ const LOCAL_COMMANDS: &[&str] = &[
     "claude_session_exists",
     "claude_session_limit_state",
     "agent_schedule",
-    "agent_queue_preview",
     "agent_schedule_streams",
     "agent_plan_meta",
     "agent_insert_queue",

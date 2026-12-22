@@ -4,13 +4,15 @@
 //! [`EventSink`]. No tmux or Tauri in here, so it is testable with a fake launcher.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::budget::BudgetCheck;
 use super::memory::{self, MemInfo};
 use super::plans::{self, StreamRef};
 use super::schedule::{
-    RunMode, SchedInput, SchedTask, StreamInput, plan_meta, schedule, schedule_streams,
+    RunMode, SchedInput, SchedTask, StreamInput, plan_meta, preview_groups, schedule,
+    schedule_streams,
 };
 use super::usage::UsageGate;
 use super::window;
@@ -97,6 +99,46 @@ fn is_stream_task(t: &Task) -> bool {
     t.extra
         .iter()
         .any(|(k, v)| k == "stream" && !v.trim().trim_matches('"').is_empty())
+}
+
+/// Start order of the run queue, why each task waits and the start groups. Read-only: the Run
+/// queue panel of the desktop and the queue screen of the phone show it.
+#[derive(Debug, Serialize)]
+pub struct QueuePreview {
+    pub order: Vec<String>,
+    pub waiting: BTreeMap<String, String>,
+    pub groups: Vec<Vec<String>>,
+    pub phases: BTreeMap<String, PreviewPhase>,
+}
+
+/// A queued task's plan phase and what it waits for.
+#[derive(Debug, Serialize)]
+pub struct PreviewPhase {
+    pub phase: u32,
+    pub after: Vec<String>,
+}
+
+/// See [`QueuePreview`]; `live` = ids whose agent terminal is alive.
+pub fn queue_preview(state: &BoardState, live: &HashSet<String>) -> QueuePreview {
+    let input = sched_input(state, live, false);
+    let phases = input
+        .queue
+        .iter()
+        .filter_map(|id| {
+            let meta = &input.tasks.get(id)?.meta;
+            let phase = PreviewPhase {
+                phase: meta.phase?,
+                after: meta.depends.clone(),
+            };
+            Some((id.clone(), phase))
+        })
+        .collect();
+    QueuePreview {
+        order: input.queue.clone(),
+        waiting: schedule(&input).waiting,
+        groups: preview_groups(&input, 6),
+        phases,
+    }
 }
 
 /// Ids whose agent counts against `max_agents`: `running`/`blocked` (work and review agents) and

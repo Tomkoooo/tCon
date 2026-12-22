@@ -25,6 +25,10 @@ export interface AgentPrompt {
   question: string;
   options: string[];
 }
+export interface QueuePreview {
+  order: string[];
+  waiting: Record<string, string>;
+}
 export interface HostProject {
   name: string;
   root: string;
@@ -50,6 +54,11 @@ export const hostApi = {
   prompt: (root: string, id: string) => invoke<AgentPrompt | null>("agent_prompt", { root, id }),
   /** "allow" / "deny" the prompt on screen, or any other text (typed + Enter). */
   answer: (root: string, id: string, answer: string) => invoke<null>("agent_answer", { root, id, answer }),
+  /** The queue's start order and why tasks wait; starts nothing. */
+  queuePreview: (root: string) => invoke<QueuePreview>("agent_queue_preview", { root }),
+  /** Start what the queue allows; `oneShot`: one task although the queue is stopped. */
+  pump: (root: string, oneShot: boolean) =>
+    invoke<{ started: string[]; failed: [string, string][] }>("queue_pump", { root, oneShot }),
   termList: (root: string) => invoke<{ terminals: TermInfo[]; accounts: string[] }>("term_list", { root }),
   termOpen: (root: string, o: { kind: "shell" | "claude"; resume?: string; model?: string; account?: string }) =>
     invoke<TermInfo>("term_open", { root, ...o }),

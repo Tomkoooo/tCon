@@ -16,6 +16,12 @@ Each release's section becomes its GitHub release notes.
   starts, and fast-forwards them. Uncommitted or unpushed work is never touched; you get a notification when a project
   can't be updated or fetched, and `tcon code` on the host and the phone app's Projects screen say why.
 - Settings → Claude integration shows the state of the CLI socket, with a **Restart socket** button.
+- Phone app: a **Run queue** screen per project shows what starts next and why it waits. Move tasks up
+  or down, remove or add them, stop after the current ones or resume, start just the next one, and set
+  how many agents work at a time.
+- Model routing to save tokens: Claude sessions hand broad searches and mechanical edits to Haiku
+  agents, keep normal work on the current model, ask before using Opus for heavy work, and let agents
+  pass long results through files. On by default; turn it off under Settings → Claude → Model routing.
 
 ### Changed
 
@@ -30,6 +36,7 @@ Each release's section becomes its GitHub release notes.
 - Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.
 - On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
 - The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
+- Phone app: swiping in a terminal now scrolls back through its output (needs the updated host).
 
 ## [0.4.0-alpha.7] - 2026-12-19
 

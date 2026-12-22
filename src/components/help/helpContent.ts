@@ -435,6 +435,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Open the phone app's menu → Notifications → Notify me on this device. You get a notification when an agent needs you, finishes, fails, hits a usage limit or the queue stops, even with the phone locked (iPhone: add the app to the Home Screen first). Tapping it opens the card.",
       },
       {
+        title: "Run queue and terminals on your phone",
+        how: "In the phone app, the queue icon on a board shows what starts next and why it waits: move tasks up or down, add or remove them, stop or resume, and set how many agents work at once (stopping, resuming and the limit need the Terminal scope). In a terminal, swipe up or down to read back through the output.",
+      },
+      {
         title: "Agent state",
         how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits. Once you answer an agent that needs you and it carries on, its card goes back to Working.",
       },
