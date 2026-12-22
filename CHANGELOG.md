@@ -7,6 +7,10 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
+
 ## [0.4.0-alpha.7] - 2026-12-19
 
 ### Added
