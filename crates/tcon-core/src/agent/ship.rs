@@ -22,7 +22,7 @@ pub fn review_round(t: &Task) -> u32 {
 
 /// Queue the fix and put-back tasks. A task that failed review `reviewRounds` times is blocked
 /// for the user instead.
-pub fn queue_fixes(root: &str, state: &BoardState) -> Vec<String> {
+pub fn queue_fixes(root: &str, state: &BoardState, me: &str) -> Vec<String> {
     let limit = state.board.settings.review_rounds;
     let mut queued = vec![];
     for t in state.tasks.iter().filter(|t| {
@@ -34,6 +34,7 @@ pub fn queue_fixes(root: &str, state: &BoardState) -> Vec<String> {
         let capped = round >= limit;
         let patch = TaskPatch {
             agent: Some(if capped { "blocked" } else { "queued" }.into()),
+            runner: Some(me.to_string()),
             log: Some(if capped {
                 format!("Blocked — failed review {round} times; start it by hand to try again")
             } else {
@@ -154,6 +155,7 @@ pub fn start_ship_if_due(
         &card.id,
         TaskPatch {
             labels: Some(vec![REVIEW_LABEL.into(), SHIP_LABEL.into()]),
+            runner: Some(ops.machine()),
             worktree: Some(info.path.clone()),
             branch: Some(info.branch.clone()),
             priority: Some("high".into()),

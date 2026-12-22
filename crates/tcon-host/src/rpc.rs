@@ -233,6 +233,9 @@ struct StartArgs {
     id: String,
     #[serde(default)]
     mode: Option<String>,
+    /// Take a card another machine holds (it can't finish it).
+    #[serde(default, rename = "takeOver")]
+    take_over: bool,
 }
 #[derive(Deserialize)]
 struct ResumeArgs {
@@ -277,7 +280,12 @@ fn task_update(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: UpdateArgs = parse(v)?;
     let root = st.root(&a.root)?;
     let queues = a.patch.agent.as_deref() == Some("queued");
-    let t = tasks::update(&root, &a.id, a.patch)?;
+    let mut patch = a.patch;
+    // Queued through this machine's API (a phone, a remote window): it runs here.
+    if queues && patch.runner.is_none() {
+        patch.runner = Some(st.machine());
+    }
+    let t = tasks::update(&root, &a.id, patch)?;
     if queues {
         st.pump(&root, false);
     }
@@ -312,7 +320,9 @@ fn tasks_set_queue(st: &AppState, v: Value) -> Result<Value, ApiError> {
 fn tasks_save_settings(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: SettingsArgs = parse(v)?;
     let root = st.root(&a.root)?;
-    let board = tasks::save_settings(&root, a.settings)?;
+    let old = tasks::load(&root).board.settings;
+    let settings = tcon_core::machine::claim_automation(&old, a.settings, &st.machine());
+    let board = tasks::save_settings(&root, settings)?;
     st.pump(&root, false);
     to_json(board)
 }
@@ -332,9 +342,28 @@ fn handed_over(root: &str, id: &str) -> Result<Value, ApiError> {
     })
 }
 
+/// Refuse to touch a card another machine is working, unless the caller takes it over.
+fn mine_only(st: &AppState, root: &str, id: &str, take_over: bool) -> Result<(), ApiError> {
+    let me = st.machine();
+    if take_over {
+        tcon_core::machine::take_over(root, id, &me)?;
+    } else if let Some(why) = tasks::load(root)
+        .tasks
+        .iter()
+        .find(|t| t.id == id)
+        .and_then(|t| tcon_core::machine::refuse_elsewhere(t, &me))
+    {
+        return Err(ApiError::bad(why));
+    }
+    Ok(())
+}
+
 fn agent_start(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let a: StartArgs = parse(v)?;
     let root = st.root(&a.root)?;
+    if st.desktop.is_none() {
+        mine_only(st, &root, &a.id, a.take_over)?;
+    }
     if let Some(d) = &st.desktop {
         let mode = a.mode.unwrap_or_else(|| "work".into());
         d.agent(&root, &a.id, AgentAction::Start { mode })?;
@@ -354,6 +383,14 @@ fn agent_stop(st: &AppState, v: Value) -> Result<Value, ApiError> {
         let t = tasks::load(&root).tasks.into_iter().find(|t| t.id == a.id);
         return to_json(t.ok_or_else(|| ApiError::not_found(format!("no task {}", a.id)))?);
     }
+    // Taking a card out of the shared queue is fine; another machine's agent is not ours.
+    if tasks::load(&root)
+        .tasks
+        .iter()
+        .any(|t| t.id == a.id && t.agent != "queued")
+    {
+        mine_only(st, &root, &a.id, false)?;
+    }
     let t = st.runner.stop(&root, &a.id)?;
     st.pump(&root, false);
     to_json(t)
@@ -366,6 +403,7 @@ fn agent_resume(st: &AppState, v: Value) -> Result<Value, ApiError> {
         return handed_over(&root, &a.id);
     }
     let root = st.root(&a.root)?;
+    mine_only(st, &root, &a.id, false)?;
     let info = st.runner.resume(&root, &a.id, a.prompt)?;
     st.runner.unschedule(&root, &a.id)?;
     to_json(info)
@@ -460,7 +498,7 @@ fn agent_queue_preview(st: &AppState, v: Value) -> Result<Value, ApiError> {
             .collect(),
         None => st.runner.live(&root),
     };
-    let mut preview = pump::queue_preview(&state, &live);
+    let mut preview = pump::queue_preview(&state, &live, &st.machine());
     // The host's memory guard holds the whole queue: say that instead of the scheduler's reason.
     if st.desktop.is_none()
         && let Some(why) = st

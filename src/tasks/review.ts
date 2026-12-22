@@ -12,6 +12,8 @@ import { onBoardLoaded, taskById, useTasks } from "./store";
 import { removeTaskWorktree } from "./worktree";
 import { prOf } from "./landingLogic";
 import { notifyTask } from "../notify";
+import { loadMachine, myRunner } from "./machine";
+import { runnerOf, runsHere } from "./runnerLogic.ts";
 import type { BoardSettings, BoardState, Task } from "./types";
 import {
   FIX_LABEL,
@@ -306,7 +308,8 @@ function queueFixes(root: string, prev: BoardState, next: BoardState) {
 function driveReview(root: string, prev: BoardState | null | undefined, next: BoardState) {
   const s = next.board.settings;
   for (const t of next.tasks)
-    if (isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+    if (runsHere(t, myRunner(root)) && isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done")
+      void landReview(root, t.id);
   if ((!prev && !s.reviewRun) || openReviewCard(next) || s.paused) return;
   warnCapped(root, next);
   if (!reviewCandidates(next, { auto: true }).length) {
@@ -335,17 +338,29 @@ export function installReviewRuntime(): () => void {
   installed = true;
   const off = onBoardLoaded((root, prev, next) => {
     if (!projectForRoot(root)) return;
+    void loadMachine(root).then((machine) => drive(root, prev, next, machine?.automation !== false));
+  });
+  /** `auto`: the board's automation runs on this machine (`autoRunner`). */
+  const drive = (root: string, prev: BoardState | null, next: BoardState, auto: boolean) => {
     const s = next.board.settings;
-    if (prev) queueFixes(root, prev, next);
+    const me = myRunner(root);
+    // A verified card is landed by the machine that reviewed it (it has the worktree).
+    const landsHere = (t: Task) => (runnerOf(t) ? runnerOf(t) === me : auto);
+    if (auto && prev) queueFixes(root, prev, next);
     void wakeWaiting(root, next);
     void cleanShipped(root, next);
     // A ship agent was asked for explicitly: its verified fixes land in any mode.
     for (const t of next.tasks)
-      if (t.labels.includes(SHIP_LABEL) && isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done")
-        void landReview(root, t.id);
-    if (s.shipRequested && !s.paused && shipReady(next)) void startShip(root);
+      if (t.labels.includes(SHIP_LABEL) && landsHere(t) && isVerified(t) && !isPrOpen(t))
+        if (t.agent === "done" && t.status !== "done") void landReview(root, t.id);
+    if (!auto) {
+      // Another machine reviews; what was reviewed here still lands here.
+      for (const t of next.tasks)
+        if (landsHere(t) && isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done")
+          void landReview(root, t.id);
+    } else if (s.shipRequested && !s.paused && shipReady(next)) void startShip(root);
     else if (s.reviewMode === "auto" || s.reviewRun) driveReview(root, prev, next);
-  });
+  };
   return () => {
     installed = false;
     off();

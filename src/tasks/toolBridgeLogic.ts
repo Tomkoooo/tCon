@@ -14,12 +14,14 @@ export interface ToolDeps {
   tasks(root: string): Task[] | undefined;
   queue(root: string): string[];
   hasProject(root: string): boolean;
-  enqueue(root: string, ids: string[], position?: string, scheduled?: boolean): Promise<void>;
+  enqueue(root: string, ids: string[], position?: string, scheduled?: boolean, runner?: string): Promise<void>;
+  /** A tool's `runner` argument as a runner id; "" = not given. */
+  runner(root: string, arg: string): Promise<string | undefined>;
   reorder(root: string, order: string[]): Promise<void>;
   stopAfterCurrent(root: string): Promise<void>;
   resumeQueue(root: string): Promise<void>;
   stopAgent(root: string, id: string, opts?: { pump?: boolean }): Promise<void>;
-  startAgent(root: string, id: string): Promise<void>;
+  startAgent(root: string, id: string, opts?: { takeOver?: boolean; runner?: string }): Promise<void>;
   resumeAgent(root: string, id: string, why: string, prompt?: string): Promise<boolean>;
   plan(root: string, ids: string[]): Promise<number>;
   approvePlan(root: string, id: string): Promise<boolean>;
@@ -53,7 +55,8 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
   if (missing.length && tool !== "plan_approve") throw new Error(`no such task: ${missing.join(", ")}`);
   switch (tool) {
     case "queue_add": {
-      await d.enqueue(root, ids, str(args.position) || undefined, args.scheduled === true);
+      const runner = await d.runner(root, str(args.runner));
+      await d.enqueue(root, ids, str(args.position) || undefined, args.scheduled === true, runner);
       return { queue: d.queue(root), tasks: ids.map((x) => brief(d.tasks(root)?.find((t) => t.id === x))) };
     }
     case "queue_remove": {
@@ -83,7 +86,10 @@ export async function runLiveTool(tool: string, args: Record<string, unknown>, d
       return { approved: id };
     }
     case "agent_start":
-      await d.startAgent(root, id);
+      await d.startAgent(root, id, {
+        takeOver: args.takeOver === true,
+        runner: await d.runner(root, str(args.runner)),
+      });
       return brief(d.tasks(root)?.find((t) => t.id === id));
     case "agent_stop":
       await d.stopAgent(root, id);

@@ -41,6 +41,16 @@ export interface StreamSchedIn {
   files: string[];
 }
 
+/** This desktop as a runner (`runner:` of a card), for one board. */
+export interface MachineInfo {
+  id: string;
+  name: string;
+  /** The board is synced with a host. */
+  synced: boolean;
+  /** Auto-pickup, inbox planning, review and ship of the board run here. */
+  automation: boolean;
+}
+
 export interface Integration {
   path: string;
   branch: string;
@@ -87,6 +97,9 @@ export interface PlanFile {
 }
 
 export const tasksApi = {
+  machine: (root: string) => invoke<MachineInfo>("agent_machine", { root }),
+  /** Move a card another machine holds to this one. */
+  takeOver: (root: string, id: string) => invoke<void>("agent_take_over", { root, id }),
   plansLoad: (root: string) => invoke<PlanFile[]>("plans_load", { root }),
   planDelete: (root: string, id: string) => invoke<void>("plan_delete", { root, id }),
   planSave: (root: string, id: string, json: string, markdown?: string) =>

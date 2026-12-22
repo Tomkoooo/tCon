@@ -105,6 +105,8 @@ pub struct BoardSettings {
     pub ship_requested: bool,
     /// Share `.tcon/` via git (no `.git/info/exclude` entry).
     pub shared: bool,
+    /// Machine that does auto-pickup, inbox planning, review and ship (`crate::machine`).
+    pub auto_runner: String,
     /// Time window of scheduled cards, `HH:MM` local time of the machine that runs the queue;
     /// "" = no window, scheduled cards wait. An end before the start crosses midnight.
     pub schedule_start: String,
@@ -144,6 +146,7 @@ impl Default for BoardSettings {
             ship_after_review: false,
             ship_requested: false,
             shared: false,
+            auto_runner: String::new(),
             schedule_start: String::new(),
             schedule_end: String::new(),
             schedule_days: Vec::new(),
@@ -250,6 +253,14 @@ pub struct BoardState {
 }
 
 impl Task {
+    /// The machine that runs the card (`runner:` key, see `crate::machine`), "" = not set.
+    pub fn runner(&self) -> &str {
+        self.extra
+            .iter()
+            .find(|(k, _)| k == "runner")
+            .map_or("", |(_, v)| v.trim().trim_matches('"'))
+    }
+
     /// `window` | `paused` for a scheduled card, else "".
     pub fn schedule(&self) -> &str {
         self.extra
@@ -281,6 +292,8 @@ pub struct TaskPatch {
     /// `schedule:` key of a scheduled card (see `agent::window`); "" removes it. Queueing a
     /// card without it removes it too: it then runs as soon as there is room.
     pub schedule: Option<String>,
+    /// `runner:` key: the machine that runs the card (`crate::machine`); "" removes it.
+    pub runner: Option<String>,
     /// Line appended to `## Progress log`.
     pub log: Option<String>,
 }

@@ -36,6 +36,9 @@ import { Icon } from "../icons";
 import { Badge, CommitInput, Segmented, Select, Toggle } from "../ui";
 import { PriorityIcon } from "./parts";
 import { PlanSection } from "./PlanView";
+import { RunOnRows } from "./RunOnRows";
+import { runOnRunner } from "../../tasks/machine";
+import { runnerOf } from "../../tasks/runnerLogic";
 import { formatReset, usageText } from "../../accountRotation";
 import { useAccounts } from "../../store/accounts";
 import { useSetting } from "../settingsKit";
@@ -225,6 +228,7 @@ export function RunQueuePanel({
       <div className="tkq-body">
         <PlanSection root={root} state={state} />
         <div className="tkq-grid">
+          <RunOnRows root={root} state={state} />
           <span className="tkq-label" title="What happens when a task enters Todo">
             When a task enters Todo
           </span>
@@ -614,7 +618,7 @@ export function RunQueuePanel({
                       aria-label={`Run ${t.id} only in the time window`}
                       aria-pressed={!!scheduleOf(t)}
                       title={scheduleOf(t) ? "Run as soon as there is room" : "Run only in the time window"}
-                      onClick={() => void enqueue(root, [id], undefined, !scheduleOf(t))}
+                      onClick={() => void enqueue(root, [id], undefined, !scheduleOf(t), runnerOf(t) || undefined)}
                     >
                       <Icon name="clock" size={12} />
                     </button>
@@ -641,7 +645,7 @@ export function RunQueuePanel({
             ariaLabel="Add a task to the queue"
             title={`Adds the task ${s.pickupPosition === "front" ? "at the front of" : s.pickupPosition === "priority" ? "by priority to" : "at the end of"} the queue`}
             value=""
-            onChange={(id) => id && void enqueue(root, [id])}
+            onChange={(id) => id && void enqueue(root, [id], undefined, false, runOnRunner(root))}
           >
             <option value="" disabled>
               Add a task to the queue…
@@ -663,7 +667,7 @@ export function RunQueuePanel({
         {todoIdle.length > 0 && (
           <button
             className="btn small"
-            onClick={() => void enqueue(root, todoIdle, "end")}
+            onClick={() => void enqueue(root, todoIdle, "end", false, runOnRunner(root))}
             title="Add every Todo task without an agent to the queue"
           >
             <Icon name="plus" size={12} />

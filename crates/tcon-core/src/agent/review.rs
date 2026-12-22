@@ -278,6 +278,10 @@ pub trait ReviewOps {
     fn remove_worktree(&self, root: &str, path: &str, branch: &str) -> Result<(), String>;
     /// Ids of tasks with a live agent terminal.
     fn live(&self, root: &str) -> HashSet<String>;
+    /// The runner id of the machine this works on (see `crate::machine`).
+    fn machine(&self) -> String {
+        crate::machine::HOST.into()
+    }
 }
 
 fn task_of(root: &str, id: &str) -> Option<Task> {
@@ -365,6 +369,7 @@ pub fn start_review(
         &card.id,
         TaskPatch {
             labels: Some(vec![REVIEW_LABEL.into()]),
+            runner: Some(ops.machine()),
             worktree: Some(info.path.clone()),
             branch: Some(info.branch.clone()),
             priority: Some("high".into()),
@@ -554,6 +559,7 @@ pub fn wake_waiting(root: &str, ops: &dyn ReviewOps) -> Vec<String> {
     let mut woken = vec![];
     for card in &state.tasks {
         if !is_review_card(card)
+            || !crate::machine::runs_here(card.runner(), &ops.machine())
             || card.agent != "waiting"
             || live.contains(&card.id)
             || !pr_of(card).is_empty()
@@ -593,6 +599,15 @@ pub fn wake_waiting(root: &str, ops: &dyn ReviewOps) -> Vec<String> {
     woken
 }
 
+/// A verified review card is landed by the machine that reviewed it (it has the worktree).
+fn lands_here(t: &Task, auto: bool, me: &str) -> bool {
+    if t.runner().is_empty() {
+        auto
+    } else {
+        t.runner() == me
+    }
+}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct ReviewReport {
     pub fixes_queued: Vec<String>,
@@ -626,14 +641,17 @@ impl ReviewDriver {
             return rep;
         }
         let s = &state.board.settings;
-        if s.review_auto_fix || s.review_run {
-            rep.fixes_queued = queue_fixes(root, &state);
+        let me = ops.machine();
+        let auto = crate::machine::automation_here(root, s, &me);
+        if auto && (s.review_auto_fix || s.review_run) {
+            rep.fixes_queued = queue_fixes(root, &state, &me);
         }
         rep.woken = wake_waiting(root, ops);
         clean_shipped(root, ops);
         // A ship agent was asked for explicitly: its verified fixes land in any mode.
         for t in &state.tasks {
             if t.labels.iter().any(|l| l == SHIP_LABEL)
+                && lands_here(t, auto, &me)
                 && is_verified(t)
                 && !is_pr_open(t)
                 && t.agent == "done"
@@ -643,13 +661,16 @@ impl ReviewDriver {
                 rep.landed.push(t.id.clone());
             }
         }
-        if s.review_mode != "auto" && !s.review_run {
+        if !auto || (s.review_mode != "auto" && !s.review_run) {
             self.seen.lock().remove(root);
-            rep.shipped = start_ship_if_due(root, ops, stamp, sink);
+            if auto {
+                rep.shipped = start_ship_if_due(root, ops, stamp, sink);
+            }
             return rep;
         }
         for t in &state.tasks {
             if is_verified(t)
+                && lands_here(t, auto, &me)
                 && !is_pr_open(t)
                 && t.agent == "done"
                 && t.status != "done"

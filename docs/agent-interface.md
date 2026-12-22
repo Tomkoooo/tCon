@@ -127,6 +127,8 @@ Every board, queue and agent action in the interface, and where it stands.
 | Approve / discard a plan (Plan view) | `plan_approve`; discard is UI only: delete the draft file under `.tcon/plans/` |
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
 | Run queue: Claude account of the board | `queue_account_get`, `queue_account_set` |
+| Run on (This Mac / Host) in the Run queue panel; **Take over** a card | `queue_add`, `agent_start` (their runner and take-over arguments) |
+| Automation runs on | `board_settings_set` (the autoRunner setting) |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
@@ -202,6 +204,8 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `agent_window_steps` | UI only: the engine's own decision to tell scheduled agents to save and stop them (the host does it in its sweep) |
 | `agent_window_park` | UI only: the second half of that step; agents unqueue with `queue_remove` |
 | `agent_plan_meta` | UI only: parses the `Files:`/`Depends:` lines of a plan for the desktop; agents read the task file |
+| `agent_machine` | UI only: this desktop's runner id; agents read `runner:` on a card and `autoRunner` in `board_settings_get` |
+| `agent_take_over` | `agent_start` |
 | `agent_insert_queue` | UI only: queue ordering for the desktop; agents use `queue_add` |
 | `task_worktree_add` | UI only: `agent_start` creates the worktree when the agent starts |
 | `task_worktree_remove` | UI only: used when discarding an agent session; `agent_stop` does it |

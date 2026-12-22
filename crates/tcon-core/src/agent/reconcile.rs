@@ -91,8 +91,10 @@ fn quiet_for(configs: &[PathBuf], sid: &str) -> Option<Duration> {
 
 /// Mark the orphaned agents of `root` `interrupted` (resumable). `has_terminal` are the task ids
 /// whose terminal the caller knows to be open. Returns the ids it changed.
-pub fn reconcile(root: &str, home: &Path, has_terminal: &HashSet<String>) -> Vec<String> {
-    let (tasks, _) = tasks::read_tasks(root);
+pub fn reconcile(root: &str, home: &Path, has_terminal: &HashSet<String>, me: &str) -> Vec<String> {
+    let (mut tasks, _) = tasks::read_tasks(root);
+    // Another machine's card: its process isn't here to find.
+    tasks.retain(|t| crate::machine::runs_here(t.runner(), me));
     if !tasks
         .iter()
         .any(|t| matches!(t.agent.as_str(), "running" | "blocked"))

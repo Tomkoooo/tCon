@@ -8,6 +8,10 @@ Board header → **Queue**. Close it with Esc, ✕, or a click anywhere outside 
 
 Plans sit at the top of the panel. A plan whose tasks are all in Review or Done is folded under **Finished plans**; a finished draft can only be discarded.
 
+## Boards synced with a host
+
+**Run on** picks where the tasks you add run, this computer or the [host](../sync.md#which-machine-runs-a-card), and **Automation runs on** which of the two picks up, plans, reviews and ships. The other machine shows those cards with "Runs on …" and leaves them alone.
+
 ## What happens when a task enters Todo
 
 Choose one:

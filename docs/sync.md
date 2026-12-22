@@ -92,6 +92,22 @@ skipped until you renumber it by hand.
 reaches the host. `tcon sync` shows `offline` with the time it started failing. Deleted tasks are not propagated (a file
 missing on one side is copied back), so delete on both sides.
 
+### Which machine runs a card
+
+Both sides see the same queue, so every queued or running card names its machine in `runner:` (`host`, or a computer's
+id from `~/.tcon/machine.json`). Each queue only starts its own cards.
+
+- In the Queue panel of a synced board, **Run on** (This Mac / Host) decides where tasks you add or approve in a plan
+  run. `tcon queue add T-12 --runner host` does the same. A plan stream moves as a whole.
+- A card queued or started without a machine gets one at the next sync: yours if it was queued here, the host's if it
+  arrived from there.
+- A card another machine is working can't be started, resumed or stopped here. If that machine can't finish it (the host
+  is gone), starting it asks **Take over**; nothing is stopped over there.
+- Auto-pickup, inbox planning, review and ship run on one machine, the one that turned them on. On a synced board where
+  none is chosen, the desktop waits and the Queue panel asks.
+
+Both sides need a tCon release that knows `runner:`: an older `tcon-host` starts every queued card it receives.
+
 ### Live sync in the desktop app
 
 Settings → Sync → **Board sync with a host**: enter the host's address and token and press Connect (tCon checks both

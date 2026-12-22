@@ -2,6 +2,7 @@
 //! WebKit. The desktop app (`src-tauri`) wraps these functions in `#[tauri::command]`s.
 //!
 //! - [`tasks`]: the per-project task board in `.tcon/`.
+//! - [`machine`]: this computer's identity, and which machine runs a card.
 //! - [`agent`]: the prompts task agents start with.
 //! - [`tools`]: the tool registry behind the `tcon` CLI, the MCP server and the app socket.
 //! - [`sessions`]: Claude Code session ids per pane, and copying transcripts between accounts.
@@ -24,6 +25,7 @@ pub mod graphify;
 pub mod jobs;
 pub mod jsonc;
 pub mod limits;
+pub mod machine;
 pub mod notify_settings;
 pub mod osc;
 pub mod platform;

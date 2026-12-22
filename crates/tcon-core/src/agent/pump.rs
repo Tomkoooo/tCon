@@ -16,10 +16,15 @@ use super::schedule::{
 };
 use super::usage::UsageGate;
 use super::window;
+use crate::machine::{describe, runs_here};
 use crate::tasks::{self, BoardState, Task, TaskPatch};
 
 /// Starts agents and says which ones have a live terminal.
 pub trait AgentLauncher {
+    /// The runner id of the machine the agents start on: only its cards are started.
+    fn machine(&self) -> String {
+        crate::machine::HOST.into()
+    }
     /// Ids of the project's tasks whose agent terminal is alive right now.
     fn live(&self, root: &str) -> HashSet<String>;
     /// Start a work agent for `id` (the launcher updates the task: `running`, pane, session).
@@ -85,11 +90,12 @@ pub fn queue_order(state: &BoardState) -> Vec<String> {
 
 /// How many cards are still to be worked on: `queued`, or `limited` (those resume by themselves),
 /// plan-stream cards included (unlike [`queue_order`]). For "is the queue finished?".
-pub fn pending_count(state: &BoardState) -> usize {
+pub fn pending_count(state: &BoardState, me: &str) -> usize {
     state
         .tasks
         .iter()
         .filter(|t| matches!(t.agent.as_str(), "queued" | "limited") && t.status != "done")
+        .filter(|t| runs_here(t.runner(), me))
         // A stream's session moves on past the cards it has handed to review.
         .filter(|t| !(t.status == "review" && is_stream_task(t)))
         .count()
@@ -118,9 +124,10 @@ pub struct PreviewPhase {
     pub after: Vec<String>,
 }
 
-/// See [`QueuePreview`]; `live` = ids whose agent terminal is alive.
-pub fn queue_preview(state: &BoardState, live: &HashSet<String>) -> QueuePreview {
-    let input = sched_input(state, live, false);
+/// See [`QueuePreview`]; `live` = ids whose agent terminal is alive on machine `me`. Cards of
+/// other machines stay in the order, with "Runs on …" as their reason.
+pub fn queue_preview(state: &BoardState, live: &HashSet<String>, me: &str) -> QueuePreview {
+    let input = sched_input(state, live, false, me);
     let phases = input
         .queue
         .iter()
@@ -133,9 +140,16 @@ pub fn queue_preview(state: &BoardState, live: &HashSet<String>) -> QueuePreview
             Some((id.clone(), phase))
         })
         .collect();
+    let order = queue_order(state);
+    let mut waiting = schedule(&input).waiting;
+    for t in &state.tasks {
+        if order.contains(&t.id) && !runs_here(t.runner(), me) {
+            waiting.insert(t.id.clone(), format!("Runs on {}", describe(t.runner())));
+        }
+    }
     QueuePreview {
-        order: input.queue.clone(),
-        waiting: schedule(&input).waiting,
+        order,
+        waiting,
         groups: preview_groups(&input, 6),
         phases,
     }
@@ -154,9 +168,40 @@ pub fn running_ids(state: &BoardState, live: &HashSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// Build the scheduler input from a board.
-pub fn sched_input(state: &BoardState, live: &HashSet<String>, one_shot: bool) -> SchedInput {
-    sched_input_at(state, live, one_shot, window::now())
+/// Streams machine `me` must not start (some open task runs elsewhere), with the reason.
+pub fn streams_elsewhere(
+    state: &BoardState,
+    streams: &[crate::agent::schedule::StreamSched],
+    me: &str,
+) -> BTreeMap<String, String> {
+    streams
+        .iter()
+        .filter_map(|s| {
+            let open: Vec<&Task> = s
+                .tasks
+                .iter()
+                .filter_map(|id| state.tasks.iter().find(|t| &t.id == id))
+                .filter(|t| !matches!(t.status.as_str(), "review" | "done"))
+                .collect();
+            let other = open.iter().find(|t| !runs_here(t.runner(), me))?;
+            let why = if open.iter().all(|t| t.runner() == other.runner()) {
+                format!("Runs on {}", describe(other.runner()))
+            } else {
+                "Its tasks are set to run on different machines".into()
+            };
+            Some((s.key.clone(), why))
+        })
+        .collect()
+}
+
+/// Build the scheduler input from a board, for machine `me`.
+pub fn sched_input(
+    state: &BoardState,
+    live: &HashSet<String>,
+    one_shot: bool,
+    me: &str,
+) -> SchedInput {
+    sched_input_at(state, live, one_shot, me, window::now())
 }
 
 /// [`sched_input`] at a given wall-clock time (scheduled cards wait outside the window).
@@ -164,6 +209,7 @@ pub fn sched_input_at(
     state: &BoardState,
     live: &HashSet<String>,
     one_shot: bool,
+    me: &str,
     now: chrono::NaiveDateTime,
 ) -> SchedInput {
     let s = &state.board.settings;
@@ -186,10 +232,23 @@ pub fn sched_input_at(
             )
         })
         .collect();
+    let mine = |id: &String| {
+        state
+            .tasks
+            .iter()
+            .any(|t| &t.id == id && runs_here(t.runner(), me))
+    };
     SchedInput {
-        queue: queue_order(state),
+        queue: queue_order(state).into_iter().filter(mine).collect(),
         tasks,
         running: running_ids(state, live),
+        elsewhere: state
+            .tasks
+            .iter()
+            .filter(|t| !runs_here(t.runner(), me))
+            .filter(|t| matches!(t.agent.as_str(), "running" | "blocked"))
+            .map(|t| t.id.clone())
+            .collect(),
         max_agents: (s.max_agents as usize).max(1),
         run_mode: RunMode::parse(&s.run_mode),
         batch_size: if s.batch_size == 0 {
@@ -223,6 +282,7 @@ pub fn pump_gated(
     gate: Option<&dyn UsageGate>,
     one_shot: bool,
 ) -> PumpReport {
+    let me = launcher.machine();
     let mut report = PumpReport::default();
     let mut one_shot = one_shot;
     let mut last_waiting: Option<BTreeMap<String, String>> = None;
@@ -242,10 +302,12 @@ pub fn pump_gated(
             && let Some(mem) = launcher.memory()
             && let Some(why) = memory::hold_reason(state.board.settings.min_free_mem_mb, mem)
         {
-            let waiting: BTreeMap<String, String> = queue_order(&state)
-                .into_iter()
-                .map(|id| (id, why.clone()))
-                .collect();
+            let waiting: BTreeMap<String, String> =
+                sched_input(&state, &HashSet::new(), false, &me)
+                    .queue
+                    .into_iter()
+                    .map(|id| (id, why.clone()))
+                    .collect();
             if !waiting.is_empty() {
                 sink.emit(
                     "waiting.changed",
@@ -257,7 +319,7 @@ pub fn pump_gated(
             break;
         }
         let mut live = launcher.live(root);
-        if advance_streams(root, &state, &live) {
+        if advance_streams(root, &state, &live, &me) {
             // Cards moved to the stream's live session: look at the board again.
             live = launcher.live(root);
         }
@@ -269,8 +331,11 @@ pub fn pump_gated(
             let legacy = running_ids(&state, &live)
                 .len()
                 .saturating_sub(running.len());
+            let streams: Vec<_> = refs.iter().map(StreamRef::sched).collect();
+            let elsewhere = streams_elsewhere(&state, &streams, &me);
             let sr = schedule_streams(&StreamInput {
-                streams: refs.iter().map(StreamRef::sched).collect(),
+                elsewhere,
+                streams,
                 tasks: state
                     .tasks
                     .iter()
@@ -304,7 +369,7 @@ pub fn pump_gated(
                 }
             }
         }
-        let input = sched_input(&state, &live, one_shot);
+        let input = sched_input(&state, &live, one_shot, &me);
         let r = schedule(&input);
         if last_waiting.as_ref() != Some(&r.waiting) {
             if last_waiting.is_some() || !r.waiting.is_empty() {
@@ -320,8 +385,8 @@ pub fn pump_gated(
             break;
         }
         one_shot = false;
-        let rest: Vec<String> = input
-            .queue
+        // The whole queue: other machines' cards keep their place.
+        let rest: Vec<String> = queue_order(&state)
             .iter()
             .filter(|id| !r.start.contains(id))
             .cloned()
@@ -407,7 +472,7 @@ fn fail_stream(root: &str, r: &StreamRef, why: &str, sink: &dyn EventSink) {
 /// A task of a stream reached `done` while the stream's terminal is still open: the stream's
 /// next open card takes over that terminal and session (the agent carries on in it), so slots,
 /// resume and cleanup stay right. Returns whether a card moved.
-pub fn advance_streams(root: &str, state: &BoardState, live: &HashSet<String>) -> bool {
+pub fn advance_streams(root: &str, state: &BoardState, live: &HashSet<String>, me: &str) -> bool {
     let refs = plans::approved_streams(root);
     let mut moved = false;
     for t in &state.tasks {
@@ -428,7 +493,10 @@ pub fn advance_streams(root: &str, state: &BoardState, live: &HashSet<String>) -
         else {
             continue;
         };
-        if live.contains(&next.id) || !matches!(next.agent.as_str(), "queued" | "idle" | "") {
+        if live.contains(&next.id)
+            || !matches!(next.agent.as_str(), "queued" | "idle" | "")
+            || !runs_here(next.runner(), me)
+        {
             continue;
         }
         let ok = tasks::update(
@@ -436,6 +504,7 @@ pub fn advance_streams(root: &str, state: &BoardState, live: &HashSet<String>) -
             &next.id,
             TaskPatch {
                 agent: Some("running".into()),
+                runner: Some(me.to_string()),
                 pane_id: Some(t.pane_id.clone()),
                 session: Some(t.session.clone()),
                 worktree: Some(t.worktree.clone()),

@@ -16,6 +16,7 @@ import {
   stopAgent,
 } from "./agent";
 import { approvePlan, loadPlans } from "./planStore";
+import { loadMachine } from "./machine";
 import { useTasks } from "./store";
 import { runLiveTool, type ToolDeps, type ToolRequest } from "./toolBridgeLogic";
 
@@ -27,6 +28,10 @@ function realDeps(): ToolDeps {
     queue: (root) => board(root)?.board.runQueue ?? [],
     hasProject: (root) => !!projectForRoot(root),
     enqueue,
+    runner: async (root, arg) => {
+      if (!arg) return undefined;
+      return arg === "this" ? (await loadMachine(root))?.id : arg;
+    },
     reorder: reorderQueue,
     stopAfterCurrent,
     resumeQueue,

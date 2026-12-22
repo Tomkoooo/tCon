@@ -119,6 +119,34 @@ pub fn task_stream_key(t: &Task) -> String {
     }
 }
 
+/// A plan stream moves as a whole: give the open, not yet started cards of `id`'s stream the
+/// same `runner:`.
+pub fn set_stream_runner(root: &str, id: &str, runner: &str) {
+    let (all, _) = crate::tasks::read_tasks(root);
+    let Some(key) = all.iter().find(|t| t.id == id).map(task_stream_key) else {
+        return;
+    };
+    if key.is_empty() {
+        return;
+    }
+    for t in all.iter().filter(|t| {
+        t.id != id
+            && task_stream_key(t) == key
+            && !matches!(t.status.as_str(), "review" | "done")
+            && matches!(t.agent.as_str(), "" | "idle" | "queued" | "failed")
+            && t.runner() != runner
+    }) {
+        let _ = crate::tasks::update(
+            root,
+            &t.id,
+            crate::tasks::TaskPatch {
+                runner: Some(runner.to_string()),
+                ..Default::default()
+            },
+        );
+    }
+}
+
 /// Stream keys with a live agent (a `running`/`blocked` task of the stream with a terminal).
 pub fn running_stream_keys(
     state: &BoardState,

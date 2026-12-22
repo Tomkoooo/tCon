@@ -286,6 +286,7 @@ impl AppState {
             .tasks
             .into_iter()
             .filter(|t| t.pane_id.is_empty() || t.pane_id.starts_with(runner::PANE_PREFIX))
+            .filter(|t| tcon_core::machine::runs_here(t.runner(), &self.machine()))
             .collect();
         if tasks.iter().all(|t| t.schedule().is_empty()) {
             return;
@@ -366,7 +367,12 @@ impl AppState {
         }
         .lock()
         .clone();
-        let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
+        let ids = tcon_core::agent::restore::restorable(
+            &state,
+            &self.runner.live(root),
+            &asked,
+            &self.machine(),
+        );
         let mut resumed = vec![];
         for id in ids {
             if only.is_some_and(|o| !o.contains(&id)) {
@@ -393,6 +399,16 @@ impl AppState {
         resumed
     }
 
+    /// The runner id of cards this process starts: the desktop's own when the app serves the
+    /// API, else the host (see `tcon_core::machine`).
+    pub fn machine(&self) -> String {
+        if self.desktop.is_some() {
+            tcon_core::machine::me()
+        } else {
+            tcon_core::machine::HOST.into()
+        }
+    }
+
     /// A desktop app on this machine serves the `tcon` socket: its panes and agents are its own.
     fn app_running(&self) -> bool {
         #[cfg(unix)]
@@ -414,7 +430,8 @@ impl AppState {
             return vec![];
         }
         let live = self.runner.live(root);
-        let ids = tcon_core::agent::reconcile::reconcile(root, &self.runner.home, &live);
+        let ids =
+            tcon_core::agent::reconcile::reconcile(root, &self.runner.home, &live, &self.machine());
         for id in &ids {
             let _ = self.bus.send(events::agent(root, id, "interrupted"));
         }

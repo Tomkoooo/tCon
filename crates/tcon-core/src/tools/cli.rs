@@ -45,7 +45,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon tasks delete ID --confirm ID
   tcon dashboard [ROOT...]                 counts, needs-you list and attention across projects
   tcon queue [get]                         the run queue and what runs now
-  tcon queue add ID... [--position end|front|priority] [--scheduled]
+  tcon queue add ID... [--position end|front|priority] [--scheduled] [--runner this|host]
   tcon queue remove ID...    tcon queue reorder ID...
   tcon queue pause | resume | stop-after-current
   tcon queue account [NAME]                which Claude account the queue is pinned to; NAME pins it
@@ -53,6 +53,7 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon plan ID...                          start the planner on tasks
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
+  tcon agent start ID [--runner this|host] [--take-over]    which machine; take a dead host's card
   tcon settings get | set KEY=VALUE...
   tcon worktrees list [--sizes] | clean --confirm clean
   tcon job [--label TEXT] -- COMMAND...   run a build/test/install when a heavy-job slot is free
@@ -235,6 +236,9 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             if p.opts.contains_key("scheduled") {
                 set("scheduled", json!(true));
             }
+            if let Some(v) = opt("runner") {
+                set("runner", json!(v));
+            }
             "queue_add"
         }
         ["queue", "remove", ..] => {
@@ -270,6 +274,12 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
         }
         ["agent", "start", ..] => {
             set("id", json!(need(2, "task id")?));
+            if let Some(v) = opt("runner") {
+                set("runner", json!(v));
+            }
+            if p.opts.contains_key("take-over") {
+                set("takeOver", json!(true));
+            }
             "agent_start"
         }
         ["agent", "stop", ..] => {

@@ -17,6 +17,7 @@ import {
   stopAgent,
   taskStreamKey,
 } from "../../tasks/agent";
+import { runOnRunner } from "../../tasks/machine";
 import { mergeTaskBranch, openTaskPr, removeTaskWorktree } from "../../tasks/worktree";
 import { PRIORITIES, type BoardState, type Task } from "../../tasks/types";
 import { useWorkspace } from "../../store/workspace";
@@ -343,7 +344,7 @@ export function TaskDrawer({
                 className="btn small"
                 disabled={!project}
                 title="Start it when the run queue gets to it"
-                onClick={() => void enqueue(root, [task.id])}
+                onClick={() => void enqueue(root, [task.id], undefined, false, runOnRunner(root))}
               >
                 <Icon name="queue" size={14} />
                 Add to queue
@@ -354,7 +355,7 @@ export function TaskDrawer({
                 className="btn small"
                 disabled={!project}
                 title="Queue it for the board's time window (set it under Queue)"
-                onClick={() => void enqueue(root, [task.id], undefined, true)}
+                onClick={() => void enqueue(root, [task.id], undefined, true, runOnRunner(root))}
               >
                 <Icon name="clock" size={14} />
                 Schedule

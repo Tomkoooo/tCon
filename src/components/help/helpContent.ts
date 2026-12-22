@@ -469,6 +469,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "For work that can wait: set a time window under Board header → Queue → Scheduled tasks run, then use Schedule in the task drawer, Queue for the Time Window on the card menu, or the clock on a queue row. When the window closes agents are told to save, then stopped, and their sessions continue next time. The clock is the machine that runs the queue; a sleeping computer runs nothing.",
       },
       {
+        title: "Which machine runs a task",
+        how: "On a board synced with a host, Queue → Run on picks this computer or the host for the tasks you add, and Automation runs on picks which of them picks up, plans, reviews and ships. A task another machine is working is left alone; starting it asks to take it over, for a machine that can't finish it.",
+      },
+      {
         title: "Add to queue",
         how: "While the board's agents are busy, the card menu offers Add to Agent Queue and the task drawer Add to queue, so the task waits its turn. Remove it with Remove from Agent Queue or the ✕ in the Queue panel.",
       },

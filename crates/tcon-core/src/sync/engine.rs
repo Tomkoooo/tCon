@@ -154,6 +154,10 @@ pub struct SyncState {
     pub last_error: String,
     /// Canonical text of each file at the last sync (the common ancestor for the next merge).
     pub base: BTreeMap<String, String>,
+    /// This machine's runner id; set by the caller so queued cards get a `runner:` (see
+    /// [`stamp_queued`]). Never saved.
+    #[serde(skip)]
+    pub machine: String,
 }
 
 pub fn state_path(root: &Path) -> PathBuf {
@@ -223,6 +227,7 @@ pub fn sync_project(
     st: &mut SyncState,
 ) -> Result<Report, String> {
     let mut rep = Report::default();
+    stamp_origin(root, st);
     let mut local = local_manifest(root);
     let rmt: Manifest = remote
         .manifest()?
@@ -310,7 +315,8 @@ pub fn sync_project(
                 let Some(t) = remote_text.get(&p) else {
                     continue;
                 };
-                write_atomic(&root.join(&p), &merge::with_local_keys_of(t, None))?;
+                let text = merge::with_local_keys_of(t, None);
+                write_atomic(&root.join(&p), &stamp_from_host(st, &p, text))?;
                 st.base.insert(p.clone(), canonical(t));
                 rep.pulled.push(p);
             }
@@ -336,7 +342,7 @@ pub fn sync_project(
                     if m.conflict {
                         rep.conflicts.push(p.clone());
                     }
-                    m.text
+                    stamp_from_host(st, &p, m.text)
                 };
                 if merged_text != lt {
                     write_atomic(&root.join(&p), &merged_text)?;
@@ -384,6 +390,57 @@ pub fn sync_project(
     st.offline_since.clear();
     st.last_error.clear();
     Ok(rep)
+}
+
+/// The text with `runner: <id>` added, when it is a queued or worked-on card that names none.
+fn stamp_queued(text: &str, runner: &str) -> Option<String> {
+    let agent = field(text, "agent");
+    if !crate::machine::ACTIVE.contains(&agent.as_str()) || !field(text, "runner").is_empty() {
+        return None;
+    }
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let close = format!("{eol}---{eol}");
+    text.contains(&close)
+        .then(|| text.replacen(&close, &format!("{eol}runner: {runner}{close}"), 1))
+}
+
+/// Before a sync: give the active cards that name no machine one, so only that machine's queue
+/// starts them. A card that became active here is ours; one both sides already knew as active is
+/// the host's.
+fn stamp_origin(root: &Path, st: &SyncState) {
+    if st.machine.is_empty() {
+        return;
+    }
+    for p in local_manifest(root).keys() {
+        if !p.starts_with(".tcon/tasks/") {
+            continue;
+        }
+        let Some(text) = read(root, p) else {
+            continue;
+        };
+        let known = st
+            .base
+            .get(p)
+            .is_some_and(|b| field(b, "agent") == field(&text, "agent"));
+        // Pane and session never travel: a card with one here was worked here.
+        let worked_here = !field(&text, "pane").is_empty() || !field(&text, "session").is_empty();
+        let runner = if known && !worked_here {
+            crate::machine::HOST
+        } else {
+            &st.machine
+        };
+        if let Some(out) = stamp_queued(&text, runner) {
+            let _ = write_atomic(&root.join(p), &out);
+        }
+    }
+}
+
+/// A card that arrived from the host queued or running, without a `runner:`, is the host's.
+fn stamp_from_host(st: &SyncState, path: &str, text: String) -> String {
+    if st.machine.is_empty() || !path.starts_with(".tcon/tasks/") {
+        return text;
+    }
+    stamp_queued(&text, crate::machine::HOST).unwrap_or(text)
 }
 
 fn merge_flag(text: &str, value: &str) -> String {

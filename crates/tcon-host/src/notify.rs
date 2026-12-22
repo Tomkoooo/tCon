@@ -359,7 +359,7 @@ impl Notifier {
                     n.host = t.pane_id.starts_with("tmux:");
                 }
             }
-            let waiting = pending_count(&state);
+            let waiting = pending_count(&state, tcon_core::machine::HOST);
             let paused = state.board.settings.paused;
             // Only cards that had to wait make a queue: one agent on its own is not one.
             if waiting > 0 {

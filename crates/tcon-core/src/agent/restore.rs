@@ -11,12 +11,14 @@ pub fn restorable(
     state: &BoardState,
     alive: &HashSet<String>,
     asked: &HashSet<String>,
+    me: &str,
 ) -> Vec<String> {
     state
         .tasks
         .iter()
         .filter(|t| {
             t.agent == "interrupted"
+                && crate::machine::runs_here(t.runner(), me)
                 && is_session_id(&t.session)
                 && !alive.contains(&t.id)
                 && !asked.contains(&t.id)
@@ -67,6 +69,9 @@ mod tests {
         };
         let alive: HashSet<String> = ["T-4".to_string()].into();
         let asked: HashSet<String> = ["T-5".to_string()].into();
-        assert_eq!(restorable(&state, &alive, &asked), vec!["T-1".to_string()]);
+        assert_eq!(
+            restorable(&state, &alive, &asked, "host"),
+            vec!["T-1".to_string()]
+        );
     }
 }

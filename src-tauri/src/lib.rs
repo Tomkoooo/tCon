@@ -315,6 +315,8 @@ pub fn run() {
                 sessions::claude_copy_session,
                 sessions::claude_session_exists,
                 sessions::claude_session_limit_state,
+                agent_engine::agent_machine,
+                agent_engine::agent_take_over,
                 agent_engine::agent_schedule,
                 agent_engine::agent_queue_preview,
                 agent_engine::agent_schedule_streams,

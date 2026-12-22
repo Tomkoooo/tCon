@@ -18,6 +18,7 @@ function deps(over: Partial<ToolDeps> = {}) {
       calls.push(`enqueue ${ids.join(",")} ${pos ?? ""}`);
       queue = [...queue, ...ids];
     },
+    runner: async (_r, arg) => (arg === "this" ? "mac-0000" : arg || undefined),
     reorder: async (_r, order) => {
       queue = order;
     },

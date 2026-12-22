@@ -19,6 +19,7 @@ import {
   livePane,
   taskStreamKey,
 } from "../../tasks/agent";
+import { runOnRunner } from "../../tasks/machine";
 import { openBoard, quickAddTask } from "../../tasks/actions";
 import { DEFAULT_SETTINGS, PRIORITIES, type AutoPickup, type BoardState, type Task } from "../../tasks/types";
 import { useContextMenu, type MenuItem } from "../ContextMenu";
@@ -154,14 +155,14 @@ export function taskMenuItems(
     items.push({
       label: "Add to Agent Queue",
       title: "Start it when the run queue gets to it",
-      action: () => void enqueue(root, [task.id]),
+      action: () => void enqueue(root, [task.id], undefined, false, runOnRunner(root)),
     });
   }
   if (!running && canQueue(task) && !taskStreamKey(task)) {
     items.push({
       label: "Queue for the Time Window",
       title: "Run it only inside the board's time window (set it under Queue)",
-      action: () => void enqueue(root, [task.id], undefined, true),
+      action: () => void enqueue(root, [task.id], undefined, true, runOnRunner(root)),
     });
   }
   if (task.agent === "interrupted" || task.agent === "limited") {

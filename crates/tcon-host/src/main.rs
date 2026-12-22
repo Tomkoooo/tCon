@@ -211,6 +211,7 @@ fn main() {
     {
         fail(&format!("--web {}: no index.html there", web.display()));
     }
+    tcon_core::machine::set_headless();
     let home = dirs::home_dir().unwrap_or_default();
     let update = update_config(&args, &home);
     let check_every = update.as_ref().map(|c| c.check_every);
