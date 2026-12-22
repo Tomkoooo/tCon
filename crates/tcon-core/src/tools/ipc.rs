@@ -3,12 +3,15 @@
 //! file; it is never put in an environment or on a command line. One request per connection:
 //! a JSON line `{"token", "tool", "args"}`, answered by `{"ok": true, "result"}` or
 //! `{"ok": false, "error": {"kind", "message"}}`.
+//!
+//! The desktop app and `tcon-host` both serve it, through an [`Endpoint`]: `<run dir>/owner`
+//! says which, the app has priority, and nobody removes files another server wrote.
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -40,15 +43,96 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 /// Runs a tool call; the app plugs in its own (file tools in-process, live tools via the UI).
 pub type Handler = Arc<dyn Fn(&str, Value) -> Result<Value, ToolError> + Send + Sync>;
 
-/// Keeps the socket open; dropping it removes the socket and the token.
+/// Keeps the socket open; dropping it removes the socket and the token, unless another server
+/// has taken them over since.
 pub struct Server {
     dir: PathBuf,
+    token: String,
+}
+
+impl Server {
+    /// The files in the run folder are still this server's.
+    pub fn is_current(&self) -> bool {
+        self.dir.join("tcon.sock").exists()
+            && fs::read_to_string(self.dir.join("token")).is_ok_and(|t| t == self.token)
+    }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = fs::remove_file(self.dir.join("tcon.sock"));
-        let _ = fs::remove_file(self.dir.join("token"));
+        if self.is_current() {
+            for f in ["tcon.sock", "token", "owner"] {
+                let _ = fs::remove_file(self.dir.join(f));
+            }
+        }
+    }
+}
+
+/// Who serves the socket.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Owner {
+    /// The desktop app: takes over when it starts, and from a host.
+    App,
+    /// `tcon-host`: only serves while nothing else does.
+    Host,
+}
+
+/// A socket that is kept: call [`Endpoint::ensure`] now and then, so it comes back after the
+/// process that had taken it over exits.
+pub struct Endpoint {
+    dir: PathBuf,
+    owner: Owner,
+    handler: Handler,
+    server: Mutex<Option<Server>>,
+}
+
+impl Endpoint {
+    pub fn new(dir: &Path, owner: Owner, handler: Handler) -> Self {
+        let e = Self {
+            dir: dir.into(),
+            owner,
+            handler,
+            server: Mutex::new(None),
+        };
+        // A starting app is the newest one: it takes the socket whoever had it.
+        if owner == Owner::App {
+            *e.lock() = e.serve().ok();
+        } else {
+            e.ensure();
+        }
+        e
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Server>> {
+        self.server.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn serve(&self) -> std::io::Result<Server> {
+        let server = serve(&self.dir, self.handler.clone())?;
+        let name = if self.owner == Owner::App {
+            "app"
+        } else {
+            "host"
+        };
+        fs::write(self.dir.join("owner"), name)?;
+        Ok(server)
+    }
+
+    /// Serve again if the socket is free (or, for the app, held by a host). True when this
+    /// endpoint owns it afterwards.
+    pub fn ensure(&self) -> bool {
+        let mut server = self.lock();
+        if server.as_ref().is_some_and(Server::is_current) {
+            return true;
+        }
+        let taken = UnixStream::connect(self.dir.join("tcon.sock")).is_ok();
+        let from_host = self.owner == Owner::App
+            && fs::read_to_string(self.dir.join("owner")).is_ok_and(|o| o == "host");
+        if taken && !from_host {
+            return false;
+        }
+        *server = self.serve().ok();
+        server.is_some()
     }
 }
 
@@ -70,19 +154,23 @@ pub fn serve(dir: &Path, handler: Handler) -> std::io::Result<Server> {
     let sock = dir.join("tcon.sock");
     let _ = fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock)?;
+    let secret = token.clone();
     fs::set_permissions(&sock, fs::Permissions::from_mode(0o600))?;
     std::thread::Builder::new()
         .name("tcon-ipc".into())
         .spawn(move || {
             for conn in listener.incoming() {
                 let Ok(conn) = conn else { continue };
-                let (handler, token) = (handler.clone(), token.clone());
+                let (handler, token) = (handler.clone(), secret.clone());
                 let _ = std::thread::Builder::new()
                     .name("tcon-ipc-conn".into())
                     .spawn(move || handle(conn, &token, &handler));
             }
         })?;
-    Ok(Server { dir: dir.into() })
+    Ok(Server {
+        dir: dir.into(),
+        token,
+    })
 }
 
 fn reply(conn: &mut UnixStream, v: Value) {

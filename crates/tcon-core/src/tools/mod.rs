@@ -766,7 +766,7 @@ pub fn execute_file(name: &str, args: &Value, source: &str) -> Result<Value, Too
     let result = check_call(name, args).and_then(|tool| {
         if tool.mode == Mode::Live {
             return Err(ToolError::NeedsApp(format!(
-                "{name} needs the tCon app: start tCon with this project open"
+                "{name} needs the tCon app or tcon-host: start one of them"
             )));
         }
         file::run(name, args)
@@ -793,7 +793,7 @@ pub fn invoke(name: &str, args: &Value, source: &str) -> Result<Value, ToolError
     }
     if tool.mode == Mode::Live {
         let e = ToolError::NeedsApp(format!(
-            "{name} needs the tCon app: start tCon with this project open"
+            "{name} needs the tCon app or tcon-host: start one of them"
         ));
         audit(source, name, args, Some(&e));
         return Err(e);

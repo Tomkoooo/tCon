@@ -489,7 +489,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Usage limits and interruptions",
-        how: 'An agent that hits a usage limit shows Usage limit and continues after the reset, or right away on another account. Quitting tCon marks working agents Interrupted and the next start resumes them. Without a connection agents wait and the status bar shows "offline, paused".',
+        how: 'An agent that hits a usage limit shows Usage limit and continues after the reset, or right away on another account. Quitting tCon marks working agents Interrupted and the next start resumes them. A card whose agent process died turns Interrupted by itself within a few minutes. Without a connection agents wait and the status bar shows "offline, paused".',
       },
       {
         title: "Agents tab and chat",

@@ -72,3 +72,14 @@ pub async fn tasks_set_queue(
 ) -> Result<Board, String> {
     blocking(move || set_queue(&root, queue, batch)).await
 }
+
+/// Mark agents that no process runs any more `interrupted`; `live` are the ids whose pane is open.
+#[tauri::command]
+pub async fn tasks_reconcile(root: String, live: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(move || {
+        let home = dirs::home_dir().ok_or("no home directory")?;
+        let live = live.into_iter().collect();
+        Ok(tcon_core::agent::reconcile::reconcile(&root, &home, &live))
+    })
+    .await
+}

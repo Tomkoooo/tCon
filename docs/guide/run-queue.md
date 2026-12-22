@@ -50,7 +50,7 @@ When an account hits a limit, turn on **Switch accounts on usage limit** in the 
 
 ## If an agent stops
 
-- **Interrupted**: the app or host restarted. Use **Resume** on the card.
+- **Interrupted**: the app or host restarted, or the agent process died. Use **Resume** on the card (or set the board to resume automatically). A card that still says running while nothing runs its session changes to interrupted within a few minutes.
 - **Limited**: waits for the limit reset.
 - **Failed**: read the progress log on the card.
 

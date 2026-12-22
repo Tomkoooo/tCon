@@ -26,6 +26,8 @@ Each release's section becomes its GitHub release notes.
 
 - The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
   limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
+- Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.
+- On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
 
 ## [0.4.0-alpha.7] - 2026-12-19
 

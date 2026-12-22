@@ -183,13 +183,23 @@ fn mcp_check() -> Check {
 
 #[cfg(unix)]
 fn socket_check() -> Check {
-    let fix = "start tCon (queue, plan and agent tools need the app; task tools work without it)";
+    let fix = "start tCon or tcon-host (agent and queue tools need one, plan tools the app; task tools work without)";
     let Some(dir) = super::ipc::run_dir() else {
         return check("app", Level::Warn, "no home folder", "");
     };
     match std::os::unix::net::UnixStream::connect(dir.join("tcon.sock")) {
-        Ok(_) => check("app", Level::Ok, "tCon is running (socket reachable)", ""),
-        Err(_) => check("app", Level::Warn, "tCon is not running (no socket)", fix),
+        Ok(_) => check(
+            "app",
+            Level::Ok,
+            "tCon or tcon-host is running (socket reachable)",
+            "",
+        ),
+        Err(_) => check(
+            "app",
+            Level::Warn,
+            "neither tCon nor tcon-host is running (no socket)",
+            fix,
+        ),
     }
 }
 
