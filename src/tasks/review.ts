@@ -120,7 +120,7 @@ export async function startReview(root: string, ids: string[], final = false): P
       `Merged: ${merged.map((t) => t.branch).join(", ") || "none"}`,
       ...(info.conflicts.length ? [`Conflicts: ${info.conflicts.map(([b]) => b).join(", ")}`] : []),
     ];
-    const title = `${final ? "Final review" : "Review: integrate"}${final ? ":" : ""} ${tasks.map((t) => t.id).join(", ")}`;
+    const title = `${final ? "Final review:" : "Review: integrate"} ${tasks.map((t) => t.id).join(", ")}`;
     const card = await useTasks.getState().create(root, title, lines.join("\n"), "in-progress");
     if (!card) return false;
     // Top of In Progress, where the running review is looked for.
