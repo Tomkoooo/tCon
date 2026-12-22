@@ -722,8 +722,7 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = build_tray_menu(app)?;
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(tauri::include_image!("icons/tray.png"))
-        .icon_as_template(true)
+        .icon_templated(tauri::include_image!("icons/tray.png"))
         .tooltip("tCon")
         .menu(&menu)
         .show_menu_on_left_click(true)

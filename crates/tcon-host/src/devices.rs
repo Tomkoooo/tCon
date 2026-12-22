@@ -837,6 +837,12 @@ mod tests {
 
     const T0: i64 = 1_800_000_000;
 
+    /// Stored pairings are keyed by this id, so it must not change with the hashing library.
+    #[test]
+    fn device_ids_match_earlier_releases() {
+        assert_eq!(device_id(&[3; 32]), "648aa5c579fb30f38af744d97d6ec840");
+    }
+
     struct Rig {
         host: HostIdentity,
         pm: PairingManager,

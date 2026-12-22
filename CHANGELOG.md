@@ -39,6 +39,8 @@ Each release's section becomes its GitHub release notes.
 
 ### Changed
 
+- Updated bundled libraries (encryption, hashing, randomness, the web server and Tauri 2.13). Sync files
+  exported by earlier versions still open.
 - Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
 - A project without a git remote now matches the host's folder of the same name by itself; `--by-name` is no
   longer needed. A folder that isn't a git repository says so instead of just showing `not-on-host`.

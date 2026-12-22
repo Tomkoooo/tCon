@@ -226,7 +226,7 @@ fn builder(app: &AppHandle, label: &str, url: Url) -> WebviewBuilder<tauri::Wry>
         });
 
     #[cfg(target_os = "macos")]
-    let b = b.data_store_identifier(DATA_STORE_ID);
+    let b = b.profile_identifier(DATA_STORE_ID);
     #[cfg(not(target_os = "macos"))]
     let b = b.data_directory(data_dir());
     b
