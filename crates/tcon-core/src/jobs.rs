@@ -456,7 +456,9 @@ mod tests {
         // The waiter shows up in the status while the first job holds the slot.
         let mut seen = false;
         for _ in 0..100 {
-            if status(&d).waiting.len() == 1 {
+            // The marker appears before the waiter reads who holds the slot: wait for both, or
+            // the slot can be freed in between and the message names nobody.
+            if status(&d).waiting.len() == 1 && !msg.lock().is_empty() {
                 seen = true;
                 break;
             }
