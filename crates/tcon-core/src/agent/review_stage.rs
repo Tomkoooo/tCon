@@ -1,8 +1,9 @@
 //! Where the review process stands, in words: per card and for the board. Mirrors `reviewStage` and
 //! `reviewSummary` in `src/tasks/reviewSelect.ts`; the `review_status` tool serves it to agents.
+use super::goal::{is_goal_run, is_landed};
 use super::review::{
-    is_review_card, is_verified, is_work_branch, parse_review_info, pr_of, review_candidates,
-    review_history, review_waits_for,
+    holding_card, is_review_card, is_verified, is_work_branch, parse_review_info, pr_of,
+    review_candidates, review_history, review_waits_for,
 };
 use crate::tasks::{BoardState, Task};
 
@@ -63,13 +64,6 @@ fn card_stage(card: &Task) -> String {
     }
 }
 
-fn open_card(state: &BoardState) -> Option<&Task> {
-    state
-        .tasks
-        .iter()
-        .find(|c| is_review_card(c) && c.status != "done" && c.agent != "failed")
-}
-
 /// One line for a card; "" when there is nothing to say.
 pub fn review_stage(state: &BoardState, t: &Task) -> String {
     if t.status == "done" {
@@ -95,6 +89,13 @@ pub fn review_stage(state: &BoardState, t: &Task) -> String {
             format!("In review by {}", c.id)
         } else {
             format!("{}: {}", c.id, card_stage(c))
+        };
+    }
+    if is_landed(t) {
+        return if is_goal_run(&state.board.settings) {
+            "Landed: the ship agent still checks the goal".into()
+        } else {
+            "Landed: move it to Done once you have checked it".into()
         };
     }
     let pr = pr_of(t);
@@ -145,7 +146,7 @@ pub fn review_stage(state: &BoardState, t: &Task) -> String {
     if s.paused {
         return "Review is paused with the board".into();
     }
-    if let Some(other) = open_card(state) {
+    if let Some(other) = holding_card(state) {
         return format!("Held until {} closes ({})", other.id, card_stage(other));
     }
     final_when(&review_waits_for(state))
@@ -156,7 +157,7 @@ pub fn review_summary(state: &BoardState) -> String {
     let s = &state.board.settings;
     let due = !review_candidates(state, true).is_empty();
     let auto = s.review_mode == "auto" || s.review_run;
-    if let Some(open) = open_card(state) {
+    if let Some(open) = holding_card(state) {
         let held = if auto && due {
             ". The next review waits for it"
         } else {
@@ -253,5 +254,33 @@ mod tests {
             review_summary(&b),
             "T-9: Waiting for PR #7 to merge. The next review waits for it"
         );
+    }
+
+    #[test]
+    fn a_goal_run_neither_reviews_landed_cards_again_nor_waits_for_its_pull_requests() {
+        let landed = Task {
+            extra: vec![("landed".into(), "T-8".into())],
+            ..task("T-1")
+        };
+        let card = Task {
+            labels: vec![REVIEW_LABEL.into()],
+            description: "Tasks: T-2".into(),
+            extra: vec![("pr".into(), "https://github.com/x/y/pull/7".into())],
+            ..task("T-9")
+        };
+        let mut b = board(vec![landed, task("T-3"), card]);
+        b.board.settings.run_goal = "ship it".into();
+        b.board.settings.run_may_merge = true;
+        let due: Vec<&str> = review_candidates(&b, false)
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(due, ["T-3"]);
+        assert_eq!(
+            review_stage(&b, &b.tasks[0]),
+            "Landed: the ship agent still checks the goal"
+        );
+        assert_eq!(review_stage(&b, &b.tasks[1]), "Final review starts shortly");
+        assert_eq!(review_summary(&b), "Final review starts shortly");
     }
 }

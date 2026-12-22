@@ -460,6 +460,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "⌘-click or Ctrl-click to add a card, ⇧-click for a range, ⌘A for a whole column, or the column's checkbox. The bar at the bottom plans, starts, queues, moves, re-prioritizes or deletes them. Esc clears.",
       },
       {
+        title: "Run the queue until a goal",
+        how: "Queue panel → Start queue (or Run to a goal…; on the phone too) and write what counts as done. The queue works through the tasks, the review agent integrates them, and a ship agent checks the result against your text. Cards stay in Review until it confirms, then move to Done. Tick whether it may merge and push, and deploy; without a tick it never does. Stop after this one ends the run. After a few rounds of fixes it stops and asks you. On a headless host, pull requests you merge yourself aren't watched: tick merge, or set Land verified work to Push to base.",
+      },
+      {
         title: "Run queue",
         how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish. Plans with every task in Review or Done are folded under Finished plans. Esc or a click outside closes the panel.",
         commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],

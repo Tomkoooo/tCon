@@ -83,6 +83,14 @@ export interface BoardSettings {
   shipAfterReview: boolean;
   /** start the ship agent once no card is in progress or in review */
   shipRequested: boolean;
+  /** "Done when…" of the run started with "Start queue" (goalLogic.ts); "" = no goal run */
+  runGoal: string;
+  /** this run's ship agent may merge pull requests and push; only the user sets it */
+  runMayMerge: boolean;
+  /** … and may deploy the way the goal says; only the user sets it */
+  runMayDeploy: boolean;
+  /** card of the ship agent that checks this run's goal (set by tCon) */
+  runGoalCard: string;
   shared: boolean;
   /** machine that does auto-pickup, inbox planning, review and ship; "" = not chosen */
   autoRunner: string;
@@ -120,6 +128,10 @@ export const DEFAULT_SETTINGS: BoardSettings = {
   reviewRun: false,
   shipAfterReview: false,
   shipRequested: false,
+  runGoal: "",
+  runMayMerge: false,
+  runMayDeploy: false,
+  runGoalCard: "",
   shared: false,
   autoRunner: "",
   scheduleStart: "",
@@ -163,6 +175,8 @@ export interface TaskPatch {
   description?: string;
   /** pull request tCon watches until it merges (`pr:` key; "" clears it) */
   pr?: string;
+  /** `landed:` key: its work is on the base branch, the goal run's ship agent still checks it */
+  landed?: string;
   /** `plan` / `phase` / `stream` frontmatter keys (a "" value removes the key) */
   planKeys?: [string, string][];
   /** `schedule:` key of a scheduled card ("" removes it) */

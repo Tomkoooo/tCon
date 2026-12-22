@@ -3,6 +3,7 @@
 import type { BoardState, Task } from "./types";
 import { prOf, taskStreamKey } from "./landingLogic.ts";
 import { scheduleOf } from "./scheduled.ts";
+import { isGoalRun, isLanded, mergeableByShip } from "./goalLogic.ts";
 
 export const REVIEW_LABEL = "review-agent";
 export const VERIFIED_LABEL = "verified";
@@ -58,6 +59,8 @@ export const isWorkBranch = (b: string) => /^tcon\/(T-\d+|[a-z0-9]+-[a-z0-9]+)$/
  *  stream is finished. */
 const integrable = (t: Task, state: BoardState) => {
   if (t.status !== "review" || t.agent !== "done" || !isWorkBranch(t.branch) || isReviewCard(t)) return false;
+  // Already on the base branch: a goal run's ship agent checks it there.
+  if (isLanded(t)) return false;
   const key = taskStreamKey(t);
   const finished = (x: Task) => x.status === "done" || (x.status === "review" && x.agent === "done");
   return !key || state.tasks.filter((x) => taskStreamKey(x) === key).every(finished);
@@ -88,10 +91,20 @@ export function reviewCapped(state: BoardState): Task[] {
   });
 }
 
-/** A review card that's still running, waiting for fixes, verified but not landed, or waiting
- *  for its pull request. Auto mode starts no second integration meanwhile. */
-export const openReviewCard = (state: BoardState) =>
-  state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+/** The review card that holds the next integration back: still running, waiting for fixes,
+ *  verified but not landed, or waiting for its pull request. */
+const holdingCard = (state: BoardState) =>
+  state.tasks.find(
+    (t) =>
+      isReviewCard(t) &&
+      t.status !== "done" &&
+      t.agent !== "failed" &&
+      // A goal run that may merge keeps integrating; its ship agent merges them all.
+      !mergeableByShip(t, state.board.settings),
+  );
+
+/** Auto mode starts no second integration meanwhile. */
+export const openReviewCard = (state: BoardState) => !!holdingCard(state);
 
 /** `reviewRound:` in a task file: how often the review agent sent it back. */
 export const reviewRound = (t: Pick<Task, "extra">) =>
@@ -103,11 +116,23 @@ const PENDING = ["queued", "running", "interrupted", "limited"];
 export const workPending = (state: BoardState) =>
   state.tasks.some((t) => !isReviewCard(t) && t.status !== "done" && PENDING.includes(t.agent));
 
+/** Whether a task still keeps the ship agent from starting. */
+function holdsShip(t: Task, state: BoardState): boolean {
+  const s = state.board.settings;
+  if (isReviewCard(t)) return false;
+  if (t.status === "in-progress") return true;
+  if (t.status === "review") {
+    if (!isGoalRun(s)) return true;
+    // Without a branch of its own there is nothing to land.
+    return !(isLanded(t) || mergeableByShip(t, s) || (t.agent === "done" && !isWorkBranch(t.branch)));
+  }
+  // Failed review too often: the run can't reach its goal without the user.
+  return t.status === "todo" && isGoalRun(s) && (t.agent === "blocked" || t.agent === "failed");
+}
+
 /** Every card reached its target: nothing in progress, in review or still being worked on. */
 export const shipReady = (state: BoardState) =>
-  !openReviewCard(state) &&
-  !workPending(state) &&
-  !state.tasks.some((t) => !isReviewCard(t) && (t.status === "in-progress" || t.status === "review"));
+  !openReviewCard(state) && !workPending(state) && !state.tasks.some((t) => holdsShip(t, state));
 
 /** Tasks the one final review waits for: queued or being worked on. Blocked, failed and idle
  *  cards don't hold it back, nor do queued cards that only run in the board's time window. */
@@ -169,6 +194,10 @@ export function reviewStage(state: BoardState, t: Task): string {
     const busy = ["running", "queued"].includes(mine.agent) && !isVerified(mine);
     return busy ? `In review by ${mine.id}` : `${mine.id}: ${cardStage(mine)}`;
   }
+  if (isLanded(t))
+    return isGoalRun(state.board.settings)
+      ? "Landed: the ship agent still checks the goal"
+      : "Landed: move it to Done once you have checked it";
   if (prOf(t)) return `In ${prName(prOf(t))}, waiting for merge`;
   if (t.agent !== "done") return "";
   if (!isWorkBranch(t.branch)) return "No tcon/ branch: the review agent doesn't pick it up";
@@ -188,7 +217,7 @@ export function reviewStage(state: BoardState, t: Task): string {
   if (s.reviewMode !== "auto" && !s.reviewRun)
     return s.reviewMode === "off" ? "Review agent is off" : "Not reviewed automatically: Integrate it or Start review";
   if (s.paused) return "Review is paused with the board";
-  const other = state.tasks.find((c) => isReviewCard(c) && c.status !== "done" && c.agent !== "failed");
+  const other = holdingCard(state);
   if (other) return `Held until ${other.id} closes (${cardStage(other)})`;
   return finalWhen(reviewWaitsFor(state));
 }
@@ -196,7 +225,7 @@ export function reviewStage(state: BoardState, t: Task): string {
 /** One line for the whole board (top of the Review column). */
 export function reviewSummary(state: BoardState): string {
   const s = state.board.settings;
-  const open = state.tasks.find((c) => isReviewCard(c) && c.status !== "done" && c.agent !== "failed");
+  const open = holdingCard(state);
   const due = reviewCandidates(state, { auto: true });
   const auto = s.reviewMode === "auto" || s.reviewRun;
   if (open) return `${open.id}: ${cardStage(open)}${auto && due.length ? ". The next review waits for it" : ""}`;

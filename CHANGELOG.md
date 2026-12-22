@@ -9,6 +9,9 @@ Each release's section becomes its GitHub release notes.
 
 ### Added
 
+- **Run the queue until a goal**: Start queue (desktop and phone) takes an optional "Done when…" text. The queue,
+  the review agent and a ship agent run until it is met; cards stay in Review until the ship agent confirms, then
+  move to Done. Two ticks, off by default, let the ship agent merge and push, and deploy.
 - **Send to host** moves queued or running tasks to the host with their branches, without pushing to your git
   remote (`tcon agent send`). A running agent commits and stops first.
 - Cards, queue rows, the task drawer, the dashboard and the phone app show whether a task runs on the host or on your

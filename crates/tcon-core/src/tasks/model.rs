@@ -103,6 +103,14 @@ pub struct BoardSettings {
     pub ship_after_review: bool,
     /// Start the ship agent once no card is in progress or in review.
     pub ship_requested: bool,
+    /// "Done when…" of the run started with "Start queue" (`agent::goal`); "" = no goal run.
+    pub run_goal: String,
+    /// The ship agent of this goal run may merge pull requests and push. Only the user sets it.
+    pub run_may_merge: bool,
+    /// … and may deploy the way the goal says. Only the user sets it.
+    pub run_may_deploy: bool,
+    /// Card of the ship agent that checks this run's goal (set by tCon).
+    pub run_goal_card: String,
     /// Share `.tcon/` via git (no `.git/info/exclude` entry).
     pub shared: bool,
     /// Machine that does auto-pickup, inbox planning, review and ship (`crate::machine`).
@@ -145,6 +153,10 @@ impl Default for BoardSettings {
             review_run: false,
             ship_after_review: false,
             ship_requested: false,
+            run_goal: String::new(),
+            run_may_merge: false,
+            run_may_deploy: false,
+            run_goal_card: String::new(),
             shared: false,
             auto_runner: String::new(),
             schedule_start: String::new(),
@@ -182,6 +194,12 @@ impl BoardSettings {
         self.review_mode = pick(&self.review_mode, &["off", "manual", "auto"]);
         self.review_target = pick(&self.review_target, &["branch", "push-main"]);
         self.review_rounds = self.review_rounds.clamp(1, 10);
+        self.run_goal = self.run_goal.trim().chars().take(2000).collect();
+        if self.run_goal.is_empty() {
+            self.run_may_merge = false;
+            self.run_may_deploy = false;
+            self.run_goal_card.clear();
+        }
         self.max_agents = self.max_agents.clamp(1, 16);
         self.heavy_jobs = self.heavy_jobs.min(crate::jobs::MAX_SLOTS as u32);
         self.min_free_mem_mb = self.min_free_mem_mb.clamp(-1, 1_000_000);
@@ -287,6 +305,9 @@ pub struct TaskPatch {
     pub description: Option<String>,
     /// Pull request URL tCon watches until it is merged (`pr:` key, "" clears it).
     pub pr: Option<String>,
+    /// `landed:` key: the review card that put this task's work on the base branch while its
+    /// goal run still waits for the ship agent ("" removes it; so does leaving Review/Done).
+    pub landed: Option<String>,
     /// Plan keys (`plan`, `phase`, `stream`) set in the frontmatter; an empty value removes the key.
     pub plan_keys: Option<Vec<(String, String)>>,
     /// `schedule:` key of a scheduled card (see `agent::window`); "" removes it. Queueing a
