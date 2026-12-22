@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types";
 import { useBoard, useTasks } from "../../tasks/store";
-import { livePane, startAgent } from "../../tasks/agent";
+import { isQueued, livePane, startAgent } from "../../tasks/agent";
 import type { Task } from "../../tasks/types";
 import { useContextMenu } from "../ContextMenu";
 import { boardMenuItems, taskMenuItems } from "./TasksView";
@@ -87,7 +87,7 @@ export function BoardView({ project }: { project: Project }) {
     return {
       open: ts.filter((t) => t.status !== "done").length,
       agents: ts.filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t)).length,
-      queued: ts.filter((t) => t.agent === "queued").length,
+      queued: ts.filter(isQueued).length,
     };
   }, [state]);
 
@@ -288,6 +288,7 @@ export function BoardView({ project }: { project: Project }) {
             className={`btn small ghost${queueOpen ? " on" : ""}`}
             title="Run queue: auto-pickup, run mode, order"
             aria-expanded={queueOpen}
+            data-queue-keep
             onClick={() => setQueueOpen((v) => !v)}
           >
             <Icon name="queue" size={14} />
@@ -477,6 +478,7 @@ export function BoardView({ project }: { project: Project }) {
             setQueueOpen(false);
             focusBoard();
           }}
+          onDismiss={() => setQueueOpen(false)}
         />
       )}
       {openTask && state && <TaskDrawer key={openTask.id} root={root} task={openTask} state={state} onClose={close} />}

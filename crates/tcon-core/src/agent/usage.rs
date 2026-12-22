@@ -1,43 +1,52 @@
 //! The usage reserve as the engine applies it: remember the latest usage warning per window,
 //! and hold the run queue while the account is over the reserve the board (or the global
 //! `agents.usageReserve*` settings) wants kept free. Ported from `usageHold` in `src/tasks/agent.ts`;
-//! the arithmetic is in [`budget`](super::budget). A warning is seen on one account at a time:
-//! the host runs one, so the tracker has no account dimension.
+//! the arithmetic is in [`budget`](super::budget). Warnings and limits are kept per account
+//! (`""` = default), and a board is checked against its own: the pinned one, else the active one.
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
 use serde_json::json;
 
+use super::accounts;
 use super::budget::{
-    AccountUsage, BudgetCheck, UsageReserve, UsageWindow, check_budget, effective_reserve,
-    effective_resume,
+    AccountLimit, AccountUsage, BudgetCheck, UsageReserve, UsageWindow, check_budget,
+    effective_reserve, effective_resume, is_limited, limited_until,
 };
 use super::pump::{EventSink, queue_order};
 use crate::limits::UsageNote;
 use crate::tasks::{self, BoardState};
 
-/// Latest usage warning per window.
+/// Latest usage warning per account and window.
 #[derive(Default)]
 pub struct UsageTracker {
-    usage: Mutex<HashMap<UsageWindow, AccountUsage>>,
+    usage: Mutex<HashMap<String, HashMap<UsageWindow, AccountUsage>>>,
 }
 
 impl UsageTracker {
-    /// Record a warning printed at `now_ms` (`reset_at` of the note is unix seconds).
-    pub fn record(&self, note: &UsageNote, now_ms: i64) {
-        self.usage.lock().insert(
-            UsageWindow::parse(note.window),
-            AccountUsage {
-                percent: note.percent,
-                reset_at: note.reset_at.map(|s| s * 1000),
-                at: now_ms,
-            },
-        );
+    /// Record a warning `account` printed at `now_ms` (`reset_at` of the note is unix seconds).
+    pub fn record(&self, account: &str, note: &UsageNote, now_ms: i64) {
+        self.usage
+            .lock()
+            .entry(account.to_string())
+            .or_default()
+            .insert(
+                UsageWindow::parse(note.window),
+                AccountUsage {
+                    percent: note.percent,
+                    reset_at: note.reset_at.map(|s| s * 1000),
+                    at: now_ms,
+                },
+            );
     }
 
-    pub fn check(&self, reserve: UsageReserve, now_ms: i64) -> BudgetCheck {
-        check_budget(reserve, &self.usage.lock(), now_ms)
+    pub fn check(&self, account: &str, reserve: UsageReserve, now_ms: i64) -> BudgetCheck {
+        let usage = self.usage.lock();
+        match usage.get(account) {
+            Some(u) => check_budget(reserve, u, now_ms),
+            None => check_budget(reserve, &HashMap::new(), now_ms),
+        }
     }
 }
 
@@ -88,6 +97,10 @@ pub struct UsageGuard {
     /// Added to the clock (tests).
     pub skew_ms: std::sync::atomic::AtomicI64,
     held: Mutex<HashSet<String>>,
+    /// The account unpinned boards use now.
+    active: Mutex<String>,
+    /// Accounts that hit their usage limit.
+    limits: Mutex<HashMap<String, AccountLimit>>,
 }
 
 impl UsageGuard {
@@ -97,7 +110,24 @@ impl UsageGuard {
             home,
             skew_ms: Default::default(),
             held: Default::default(),
+            active: Default::default(),
+            limits: Default::default(),
         }
+    }
+    pub fn active(&self) -> String {
+        self.active.lock().clone()
+    }
+    pub fn set_active(&self, id: &str) {
+        *self.active.lock() = id.to_string();
+    }
+    pub fn mark_limited(&self, id: &str, limit: AccountLimit) {
+        self.limits.lock().insert(id.to_string(), limit);
+    }
+    pub fn clear_limit(&self, id: &str) {
+        self.limits.lock().remove(id);
+    }
+    pub fn limits(&self) -> HashMap<String, AccountLimit> {
+        self.limits.lock().clone()
     }
     pub fn now_ms(&self) -> i64 {
         chrono::Local::now().timestamp_millis()
@@ -108,9 +138,36 @@ impl UsageGuard {
 impl UsageGate for UsageGuard {
     fn hold(&self, root: &str, state: &BoardState, sink: &dyn EventSink) -> Option<BudgetCheck> {
         let (reserve, resume) = board_policy(state, global_policy(&self.home));
-        let check = (reserve.session > 0 || reserve.weekly > 0)
-            .then(|| self.tracker.check(reserve, self.now_ms()))
-            .filter(|c| c.blocked);
+        let now = self.now_ms();
+        let pinned = accounts::pin(&self.home, root);
+        let account = pinned.clone().unwrap_or_else(|| self.active());
+        // A pinned board waits for its own account: it never runs on another one.
+        let pin_hold = pinned.as_deref().and_then(|id| {
+            let held = |reason: &str, reset_at| BudgetCheck {
+                blocked: true,
+                reason: reason.to_string(),
+                reset_at,
+                window: None,
+            };
+            if accounts::is_missing(&self.home, id) {
+                return Some(held(
+                    &format!("The pinned Claude account {id} isn't set up on this machine"),
+                    None,
+                ));
+            }
+            let limits = self.limits.lock();
+            let limit = limits.get(id).filter(|l| is_limited(Some(l), now))?;
+            Some(held(
+                "The pinned Claude account hit its usage limit",
+                Some(limited_until(limit)),
+            ))
+        });
+        let by_pin = pin_hold.is_some();
+        let check = pin_hold.or_else(|| {
+            (reserve.session > 0 || reserve.weekly > 0)
+                .then(|| self.tracker.check(&account, reserve, now))
+                .filter(|c| c.blocked)
+        });
         let has_work = !queue_order(state).is_empty()
             || state
                 .tasks
@@ -125,10 +182,10 @@ impl UsageGate for UsageGuard {
         if self.held.lock().insert(root.to_string()) {
             sink.emit(
                 "queue.held",
-                json!({ "root": root, "reason": check.reason, "resetAt": check.reset_at, "resume": resume }),
+                json!({ "root": root, "reason": check.reason, "resetAt": check.reset_at, "resume": resume || by_pin }),
             );
         }
-        if !resume && !state.board.settings.paused {
+        if !resume && !by_pin && !state.board.settings.paused {
             // No automatic continuation: stop the queue like "Stop after current".
             let mut s = state.board.settings.clone();
             s.paused = true;
@@ -182,9 +239,10 @@ mod tests {
             session: 20,
             weekly: 0,
         };
-        assert!(!t.check(r, now).blocked);
-        t.record(&note(85, now / 1000 + 3600), now);
-        let c = t.check(r, now + 1000);
+        assert!(!t.check("", r, now).blocked);
+        t.record("", &note(85, now / 1000 + 3600), now);
+        assert!(!t.check("/other", r, now + 1000).blocked);
+        let c = t.check("", r, now + 1000);
         assert!(c.blocked);
         assert_eq!(c.reset_at, Some(now + 3_600_000));
         let _ = NullSink;

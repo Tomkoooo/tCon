@@ -292,6 +292,15 @@ export function streamOfTask(plans: Plan[], taskId: string): StreamRef | null {
   return null;
 }
 
+// ---------------- finished plans ----------------
+
+/** `finished`: nothing left to do, i.e. every task is in Review or Done, or no longer on the board.
+ *  `statuses` = task id → status of the board's cards. */
+export function planState(plan: Plan, statuses: Map<string, string>): "open" | "finished" {
+  const over = (id: string) => ["review", "done", undefined].includes(statuses.get(id));
+  return plan.status === "done" || allStreams(plan).every((r) => r.stream.tasks.every(over)) ? "finished" : "open";
+}
+
 // ---------------- stats ----------------
 
 export interface PlanStats {

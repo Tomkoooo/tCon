@@ -12,7 +12,7 @@
 //! - [`term`], [`termws`]: terminals in tmux, attached over a WebSocket; answering agents.
 //! - [`watch`]: live terminal output of the agents whose card a client has open.
 use std::convert::Infallible;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -46,14 +46,18 @@ pub mod selfupdate;
 pub mod term;
 pub mod termws;
 pub mod token;
+#[cfg(unix)]
+pub mod tools;
 pub mod update;
 pub mod watch;
+mod workspace;
 
 use error::ApiError;
 use events::{Bus, Watchers};
 use runner::{BusSink, Runner};
 use tcon_core::agent::pump::{self, PumpReport};
 use tcon_core::agent::window::{self, Closer};
+use tcon_core::freshen::{Freshness, Store};
 
 /// How often watched agents' terminals are tailed for `agent.output`.
 pub const OUTPUT_EVERY: Duration = Duration::from_secs(1);
@@ -85,6 +89,9 @@ pub struct AppState {
     pump_lock: parking_lot::Mutex<()>,
     /// Scheduled agents told to save because their window closed.
     closer: parking_lot::Mutex<Closer>,
+    /// The `tcon` socket, once [`AppState::serve_tools`] ran.
+    #[cfg(unix)]
+    socket: std::sync::OnceLock<tcon_core::tools::ipc::Server>,
     review: tcon_core::agent::review::ReviewDriver,
     /// Host mode in the desktop app: projects, agents and terminals come from there.
     pub desktop: Option<desktop::DesktopRef>,
@@ -171,6 +178,8 @@ impl AppState {
             tried_resume: Default::default(),
             pump_lock: parking_lot::Mutex::new(()),
             closer: Default::default(),
+            #[cfg(unix)]
+            socket: Default::default(),
             review: Default::default(),
             desktop: o.desktop,
             remote: o.remote,
@@ -191,7 +200,44 @@ impl AppState {
     pub fn projects(&self) -> Vec<projects::Project> {
         match &self.desktop {
             Some(d) => projects::from_list(&d.projects()),
-            None => projects::list_all(&self.work, &self.checkouts),
+            None => {
+                let mut list = projects::list_all(&self.work, &self.checkouts);
+                let mut code = Store::default_for(&self.home).load();
+                for p in &mut list {
+                    p.code = code.remove(&p.root);
+                }
+                list
+            }
+        }
+    }
+
+    /// Check one project's code now: fetch and fast-forward, or (registered and not cloned)
+    /// see that the remote answers. Never in the desktop app: those folders are the user's.
+    pub fn check_code(&self, root: &str) -> Option<Freshness> {
+        if self.desktop.is_some() {
+            return None;
+        }
+        let dir = Path::new(root);
+        let registered = self.checkouts.repo_of(root);
+        let f = match &registered {
+            Some(repo) if !dir.join(".git").exists() => {
+                tcon_core::freshen::probe(root, &repo.remote)
+            }
+            _ => tcon_core::freshen::freshen(dir, tcon_core::freshen::may_update(root)),
+        };
+        self.runner.record_code(&f);
+        Some(f)
+    }
+
+    /// The periodic check of every project (`--fetch-every`).
+    pub fn sweep_code(&self) {
+        if self.desktop.is_some() {
+            return;
+        }
+        let roots: Vec<String> = self.projects().into_iter().map(|p| p.root).collect();
+        Store::default_for(&self.home).retain(&roots);
+        for root in roots {
+            self.check_code(&root);
         }
     }
 
@@ -215,8 +261,10 @@ impl AppState {
     pub fn sweep(&self) {
         for p in self.projects() {
             self.watchers.ensure(&p.root);
-            self.runner.reap(&p.root);
+            let mut gone = self.runner.reap(&p.root);
             self.runner.reap_terminals(&p.root, term::IDLE_REAP);
+            gone.extend(self.reconcile(&p.root));
+            self.restore(&p.root, Some(&gone));
             self.limits.scan(&self.runner, &p.root);
             self.limits.resume_due(&self.runner, &p.root);
             self.schedule_tick(&p.root);
@@ -306,7 +354,8 @@ impl AppState {
     /// Continue interrupted agents (host restarted, tmux server gone) when the board's
     /// `resumeInterrupted` is `auto`; with `ask` they stay `interrupted` for a person (or agent)
     /// to resume, and an `agent.interrupted` event says so once. Each task is tried once per run.
-    pub fn restore(&self, root: &str) -> Vec<String> {
+    /// `only` limits it to those ids (the sweep: what it just found dead).
+    pub fn restore(&self, root: &str, only: Option<&[String]>) -> Vec<String> {
         use tcon_core::agent::pump::AgentLauncher;
         let state = tcon_core::tasks::load(root);
         let auto = state.board.settings.resume_interrupted == "auto";
@@ -320,6 +369,9 @@ impl AppState {
         let ids = tcon_core::agent::restore::restorable(&state, &self.runner.live(root), &asked);
         let mut resumed = vec![];
         for id in ids {
+            if only.is_some_and(|o| !o.contains(&id)) {
+                continue;
+            }
             // Scheduled cards run unattended: never wait for someone to say resume.
             let scheduled = state
                 .tasks
@@ -339,6 +391,34 @@ impl AppState {
             }
         }
         resumed
+    }
+
+    /// A desktop app on this machine serves the `tcon` socket: its panes and agents are its own.
+    fn app_running(&self) -> bool {
+        #[cfg(unix)]
+        {
+            use tcon_core::tools::ipc::State;
+            self.socket
+                .get()
+                .is_some_and(|s| s.check() == State::OtherOwner)
+        }
+        #[cfg(not(unix))]
+        false
+    }
+
+    /// Mark agents that no process runs any more `interrupted` (cards the tmux reaper doesn't
+    /// know: started by a desktop app or by hand). Left to the app while one runs.
+    pub fn reconcile(&self, root: &str) -> Vec<String> {
+        use tcon_core::agent::pump::AgentLauncher;
+        if self.desktop.is_some() || self.app_running() {
+            return vec![];
+        }
+        let live = self.runner.live(root);
+        let ids = tcon_core::agent::reconcile::reconcile(root, &self.runner.home, &live);
+        for id in &ids {
+            let _ = self.bus.send(events::agent(root, id, "interrupted"));
+        }
+        ids
     }
 
     /// Start what the run queue allows in `root` (see `tcon_core::agent::pump`). In the desktop
@@ -395,8 +475,9 @@ impl AppState {
             self.watchers.ensure(&p.root);
             self.runner.adopt(&p.root);
             self.runner.reap(&p.root);
+            self.reconcile(&p.root);
             self.schedule_tick(&p.root);
-            self.restore(&p.root);
+            self.restore(&p.root, None);
         }
     }
 }

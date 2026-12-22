@@ -2,12 +2,13 @@
 //! mark the agent `limited`, pause the queue, and continue when the reset time has passed.
 //! The decisions live in `tcon_core::agent::limit_machine`; this does the tmux and file work.
 use std::collections::HashMap;
+use std::path::Path;
 
 use chrono::Local;
 use parking_lot::Mutex;
 use serde_json::json;
-use tcon_core::agent::accounts::{config_dir, host_accounts};
-use tcon_core::agent::budget::{AccountLimit, next_account};
+use tcon_core::agent::accounts::{self, config_dir, host_accounts};
+use tcon_core::agent::budget::{AccountLimit, is_limited, next_account};
 use tcon_core::agent::limit_machine::LimitMachine;
 use tcon_core::agent::usage::UsageGuard;
 use tcon_core::agent::window;
@@ -22,21 +23,13 @@ const SCAN_LINES: usize = 15;
 /// After a resume the old message may still be on screen: don't re-detect it for this long.
 const QUIET_MS: i64 = 5 * 60 * 1000;
 
-/// The host's active Claude account and which accounts hit their limit (see `agents.accounts`).
-#[derive(Default)]
-struct AccountState {
-    active: String,
-    limits: HashMap<String, AccountLimit>,
-}
-
 /// A scheduled card whose window is closed: it waits for the next one instead of resuming.
 fn outside_window(s: &tasks::BoardSettings, t: &tasks::Task) -> bool {
     !t.schedule().is_empty() && !window::open_at(s, window::now())
 }
 
 pub struct Limits {
-    accounts: Mutex<AccountState>,
-    /// Usage warnings seen in the agents' terminals and the reserve gate built on them.
+    /// Usage warnings and limits per account, the active account and the gate built on them.
     pub usage: UsageGuard,
     machine: Mutex<LimitMachine>,
     quiet: Mutex<HashMap<String, i64>>,
@@ -48,7 +41,6 @@ impl Limits {
     pub fn new(home: std::path::PathBuf) -> Self {
         Self {
             usage: UsageGuard::new(home),
-            accounts: Default::default(),
             machine: Default::default(),
             quiet: Default::default(),
             skew_ms: Default::default(),
@@ -58,12 +50,8 @@ impl Limits {
     /// Does Claude's transcript say the session really stopped at a usage limit? The screen
     /// may only show such text (source code, logs, a task about limits). Without a transcript
     /// the screen has to do.
-    fn confirmed(&self, session: &str) -> bool {
-        let config = std::env::var("CLAUDE_CONFIG_DIR").ok();
-        match tcon_core::sessions::config_or_default(config) {
-            Ok(dir) => tcon_core::sessions::session_limit_state(&dir, session) != "working",
-            Err(_) => true,
-        }
+    fn confirmed(&self, config: &Path, session: &str) -> bool {
+        tcon_core::sessions::session_limit_state(config, session) != "working"
     }
     pub(crate) fn now_ms(&self) -> i64 {
         Local::now().timestamp_millis() + self.skew_ms.load(std::sync::atomic::Ordering::Relaxed)
@@ -73,7 +61,8 @@ impl Limits {
     pub fn scan(&self, runner: &Runner, root: &str) -> Vec<String> {
         let now = self.now_ms();
         let mut hit_ids = vec![];
-        let mut hit_reset: Option<Option<i64>> = None;
+        // Account of the (last) agent that hit its limit.
+        let mut hit_account: Option<String> = None;
         let state = tasks::load(root);
         for t in &state.tasks {
             if !matches!(t.agent.as_str(), "running" | "blocked")
@@ -92,13 +81,14 @@ impl Limits {
             let Ok(text) = runner.tail(root, &t.id, SCAN_LINES) else {
                 continue;
             };
+            let account = runner.account_of(root, t);
             if let Some(note) = detect_usage(&text, Local::now()) {
-                self.usage.tracker.record(&note, now);
+                self.usage.tracker.record(&account, &note, now);
             }
             let Some(hit) = detect(&text, Local::now()) else {
                 continue;
             };
-            if !self.confirmed(&t.session) {
+            if !self.confirmed(&runner.account_dir(&account), &t.session) {
                 continue;
             }
             let paused = tasks::load(root).board.settings.paused;
@@ -120,84 +110,69 @@ impl Limits {
                 name: "agent.limited",
                 data: json!({ "root": root, "id": t.id, "window": hit.window, "resumeAt": plan.resume_at }),
             });
-            hit_reset = Some(hit.reset_at);
+            self.usage.mark_limited(
+                &account,
+                AccountLimit {
+                    limited_at: now,
+                    reset_at: hit.reset_at.map(|s| s * 1000),
+                },
+            );
+            hit_account = Some(account);
             hit_ids.push(t.id.clone());
         }
-        if let Some(reset) = hit_reset
+        // A pinned board never switches: it waits for its account's reset.
+        if let Some(account) = hit_account
             && state.board.settings.auto_switch_account
+            && accounts::pin(&runner.home, root).is_none()
         {
-            self.switch_account(runner, root, reset, now);
+            self.switch_account(runner, root, &account, now);
         }
         hit_ids
     }
 
-    /// The active account hit its limit: note it, move to the next account that isn't limited
-    /// and continue every limited agent there (its session is copied to the new config dir and
-    /// resumed with `claude --resume`). With one account, or all of them limited, nothing
-    /// changes and the agents wait for the reset as usual. Returns the new account id.
+    /// The account `hit` reached its limit: move to the active account if that's another, usable
+    /// one, else to the next account that isn't limited, and continue every limited agent there
+    /// (its session is brought to that config dir and resumed with `claude --resume`). With one
+    /// account, or all of them limited, nothing changes and the agents wait for the reset as
+    /// usual. Returns the account they moved to.
     pub fn switch_account(
         &self,
         runner: &Runner,
         root: &str,
-        reset_secs: Option<i64>,
+        hit: &str,
         now: i64,
     ) -> Option<String> {
         let order = host_accounts(&runner.home);
         if order.len() < 2 {
             return None;
         }
-        let (from, to) = {
-            let mut st = self.accounts.lock();
-            let from = st.active.clone();
-            st.limits.insert(
-                from.clone(),
-                AccountLimit {
-                    limited_at: now,
-                    reset_at: reset_secs.map(|s| s * 1000),
-                },
-            );
-            let Some(to) = next_account(&order, &from, &|_| true, &st.limits, now) else {
+        let from = self.usage.active();
+        let limits = self.usage.limits();
+        let to = if hit != from && !is_limited(limits.get(&from), now) {
+            from.clone()
+        } else {
+            let Some(to) = next_account(&order, &from, &|_| true, &limits, now) else {
                 let _ = runner.bus.send(HostEvent {
                     name: "account.exhausted",
                     data: json!({ "root": root }),
                 });
                 return None;
             };
-            st.active = to.clone();
-            (from, to)
+            to
         };
-        runner.set_config_dir(config_dir(&to));
-        let cfg = |id: &str| tcon_core::sessions::config_or_default(config_dir(id));
-        let _ = runner.bus.send(HostEvent {
-            name: "account.switched",
-            data: json!({ "root": root, "from": from, "to": to }),
-        });
-        let (Ok(from_cfg), Ok(to_cfg)) = (cfg(&from), cfg(&to)) else {
-            return Some(to);
-        };
-        let state = tasks::load(root);
-        // Cards waiting for their next window continue on the new account too.
-        for t in state.tasks.iter().filter(|t| {
-            t.agent == "queued"
-                && t.schedule() == window::PAUSED
-                && tcon_core::sessions::valid_session_id(&t.session)
-        }) {
-            let cwd = if t.worktree.is_empty() {
-                root
-            } else {
-                &t.worktree
-            };
-            let _ = tcon_core::sessions::copy_session(&from_cfg, &to_cfg, cwd, &t.session);
+        if to != from {
+            self.usage.set_active(&to);
+            runner.set_config_dir(config_dir(&to));
+            let _ = runner.bus.send(HostEvent {
+                name: "account.switched",
+                data: json!({ "root": root, "from": from, "to": to }),
+            });
         }
-        for t in state.tasks.into_iter().filter(|t| t.agent == "limited") {
-            let cwd = if t.worktree.is_empty() {
-                root.to_string()
-            } else {
-                t.worktree.clone()
-            };
-            if tcon_core::sessions::valid_session_id(&t.session) {
-                let _ = tcon_core::sessions::copy_session(&from_cfg, &to_cfg, &cwd, &t.session);
-            }
+        for t in tasks::load(root)
+            .tasks
+            .into_iter()
+            .filter(|t| t.agent == "limited")
+        {
             if outside_window(&tasks::load(root).board.settings, &t) {
                 let _ = runner.park(root, &t.id);
                 continue;

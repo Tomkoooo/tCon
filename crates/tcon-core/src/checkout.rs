@@ -86,23 +86,23 @@ fn valid_key(k: &str) -> bool {
 /// `<root>/.tcon` is kept out of git: sparse checkout skips a tracked `.tcon`, and untracked
 /// board files are excluded.
 pub fn ensure(layout: &Layout, repo: &RepoRef) -> Result<PathBuf, String> {
+    ensure_fresh(layout, repo).map(|(dir, _)| dir)
+}
+
+/// [`ensure`], also saying how the update of an existing clone went (`None`: just cloned).
+pub fn ensure_fresh(
+    layout: &Layout,
+    repo: &RepoRef,
+) -> Result<(PathBuf, Option<crate::freshen::Freshness>), String> {
     let dir = layout.dir_of(&repo.id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     fs::create_dir_all(layout.lease_dir(&repo.id)).map_err(|e| e.to_string())?;
     let d = s(&dir);
     if has_checkout(&dir) {
-        let _ = git(&d, &["fetch", "--prune", "--quiet", "origin"]);
         // Keep the default branch current when nobody changed it.
-        let clean = git(&d, &["status", "--porcelain", "--", ".", ":(exclude).tcon"])
-            .is_ok_and(|o| o.is_empty());
         let cur = git(&d, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
-        if clean && cur == repo.default_branch {
-            let _ = git(
-                &d,
-                &["merge", "--ff-only", "--quiet", &format!("origin/{cur}")],
-            );
-        }
-        return Ok(dir);
+        let f = crate::freshen::freshen(&dir, cur == repo.default_branch);
+        return Ok((dir, Some(f)));
     }
     // A failed first attempt leaves a half-made `.git`; start over, but never touch `.tcon`.
     let r = (|| -> Result<(), String> {
@@ -138,7 +138,7 @@ pub fn ensure(layout: &Layout, repo: &RepoRef) -> Result<PathBuf, String> {
         remove_checkout_files(&dir);
         return Err(format!("couldn't clone {}: {e}", repo.remote));
     }
-    Ok(dir)
+    Ok((dir, None))
 }
 
 pub fn lease(layout: &Layout, id: &str, key: &str) -> Result<(), String> {

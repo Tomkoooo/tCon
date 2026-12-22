@@ -164,6 +164,7 @@ const LOCAL_COMMANDS: &[&str] = &[
     "board_sync_start",
     "board_sync_connect",
     "board_sync_disconnect",
+    "workspace_sync",
     "sync_clone_project",
     "sync_export",
     "sync_import",
@@ -173,7 +174,6 @@ const LOCAL_COMMANDS: &[&str] = &[
     "claude_session_exists",
     "claude_session_limit_state",
     "agent_schedule",
-    "agent_queue_preview",
     "agent_schedule_streams",
     "agent_plan_meta",
     "agent_insert_queue",
@@ -290,6 +290,11 @@ const LOCAL_COMMANDS: &[&str] = &[
     "remote_host_disconnect",
     "remote_host_forget",
     "remote_host_projects",
+    "integration_socket_status",
+    "integration_restart_socket",
+    "queue_account_bring",
+    "queue_account_publish",
+    "tasks_reconcile",
 ];
 
 fn registered() -> Vec<String> {

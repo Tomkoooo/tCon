@@ -1,7 +1,7 @@
 // Run queue panel (board header): auto-pickup, run mode and agent limits, the queue itself
 // (drag to reorder, add or remove tasks) with why each task waits, a preview of the start
 // groups, and Stop / Resume.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CLOSE_AGENT_TERMINALS_SETTING,
   USAGE_RESERVE_5H_SETTING,
@@ -11,6 +11,7 @@ import {
   useUsageHolds,
   canQueue,
   enqueue,
+  isQueued,
   queueOrder,
   queuePreview,
   type QueuePreviewView,
@@ -24,8 +25,11 @@ import {
   startAgent,
   taskStreamKey,
 } from "../../tasks/agent";
+import { isRemotePath } from "../../remote/paths";
 import { scheduleOf } from "../../tasks/scheduled";
 import { ScheduleSettings } from "./ScheduleSettings";
+import { boardAccount, useQueuePins } from "../../tasks/queueAccount";
+import { QueueAccountRow } from "./QueueAccountRow";
 import { useTasks } from "../../tasks/store";
 import type { AutoPickup, BoardSettings, BoardState, PickupPosition } from "../../tasks/types";
 import { Icon } from "../icons";
@@ -38,12 +42,15 @@ import { useSetting } from "../settingsKit";
 
 const QUEUE_DRAG = "text/tcon-queue";
 
+/** A mousedown on these leaves the panel open: the header's queue controls and context menus. */
+const KEEP_OPEN = "[data-queue-keep], .ctx-menu";
+
 /** Running / queued counts and the pause state of a board. */
 export function queueCounts(state: BoardState | null) {
   const tasks = state?.tasks ?? [];
   const running = tasks.filter((t) => (t.agent === "running" || t.agent === "blocked") && livePane(t)).length;
   const planning = tasks.filter((t) => t.agent === "planning" && livePane(t)).length;
-  const queued = tasks.filter((t) => t.agent === "queued").length;
+  const queued = tasks.filter(isQueued).length;
   return { running, planning, queued, paused: !!state?.board.settings.paused };
 }
 
@@ -53,7 +60,7 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   if (!paused && running === 0 && queued === 0) return null;
   if (paused) {
     return (
-      <span className="tkq-control">
+      <span className="tkq-control" data-queue-keep>
         <span
           className="tkq-state"
           title={running ? "Running agents finish their task; no new ones start" : "No new agents start"}
@@ -79,6 +86,7 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   return (
     <button
       className="btn small ghost"
+      data-queue-keep
       onClick={() => void stopAfterCurrent(root)}
       title="Let running agents finish their task, start no new ones"
     >
@@ -88,18 +96,56 @@ export function QueueControl({ root, state }: { root: string; state: BoardState 
   );
 }
 
-export function RunQueuePanel({ root, state, onClose }: { root: string; state: BoardState; onClose(): void }) {
+export function RunQueuePanel({
+  root,
+  state,
+  onClose,
+  onDismiss,
+}: {
+  root: string;
+  state: BoardState;
+  onClose(): void;
+  /** Closed by a click elsewhere: the clicked element keeps the focus. */
+  onDismiss(): void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      const el = ref.current;
+      const target = e.target as Element;
+      if (!el || el.contains(target) || target.closest(KEEP_OPEN)) return;
+      // Blur first, so a field being edited in the panel is saved before it unmounts.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && el.contains(focused)) focused.blur();
+      onDismiss();
+    };
+    // Esc with nothing focused: neither the panel nor the board gets the key.
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && e.target === document.body && onClose();
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose, onDismiss]);
   const s = state.board.settings;
   const save = (patch: Partial<BoardSettings>) => void useTasks.getState().saveSettings(root, patch);
   const [closeTerms, setCloseTerms] = useSetting<boolean>(CLOSE_AGENT_TERMINALS_SETTING, true);
   const [g5] = useSetting<number>(USAGE_RESERVE_5H_SETTING, 0);
   const [gw] = useSetting<number>(USAGE_RESERVE_WEEKLY_SETTING, 0);
   const [gResume] = useSetting<boolean>(USAGE_RESUME_SETTING, false);
-  const hold = useUsageHolds((h) => h.holds[root.replace(/\/+$/, "")]);
+  const key = root.replace(/\/+$/, "");
+  const hold = useUsageHolds((h) => h.holds[key]);
+  const pin = useQueuePins((q) => q.pins[key] ?? null);
+  // Read again with the board: `tcon queue account` can change the pin too.
+  useEffect(() => void boardAccount(key), [key, state]);
   const policy = boardUsagePolicy(s);
-  const activeId = useAccounts((a) => a.activeId);
-  const limit = useAccounts((a) => a.limits[a.activeId]);
-  const usage = useAccounts((a) => a.usage[a.activeId]);
+  // Usage shown here is the board's account's: the pinned one, else the active one.
+  const accountId = useAccounts((a) =>
+    pin === null ? a.activeId : a.accounts.find((x) => (x.configDir ?? "default") === pin)?.id,
+  );
+  const limit = useAccounts((a) => a.limits[accountId ?? ""]);
+  const usage = useAccounts((a) => a.usage[accountId ?? ""]);
   const reading = usageText(limit, usage, Date.now(), true);
   const reserveOpts = (g: number) => [
     <option key="g" value="-1">{`Global (${g ? `keep ${g}% free` : "off"})`}</option>,
@@ -158,6 +204,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
 
   return (
     <div
+      ref={ref}
       className="tkq"
       role="dialog"
       aria-label="Run queue"
@@ -317,13 +364,21 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               { value: "auto", label: "Resume automatically" },
             ]}
           />
+          {/* A host pins its own boards (`tcon queue account` there). */}
+          {!isRemotePath(root) && <QueueAccountRow root={key} pin={pin} reading={reading} />}
           <span
             className="tkq-label"
             title="When an agent hits a Claude usage limit (5-hour or weekly), switch to the next account that isn't limited and continue there. Settings → Accounts can turn this on for all sessions."
           >
             Switch accounts on usage limit
           </span>
-          <Toggle checked={s.autoSwitchAccount} onChange={(v) => save({ autoSwitchAccount: v })} />
+          <span title={pin === null ? undefined : "This board is pinned to one account, so it never switches"}>
+            <Toggle
+              checked={pin === null && s.autoSwitchAccount}
+              disabled={pin !== null}
+              onChange={(v) => save({ autoSwitchAccount: v })}
+            />
+          </span>
           <span
             className="tkq-label"
             title="Start no new agents once the 5-hour usage is within this reserve of the limit, so something is left for you. Running agents finish."
@@ -371,7 +426,7 @@ export function RunQueuePanel({ root, state, onClose }: { root: string; state: B
               >
                 Current usage
               </span>
-              <span className="tkq-sub" key={activeId} title={reading?.long}>
+              <span className="tkq-sub" key={accountId} title={reading?.long}>
                 {reading ? reading.short : "No reading yet — Claude hasn't printed a usage warning"}
               </span>
             </>

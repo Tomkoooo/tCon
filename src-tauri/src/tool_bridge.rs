@@ -23,15 +23,28 @@ static PENDING: Mutex<Option<HashMap<String, Sender<Reply>>>> = Mutex::new(None)
 const LIVE_TIMEOUT: Duration = Duration::from_secs(100);
 
 /// Keeps the socket open for the app's lifetime.
-pub struct SocketGuard(#[allow(dead_code)] Option<Box<dyn std::any::Any + Send + Sync>>);
+pub struct SocketGuard {
+    #[cfg(unix)]
+    server: Option<tools::ipc::Server>,
+    /// Why there is no server.
+    #[cfg(unix)]
+    error: Option<String>,
+}
 
 /// Start the socket (Unix only; Windows gets it with the named-pipe work in T-65).
 pub fn start(app: tauri::AppHandle) -> SocketGuard {
     #[cfg(unix)]
     {
         use tcon_core::tools::ipc;
+        let failed = |error: String| {
+            eprintln!("tcon socket: {error}");
+            SocketGuard {
+                server: None,
+                error: Some(error),
+            }
+        };
         let Some(dir) = ipc::run_dir() else {
-            return SocketGuard(None);
+            return failed("no home directory".into());
         };
         let sink = crate::events::TauriSink::new(app);
         let handler: ipc::Handler = std::sync::Arc::new(move |name, args| {
@@ -44,25 +57,71 @@ pub fn start(app: tauri::AppHandle) -> SocketGuard {
             res
         });
         match ipc::serve(&dir, handler) {
-            Ok(s) => SocketGuard(Some(Box::new(SendSync(s)))),
-            Err(e) => {
-                eprintln!("tcon socket: {e}");
-                SocketGuard(None)
-            }
+            Ok(server) => SocketGuard {
+                server: Some(server),
+                error: None,
+            },
+            Err(e) => failed(e.to_string()),
         }
     }
     #[cfg(not(unix))]
     {
         let _ = app;
-        SocketGuard(None)
+        SocketGuard {}
     }
 }
 
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SocketStatus {
+    /// `listening`, `otherOwner`, `error` or `unsupported`.
+    pub state: &'static str,
+    /// The error text when `state` is `error`.
+    pub message: Option<String>,
+}
+
 #[cfg(unix)]
-struct SendSync<T>(#[allow(dead_code)] T);
-// The server only holds paths; dropping it removes the files.
-#[cfg(unix)]
-unsafe impl<T> Sync for SendSync<T> {}
+fn socket_status(state: tools::ipc::State) -> SocketStatus {
+    use tools::ipc::State;
+    let (state, message) = match state {
+        State::Listening => ("listening", None),
+        State::OtherOwner => ("otherOwner", None),
+        State::Failed(e) => ("error", Some(e)),
+    };
+    SocketStatus { state, message }
+}
+
+impl SocketGuard {
+    fn status(&self, restart: bool) -> SocketStatus {
+        #[cfg(unix)]
+        match &self.server {
+            Some(s) => socket_status(if restart { s.restart() } else { s.state() }),
+            None => SocketStatus {
+                state: "error",
+                message: self.error.clone(),
+            },
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = restart;
+            SocketStatus {
+                state: "unsupported",
+                message: None,
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn integration_socket_status(socket: tauri::State<'_, SocketGuard>) -> SocketStatus {
+    socket.status(false)
+}
+
+/// Close and reopen the CLI socket. UI only: a dead socket can't be reached by the CLI or MCP.
+#[tauri::command]
+pub fn integration_restart_socket(socket: tauri::State<'_, SocketGuard>) -> SocketStatus {
+    socket.status(true)
+}
 
 #[cfg(unix)]
 fn live(sink: &crate::events::Sink, name: &str, args: &Value) -> Result<Value, ToolError> {

@@ -2,6 +2,7 @@
 name: tcon-heavy
 description: 'Heavy work on Opus: hard debugging, design across modules, large refactors. Use only after the user agreed to continue with Opus.'
 model: opus
+effort: xhigh
 ---
 
 <!-- tcon-router: {{version}} (installed by tCon and updated by it; delete this line to keep your own copy) -->

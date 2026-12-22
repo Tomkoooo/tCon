@@ -331,6 +331,10 @@ export interface CliStatus {
   onPath: boolean;
   supported: boolean;
 }
+export interface SocketStatus {
+  state: "listening" | "otherOwner" | "error" | "unsupported";
+  message: string | null;
+}
 export interface McpResult {
   configDir: string;
   ok: boolean;

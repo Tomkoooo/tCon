@@ -192,7 +192,7 @@ pub fn copy_session(
 const TRANSCRIPT_TAIL: u64 = 64 * 1024;
 
 /// The transcript file of `session_id` in any project folder of this config dir.
-fn find_transcript(config: &Path, session_id: &str) -> Option<PathBuf> {
+pub(crate) fn find_transcript(config: &Path, session_id: &str) -> Option<PathBuf> {
     let name = format!("{session_id}.jsonl");
     fs::read_dir(config.join("projects"))
         .ok()?

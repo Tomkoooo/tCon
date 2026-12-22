@@ -10,7 +10,7 @@ import { getToken, useHostUi } from "./host";
 import { hostApi } from "./hostApi";
 import { hrefs } from "./route";
 import { Header } from "./screens";
-import { keyBytes, nextBackoff, termUrl } from "./termKeys";
+import { keyBytes, nextBackoff, swipeLines, termUrl } from "./termKeys";
 
 const FONT_KEY = "tcon.pwa.termFont";
 const readFont = () => {
@@ -97,6 +97,50 @@ export default function TerminalScreen({ root, id }: { root: string; id: string 
       term.current = fit.current = null;
     };
   }, [send]);
+
+  // A vertical swipe scrolls. xterm has no history of a tmux session (tmux draws on the
+  // alternate screen), so the host scrolls it; a terminal with its own scrollback scrolls here.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let y: number | null = null;
+    let carry = 0;
+    let pending = 0;
+    let timer: number | undefined;
+    const flush = () => {
+      timer = undefined;
+      const ws = sock.current;
+      if (pending && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "scroll", lines: pending }));
+      pending = 0;
+    };
+    const start = (e: TouchEvent) => {
+      y = e.touches.length === 1 ? e.touches[0].clientY : null;
+      carry = 0;
+    };
+    const move = (e: TouchEvent) => {
+      const t = term.current;
+      if (y === null || !t || e.touches.length !== 1) return;
+      e.preventDefault();
+      e.stopPropagation(); // not xterm's own touch scrolling on top of this
+      const next = e.touches[0].clientY;
+      const cell = (el.querySelector(".xterm-screen")?.clientHeight ?? 0) / t.rows;
+      const r = swipeLines(carry, next - y, cell);
+      y = next;
+      carry = r.carry;
+      if (!r.lines) return;
+      if (t.buffer.active.baseY > 0) return t.scrollLines(-r.lines);
+      pending += r.lines;
+      // at most ~16 messages a second: each one runs tmux on the host
+      timer ??= window.setTimeout(flush, 60);
+    };
+    el.addEventListener("touchstart", start, { capture: true, passive: true });
+    el.addEventListener("touchmove", move, { capture: true, passive: false });
+    return () => {
+      window.clearTimeout(timer);
+      el.removeEventListener("touchstart", start, { capture: true });
+      el.removeEventListener("touchmove", move, { capture: true });
+    };
+  }, []);
 
   // The socket: reconnects after a drop (phone asleep, network change) and redraws the screen.
   useEffect(() => {

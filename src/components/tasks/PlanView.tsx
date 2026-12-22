@@ -1,15 +1,26 @@
 // Plans in the run queue panel: phases as rows, streams as lanes (one branch each), tasks as chips,
 // a size estimate, validation errors, and Approve / Discard for drafts.
 import { useEffect, useState } from "react";
-import { allStreams, planStats } from "../../tasks/plan";
+import { parsePlan, planState, planStats } from "../../tasks/plan";
 import { approvePlan, discardPlan, loadPlans, usePlans, type LoadedPlan } from "../../tasks/planStore";
 import { taskById } from "../../tasks/store";
 import type { BoardState } from "../../tasks/types";
+import { Icon } from "../icons";
 import { Badge } from "../ui";
 
 const trim = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p);
 
-function PlanCard({ root, state, loaded }: { root: string; state: BoardState; loaded: LoadedPlan }) {
+function PlanCard({
+  root,
+  state,
+  loaded,
+  finished,
+}: {
+  root: string;
+  state: BoardState;
+  loaded: LoadedPlan;
+  finished?: boolean;
+}) {
   const { check } = loaded;
   const plan = check.plan;
   const [busy, setBusy] = useState(false);
@@ -103,17 +114,19 @@ function PlanCard({ root, state, loaded }: { root: string; state: BoardState; lo
       )}
       {plan.status === "draft" && (
         <div className="tkp-foot">
-          <button
-            className="btn small primary"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void approvePlan(root, plan.id).finally(() => setBusy(false));
-            }}
-            title="Moves the tasks to Todo and queues the streams"
-          >
-            Approve and queue
-          </button>
+          {!finished && (
+            <button
+              className="btn small primary"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void approvePlan(root, plan.id).finally(() => setBusy(false));
+              }}
+              title="Moves the tasks to Todo and queues the streams"
+            >
+              Approve and queue
+            </button>
+          )}
           <button
             className="btn small ghost"
             disabled={busy}
@@ -132,27 +145,34 @@ function PlanCard({ root, state, loaded }: { root: string; state: BoardState; lo
   );
 }
 
-/** The board's plans (drafts to approve, approved ones in progress). Renders nothing without plans. */
+/** The board's plans: open ones (drafts to approve, approved ones in progress), then the finished
+ *  ones folded away. Renders nothing without plans. */
 export function PlanSection({ root, state }: { root: string; state: BoardState }) {
   const plans = usePlans((s) => s.byRoot[trim(root)]) ?? [];
   useEffect(() => void loadPlans(root, state), [root, state]);
-  const shown = plans
-    .filter((p) => !p.check.plan || p.check.plan.status !== "done")
-    .filter((p) => {
-      // An approved plan whose tasks are all Done is history.
-      const plan = p.check.plan;
-      return (
-        !plan ||
-        plan.status === "draft" ||
-        allStreams(plan).some((r) => r.stream.tasks.some((id) => taskById(root, id)?.status !== "done"))
-      );
-    });
-  if (!shown.length) return null;
+  const [showFinished, setShowFinished] = useState(false);
+  const statuses = new Map(state.tasks.map((t) => [t.id, t.status]));
+  const open: LoadedPlan[] = [];
+  const finished: LoadedPlan[] = [];
+  for (const p of plans) {
+    // A plan naming cards that are gone doesn't validate against the board; read it without the board.
+    const plan = p.check.plan ?? parsePlan(p.json).plan;
+    if (plan && planState(plan, statuses) === "finished") finished.push({ ...p, check: { ...p.check, plan } });
+    else open.push(p);
+  }
+  if (!plans.length) return null;
   return (
     <div className="tkp">
-      {shown.map((p) => (
+      {open.map((p) => (
         <PlanCard key={p.id} root={root} state={state} loaded={p} />
       ))}
+      {finished.length > 0 && (
+        <button className="tkp-finished" aria-expanded={showFinished} onClick={() => setShowFinished((v) => !v)}>
+          <Icon name={showFinished ? "chevronDown" : "chevronRight"} size={12} />
+          Finished plans ({finished.length})
+        </button>
+      )}
+      {showFinished && finished.map((p) => <PlanCard key={p.id} root={root} state={state} loaded={p} finished />)}
     </div>
   );
 }

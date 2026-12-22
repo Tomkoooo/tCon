@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "notify",
     "projects",
     "checkouts",
+    "code",
     "skill",
     "graphify",
     "sync",
@@ -47,6 +48,8 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon queue add ID... [--position end|front|priority] [--scheduled]
   tcon queue remove ID...    tcon queue reorder ID...
   tcon queue pause | resume | stop-after-current
+  tcon queue account [NAME]                which Claude account the queue is pinned to; NAME pins it
+                                           (default, a config dir or its folder name; `active` unpins)
   tcon plan ID...                          start the planner on tasks
   tcon plan get [PLAN]    tcon plan approve PLAN
   tcon agent start|stop ID    tcon agent resume ID [--prompt TEXT]    tcon agent status
@@ -56,25 +59,36 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon job status                          who holds the slots and who waits
   tcon projects [list] | add REMOTE [--name N] | remove ID [--delete-board]   projects served by git remote
   tcon checkouts [list] [--id ID] | dispose ID                                 their on-demand clones
+  tcon code [status] | update              is this machine's project code current (fetch, fast-forward only)
   tcon graphify [status] | on | off | build   code graph of this project
   tcon skill status | update
   tcon sync connect URL                    set the host, https:// or http:// (token: TCON_SYNC_TOKEN or stdin)
   tcon sync [status] | now [--by-name] | match [--by-name] | resolve ID mine|theirs|both
   tcon sync start ID [--plan]              start a card on the host (syncs first)
+  tcon sync workspace status | push | pull [--yes]   copy a non-git workspace to and from the host
   tcon tools                               list every tool with its scope
   tcon doctor                              check skill, MCP, PATH and the app; prints the fixes
   tcon call TOOL [JSON]                    call any tool with JSON arguments
   tcon mcp                                 MCP server on stdio (for `claude mcp add`)
 
 Options: --root PATH (default: the project of the current directory), --json (machine output).
-Queue, plan and agent commands need the tCon app to be running; task and settings commands also work without it.
+Queue and agent commands need the tCon app or tcon-host running, plan commands the app; task and settings commands also work without it.
 ";
 
-/// Is this argument list meant for the CLI (as opposed to a normal app launch)?
+/// Is this argument list meant for the CLI (as opposed to a normal app launch)? Anything but the
+/// app's own launch flags is: a mistyped command must print an error, never open a second app.
 pub fn is_cli(args: &[String]) -> bool {
     args.first().is_some_and(|a| {
-        COMMANDS.contains(&a.as_str()) || ["--help", "-h", "--version", "-V"].contains(&a.as_str())
+        // `-psn_…` is added by macOS to some Finder launches.
+        !["--autostart", "--hidden"].contains(&a.as_str()) && !a.starts_with("-psn_")
     })
+}
+
+/// A bare `tcon` typed in a terminal wants the usage text. `arg0` is how the binary was called:
+/// by name or through the `~/.local/bin/tcon` link. Finder, the Dock and `tauri dev` use the
+/// binary's own path and still open the app.
+pub fn is_bare_command(args: &[String], arg0: &str, terminal: bool) -> bool {
+    args.is_empty() && terminal && (arg0 == "tcon" || arg0.ends_with("/.local/bin/tcon"))
 }
 
 struct Parsed {
@@ -82,7 +96,16 @@ struct Parsed {
     opts: HashMap<String, String>,
 }
 
-const FLAGS: &[&str] = &["json", "open", "sizes", "help", "by-name", "scheduled"];
+const FLAGS: &[&str] = &[
+    "json",
+    "open",
+    "sizes",
+    "help",
+    "version",
+    "by-name",
+    "scheduled",
+    "yes",
+];
 
 fn parse(args: &[String]) -> Result<Parsed, String> {
     let (mut pos, mut opts) = (vec![], HashMap::new());
@@ -222,6 +245,12 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("ids", json!(rest(2)));
             "queue_reorder"
         }
+        ["queue", "account"] => "queue_account_get",
+        ["queue", "account", ..] => {
+            let name = need(2, "account")?;
+            set("account", json!(if name == "active" { "" } else { &name }));
+            "queue_account_set"
+        }
         ["queue", "pause"] => "queue_pause",
         ["queue", "resume"] => "queue_resume",
         ["queue", "stop-after-current"] => "queue_stop_after_current",
@@ -330,6 +359,8 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             set("id", json!(need(2, "project id")?));
             "checkouts_dispose"
         }
+        ["code"] | ["code", "status"] => "code_status",
+        ["code", "update"] => "code_update",
         ["sync"] | ["sync", "status"] => "sync_status",
         ["sync", "now"] => {
             if p.opts.contains_key("by-name") {
@@ -337,6 +368,17 @@ fn to_call(p: &Parsed) -> Result<(String, Value), String> {
             }
             "sync_now"
         }
+        ["sync", "workspace", action @ ("status" | "push" | "pull")] => {
+            if p.opts.contains_key("yes") {
+                set("yes", json!(true));
+            }
+            match *action {
+                "push" => "sync_workspace_push",
+                "pull" => "sync_workspace_pull",
+                _ => "sync_workspace_status",
+            }
+        }
+        ["sync", "workspace"] => "sync_workspace_status",
         ["sync", "start", ..] => {
             set("id", json!(need(2, "task id")?));
             if p.opts.contains_key("plan") {
@@ -458,6 +500,11 @@ fn human(tool: &str, v: &Value) -> String {
                 },
             )
         }
+        "sync_workspace_status" | "sync_workspace_push" | "sync_workspace_pull" => {
+            serde_json::from_value(v.clone())
+                .map(|r| crate::workspace::remote::summary(&r))
+                .unwrap_or_else(|_| v.to_string())
+        }
         "sync_status" => {
             let list = |k: &str| -> String {
                 v[k].as_array()
@@ -493,6 +540,11 @@ fn human(tool: &str, v: &Value) -> String {
 
 /// Run the CLI; returns the exit code. Output goes to `out`, errors to `err`.
 pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
+    if args.first().is_some_and(|a| a == "job") && args.get(1).is_some_and(|a| a != "status") {
+        let home = dirs::home_dir().unwrap_or_default();
+        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
+    }
     let p = match parse(args) {
         Ok(p) => p,
         Err(e) => {
@@ -501,21 +553,21 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         }
     };
     let first = p.pos.first().map(String::as_str).unwrap_or("");
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+    // Before `--help`: `tcon review --help` must say that there is no `review`.
+    if !["", "-h"].contains(&first) && !COMMANDS.contains(&first) {
+        let _ = writeln!(err, "tcon: unknown command: tcon {first}\n\n{USAGE}");
+        return 2;
+    }
     if p.opts.contains_key("help")
         || matches!(first, "help" | "-h" | "")
         || args.iter().any(|a| a == "-h")
     {
         let _ = write!(out, "{USAGE}");
         return 0;
-    }
-    if args.iter().any(|a| a == "--version" || a == "-V") {
-        let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
-        return 0;
-    }
-    // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
-    if first == "job" && args.get(1).is_some_and(|a| a != "status") {
-        let home = dirs::home_dir().unwrap_or_default();
-        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
     }
     match first {
         "mcp" => {

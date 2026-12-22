@@ -23,6 +23,9 @@ Press **⌘J** to go to a session that needs you first, then to unseen done or e
 
 Set the default model in **Settings → Claude**. Override it per project in **Project Settings**. You can use Opus, Sonnet, Haiku or any model ID.
 
+`Opus`, `Sonnet` and `Haiku` are aliases, so they follow the newest model of each family. tCon doesn't
+set the effort level of a session: choose it in Claude Code with `/effort`.
+
 ## Model routing
 
 To use fewer tokens, tCon gives Claude a short set of rules and four agents:
@@ -32,7 +35,7 @@ To use fewer tokens, tCon gives Claude a short set of rules and four agents:
 | Broad searches, browsing many files | `tcon-scout` and `Explore` agents (Haiku) |
 | Renames and other exact, mechanical edits | `tcon-clerk` agent (Haiku) |
 | Small and normal work | the session itself, on its model |
-| Hard debugging, design, large refactors | `tcon-heavy` agent (Opus), only after Claude asks and you say yes |
+| Hard debugging, design, large refactors | `tcon-heavy` agent (Opus, `xhigh` effort), only after Claude asks and you say yes |
 
 Agents get short prompts that point to files and put long results into a file. The session's own
 model never changes (only `/model` does that), and routing is an instruction Claude follows, not a
@@ -73,6 +76,25 @@ so look at many sessions. From a terminal: `tcon graphify status | on | off | bu
 Each account has its own `CLAUDE_CONFIG_DIR` under `~/.claude-accounts/`. The default account uses `~/.claude`.
 Settings, `CLAUDE.md`, commands, agents, skills, plugins and project history are shared. Only the login is separate.
 
+To give one project's run queue and agents their own account, use **Claude account** in the
+[run queue](run-queue.md#tie-a-queue-to-one-account).
+
+## Several accounts on a host
+
+A `tcon-host` server has its own logins. Add a second one in a terminal on the server:
+
+```sh
+CLAUDE_CONFIG_DIR=~/.claude-b claude auth login
+```
+
+and list it in `~/.tcon/settings.json`:
+
+```json
+{ "agents.accounts": ["~/.claude-b"] }
+```
+
+Then, in a project folder, `tcon queue account .claude-b` ties that board's agents to it. The phone app has no account picker yet.
+
 ## Usage and limits
 
 The account chip and **Settings → Accounts** show the 5-hour and weekly usage Claude Code last printed, and when a hit limit resets.
@@ -82,6 +104,12 @@ use the board's run queue: see [Run queue and usage reserve](run-queue.md).
 
 With two or more accounts, a moved session continues without Claude Code's "This session belongs to another account"
 question. The conversation so far is then sent under the new account, also when that account is in another organization.
+
+## The `tcon` command
+
+Install it in **Settings → Claude integration**. It reaches the open app through a local socket, which repairs
+itself if it stops answering. The same page shows the socket's state and has **Restart socket**; `tcon doctor`
+checks it from a terminal. Only one running tCon serves the socket.
 
 ## Credentials
 

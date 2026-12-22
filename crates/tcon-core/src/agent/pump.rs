@@ -4,13 +4,15 @@
 //! [`EventSink`]. No tmux or Tauri in here, so it is testable with a fake launcher.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::budget::BudgetCheck;
 use super::memory::{self, MemInfo};
 use super::plans::{self, StreamRef};
 use super::schedule::{
-    RunMode, SchedInput, SchedTask, StreamInput, plan_meta, schedule, schedule_streams,
+    RunMode, SchedInput, SchedTask, StreamInput, plan_meta, preview_groups, schedule,
+    schedule_streams,
 };
 use super::usage::UsageGate;
 use super::window;
@@ -66,7 +68,7 @@ pub fn queue_order(state: &BoardState) -> Vec<String> {
     let queued: Vec<&Task> = state
         .tasks
         .iter()
-        .filter(|t| t.agent == "queued" && !is_stream_task(t))
+        .filter(|t| t.agent == "queued" && t.status != "done" && !is_stream_task(t))
         .collect();
     let mut out: Vec<String> = state
         .board
@@ -81,10 +83,62 @@ pub fn queue_order(state: &BoardState) -> Vec<String> {
     out
 }
 
+/// How many cards are still to be worked on: `queued`, or `limited` (those resume by themselves),
+/// plan-stream cards included (unlike [`queue_order`]). For "is the queue finished?".
+pub fn pending_count(state: &BoardState) -> usize {
+    state
+        .tasks
+        .iter()
+        .filter(|t| matches!(t.agent.as_str(), "queued" | "limited") && t.status != "done")
+        // A stream's session moves on past the cards it has handed to review.
+        .filter(|t| !(t.status == "review" && is_stream_task(t)))
+        .count()
+}
+
 fn is_stream_task(t: &Task) -> bool {
     t.extra
         .iter()
         .any(|(k, v)| k == "stream" && !v.trim().trim_matches('"').is_empty())
+}
+
+/// Start order of the run queue, why each task waits and the start groups. Read-only: the Run
+/// queue panel of the desktop and the queue screen of the phone show it.
+#[derive(Debug, Serialize)]
+pub struct QueuePreview {
+    pub order: Vec<String>,
+    pub waiting: BTreeMap<String, String>,
+    pub groups: Vec<Vec<String>>,
+    pub phases: BTreeMap<String, PreviewPhase>,
+}
+
+/// A queued task's plan phase and what it waits for.
+#[derive(Debug, Serialize)]
+pub struct PreviewPhase {
+    pub phase: u32,
+    pub after: Vec<String>,
+}
+
+/// See [`QueuePreview`]; `live` = ids whose agent terminal is alive.
+pub fn queue_preview(state: &BoardState, live: &HashSet<String>) -> QueuePreview {
+    let input = sched_input(state, live, false);
+    let phases = input
+        .queue
+        .iter()
+        .filter_map(|id| {
+            let meta = &input.tasks.get(id)?.meta;
+            let phase = PreviewPhase {
+                phase: meta.phase?,
+                after: meta.depends.clone(),
+            };
+            Some((id.clone(), phase))
+        })
+        .collect();
+    QueuePreview {
+        order: input.queue.clone(),
+        waiting: schedule(&input).waiting,
+        groups: preview_groups(&input, 6),
+        phases,
+    }
 }
 
 /// Ids whose agent counts against `max_agents`: `running`/`blocked` (work and review agents) and
@@ -541,6 +595,23 @@ mod tests {
             pump(&root, &fake, &rec, false).started,
             vec![ids[2].clone()]
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_queued_card_that_is_done_is_not_in_the_queue() {
+        let root = project();
+        let ids = queue_n(&root, 2, 1);
+        tasks::update(
+            &root,
+            &ids[0],
+            TaskPatch {
+                status: Some("done".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(queue_order(&tasks::load(&root)), ids[1..].to_vec());
         let _ = fs::remove_dir_all(&root);
     }
 

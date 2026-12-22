@@ -26,25 +26,35 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
   opening a window. Run it again after moving the app.
 - Human output by default, `--json` for agents. `--root PATH` picks the project; otherwise it
   is the folder above the current directory with `.tcon/` (or the git top level).
-- Exit codes: 0 ok, 1 the tool failed, 2 bad usage, 3 the tool needs the tCon app.
+- Exit codes: 0 ok, 1 the tool failed, 2 bad usage, 3 the tool needs the tCon app (or `tcon-host`).
 
 ## Where a call runs
 
 | Mode | Tools | App closed |
 | --- | --- | --- |
 | `file` | `tasks_*`, `queue_get`, `plan_get`, `agent_status`, `board_settings_*`, `worktrees_*` | works on the `.tcon/` files; the app's watcher updates the board live |
-| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3 ("start tCon") |
+| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
 
 While the app is open, **every** call goes through its socket (`~/.tcon/run/tcon.sock`), so the
 app stays the single owner of the queue and the agent terminals. Live tools are forwarded to the
 window and run the same functions as the buttons (`src/tasks/toolBridge.ts`); they need the
-project to be open in tCon. Headless hosts (`tcon-host`) have their own API (`docs/host-api.md`)
-with the same task and agent operations.
+project to be open in tCon.
+
+`tcon-host` serves the same socket while no app does (the app takes it over when it starts), so
+`agent_start|stop|resume` and `queue_*` work on a headless machine, for projects in its work
+folder. `plan_create`, `plan_approve` and `skill_*` need the app. Its HTTP API
+(`docs/host-api.md`) has the same task and agent operations.
+
+One process owns the socket. A second tCon (another window, a dev build) leaves a live socket
+alone and takes over when the owner quits. The app checks its socket every few seconds and opens
+a new one if the file or token is gone or nobody answers. Settings → Claude integration shows the
+state and has **Restart socket**; that button is UI-only, because a dead socket can't be reached
+by the CLI or MCP. An argument `tcon` doesn't know is an error (exit 2), never an app launch.
 
 ## Security
 
-- The socket is mode 0600 in a 0700 folder; the token (`~/.tcon/run/token`, 0600, new on every
-  app start) is read from that file by the CLI. It is never put in an environment or on a
+- The socket is mode 0600 in a 0700 folder; the token (`~/.tcon/run/token`, 0600, new each time
+  the socket is opened) is read from that file by the CLI. It is never put in an environment or on a
   command line, and never in a terminal tCon starts.
 - The socket is Unix only for now (Windows follows with T-65): without it the file tools still work.
 - Only registry tools exist; arguments are checked against each tool's schema (unknown
@@ -69,6 +79,7 @@ with the same task and agent operations.
 | `queue_get` | read | file | queue order, paused, running agents |
 | `queue_add` / `queue_remove` / `queue_reorder` | agents | app | edit the run queue; `queue_add` with `scheduled: true` runs cards only in the board's time window |
 | `queue_pause` / `queue_stop_after_current` / `queue_resume` | agents | app | stop or resume starting new agents |
+| `queue_account_get` / `queue_account_set` | read / agents | file | the Claude account the project's agents are pinned to on this machine |
 | `plan_create` | agents | app | planner agent on tasks |
 | `plan_get` | read | file | list or read plans |
 | `plan_approve` | agents | app | approve a draft plan |
@@ -86,6 +97,8 @@ with the same task and agent operations.
 | `sync_start` | agents | file | sync, then start a card on the host; warns about unpushed work |
 | `sync_resolve` | write | file | resolve a card's sync conflict: mine, theirs or both |
 | `projects_match` | read | file | find this project on the host by git remote |
+| `sync_workspace_status` / `sync_workspace_push` / `sync_workspace_pull` | read / write / write | file | copy a non-git workspace to and from the host, never overwriting; first transfer needs `yes` (`tcon sync workspace …`) |
+| `code_status` / `code_update` | read / write | file | on a host: is each project's code current and why not; fetch and fast-forward one now (never over uncommitted or unpushed work) |
 | `projects_list` / `project_register` / `project_unregister` | read / write / write | file | projects the host serves by git remote (no `root` needed; they use `~/.tcon/host/projects.json`) |
 | `checkouts_list` / `checkouts_dispose` | read / agents | file | the on-demand clones of those projects: state, leases, why one can't be deleted; delete one now (never unpushed work) |
 
@@ -113,6 +126,7 @@ Every board, queue and agent action in the interface, and where it stands.
 | Plan with Claude, Plan Inbox with Claude (menu, command) | `plan_create` (inbox: `tasks_list --status inbox` + `plan_create`) |
 | Approve / discard a plan (Plan view) | `plan_approve`; discard is UI only: delete the draft file under `.tcon/plans/` |
 | Run queue: reorder, remove, pause, resume, stop after current (RunQueue, commands) | `queue_reorder`, `queue_remove`, `queue_pause`, `queue_resume`, `queue_stop_after_current` |
+| Run queue: Claude account of the board | `queue_account_get`, `queue_account_set` |
 | Start next only, Stop all now | UI only for now: use `queue_pause` + `agent_stop` per task |
 | Board settings: agents at a time, run mode, isolation, pickup, review mode… | `board_settings_get`, `board_settings_set` |
 | Scheduled cards: Schedule / Queue for the Time Window, window editor in the Run queue panel | `queue_add` `scheduled`, `board_settings_set`; `queue_get` shows `scheduled`, `scheduleOpen`, `scheduleWaits` |
@@ -151,6 +165,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | Command | Registry tool, or why not |
 | --- | --- |
 | `tasks_load` | `tasks_list` |
+| `tasks_reconcile` | UI only: runs by itself every minute; agents see `agent: interrupted` in the task file |
 | `tasks_init` | UI only: files appear when the first task is created (`tasks_create` creates the board) |
 | `task_create` | `tasks_create` |
 | `task_update` | `tasks_update` |
@@ -163,9 +178,14 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `plans_load` | `plan_get` |
 | `plan_save` | `plan_approve` |
 | `plan_delete` | UI only: discarding a draft means deleting its file under `.tcon/plans/` |
+| `queue_account_get` | `queue_account_get` |
+| `queue_account_set` | `queue_account_set` |
+| `queue_account_bring` | UI only: copies a session to the board's account before the desktop resumes it; `agent_resume` does it |
+| `queue_account_publish` | UI only: tells the CLI which accounts the desktop app has; nothing for an agent to decide |
 | `skill_status` | `skill_status` |
 | Sync chip, Sync now, conflict buttons | `sync_status`, `sync_now`, `sync_resolve` |
 | **Start on host** on a card | `sync_start` |
+| Workspace sync: Check size, Push files, Pull new files (Settings → Sync) | `sync_workspace_status`, `sync_workspace_push`, `sync_workspace_pull` |
 | Auto-adding new projects (`sync.registerProjects`) | UI only: agents add one with `project_register` |
 | Phone: Done / Move all to Done in Review | `task_move` |
 | `sync connect` (host URL + token) | UI/CLI only: a token must not pass through an agent tool (`tcon sync connect`) |
@@ -176,7 +196,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | `task_worktree_list` | `worktrees_list` |
 | `task_worktree_clean` | `worktrees_clean` |
 | `agent_schedule` | UI only: the desktop asks the engine what may start; agents and the host get this from `queue_pump` |
-| `agent_queue_preview` | UI only: Run queue panel preview (agents read `queue_list`) |
+| `agent_queue_preview` | UI only: preview of the Run queue panel and the phone queue screen (agents read `queue_get`) |
 | `agent_schedule_streams` | UI only: the desktop asks the engine which plan streams may start (the host's `queue_pump` does it itself) |
 | `agent_window` | UI only: the desktop asks whether the schedule window is open (agents read `queue_get`) |
 | `agent_window_steps` | UI only: the engine's own decision to tell scheduled agents to save and stop them (the host does it in its sweep) |

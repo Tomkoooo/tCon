@@ -447,9 +447,11 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
     Some(match cmd {
         "tasks_load"
         | "agent_status"
+        | "agent_queue_preview"
         | "dashboard_get"
         | "host_info"
         | "checkout_status"
+        | "code_status"
         | "sync_manifest"
         | "sync_status"
         | "projects_match"
@@ -469,6 +471,7 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
         | "sync_pull"
         | "sync_push"
         | "checkout_dispose"
+        | "code_update"
         | "notify_settings_set"
         | "notify_test"
         | "push_subscribe"
@@ -487,7 +490,16 @@ pub fn scope_for(cmd: &str) -> Option<Scope> {
         | "tasks_save_settings"
         | "project_register"
         | "project_unregister"
-        | "host_update" => Scope::Terminal,
+        | "host_update"
+        // Which Claude account agents spend, and the config dirs of the others.
+        | "queue_account_get"
+        | "queue_account_set"
+        // Reads and writes any file of a workspace and clones repositories.
+        | "workspace_create"
+        | "workspace_scan"
+        | "workspace_read"
+        | "workspace_write"
+        | "workspace_clone" => Scope::Terminal,
         _ => return None,
     })
 }

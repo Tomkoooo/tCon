@@ -148,6 +148,11 @@ fn host_tool(name: &str, args: &Value) -> Result<Value, ToolError> {
             .map_err(|why| fail(format!("not deleted: {}", why.join("; "))))
     };
     match name {
+        "code_status" => {
+            let all = crate::freshen::Store::default_for(&home).load();
+            let list: Vec<_> = all.into_values().collect();
+            serde_json::to_value(list).map_err(|e| fail(e.to_string()))
+        }
         "projects_list" => {
             let list: Vec<Value> = reg
                 .load()
@@ -208,6 +213,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
     }
     let root = root_of(args)?;
     match name {
+        "code_update" => {
+            let update = crate::freshen::may_update(&root);
+            let f = crate::freshen::freshen(std::path::Path::new(&root), update);
+            if let Some(home) = dirs::home_dir() {
+                crate::freshen::Store::default_for(&home).record(&f);
+            }
+            serde_json::to_value(f).map_err(|e| fail(e.to_string()))
+        }
         "dashboard_get" => {
             let roots = strings(args, "roots").unwrap_or_default();
             let roots = if roots.is_empty() { vec![root] } else { roots };
@@ -315,16 +328,31 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
                 .filter(|t| !t.schedule().is_empty() && t.agent == "queued")
                 .map(|t| t.id.as_str())
                 .collect();
+            // A card moved to Done while queued is not waiting any more.
+            let queue: Vec<&String> = st
+                .board
+                .run_queue
+                .iter()
+                .filter(|id| !st.tasks.iter().any(|t| &t.id == *id && t.status == "done"))
+                .collect();
             Ok(json!({
                 "scheduled": scheduled,
                 "scheduleOpen": crate::agent::window::open_at(s, now),
                 "scheduleWaits": crate::agent::window::waits(s, now),
-                "queue": st.board.run_queue,
+                "queue": queue,
                 "batch": st.board.batch,
                 "paused": st.board.settings.paused,
                 "maxAgents": st.board.settings.max_agents,
                 "running": running,
             }))
+        }
+        "queue_account_get" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            Ok(crate::agent::accounts::describe(&home, &root))
+        }
+        "queue_account_set" => {
+            let home = dirs::home_dir().ok_or_else(|| fail("no home directory".into()))?;
+            crate::agent::accounts::pin_by_name(&home, &root, s(args, "account")).map_err(fail)
         }
         "plan_get" => plan_get(&root, args),
         "agent_status" => {
@@ -416,6 +444,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value, ToolError> {
             let r = crate::sync::remote::sync_now(
                 Path::new(&root),
                 args["byName"].as_bool() == Some(true),
+            )
+            .map_err(fail)?;
+            serde_json::to_value(r).map_err(|e| fail(e.to_string()))
+        }
+        "sync_workspace_status" | "sync_workspace_push" | "sync_workspace_pull" => {
+            let action = name.trim_start_matches("sync_workspace_");
+            let r = crate::workspace::remote::run(
+                Path::new(&root),
+                action,
+                args["yes"].as_bool() == Some(true),
             )
             .map_err(fail)?;
             serde_json::to_value(r).map_err(|e| fail(e.to_string()))

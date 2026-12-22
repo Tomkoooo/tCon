@@ -7,6 +7,36 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Workspace sync for projects that aren't git repositories: `tcon sync workspace status|push|pull` (and buttons in
+  Settings → Sync) copy their files to your host and bring back what it created, without overwriting anything.
+  Nested repositories are cloned on the host from their remote, and unpushed work in them is reported.
+- The host keeps your projects' code current: it fetches them every 15 minutes (`--fetch-every`) and before an agent
+  starts, and fast-forwards them. Uncommitted or unpushed work is never touched; you get a notification when a project
+  can't be updated or fetched, and `tcon code` on the host and the phone app's Projects screen say why.
+- Settings → Claude integration shows the state of the CLI socket, with a **Restart socket** button.
+- Phone app: a **Run queue** screen per project shows what starts next and why it waits. Move tasks up
+  or down, remove or add them, stop after the current ones or resume, start just the next one, and set
+  how many agents work at a time.
+- **Tie a run queue to one Claude account**: pick **Claude account** in a project's Run queue and all its agents run on it, while other projects keep using the active account. A pinned board never switches accounts; at a usage limit, or when the account is logged out, its queue waits. On `tcon-host` (and from any terminal) use `tcon queue account <name>` or the `queue_account_set` tool.
+
+### Changed
+
+- Model routing: the heavy-work agent (`tcon-heavy`) now runs Opus at `xhigh` effort instead of the model's default.
+- A project without a git remote now matches the host's folder of the same name by itself; `--by-name` is no
+  longer needed. A folder that isn't a git repository says so instead of just showing `not-on-host`.
+
+### Fixed
+
+- `tcon job -- <command>` passes the command's own options through instead of failing with "needs a value".
+- The "run queue finished" notification no longer arrives while cards of a plan (or cards waiting for a usage
+  limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
+- Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.
+- On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
+- The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
+- Phone app: swiping in a terminal now scrolls back through its output (needs the updated host).
+
 ### Security
 
 - Updated a bundled JSON library with three known vulnerabilities (serde_json 1.0.157).
@@ -67,6 +97,13 @@ Each release's section becomes its GitHub release notes.
 - ⌘-click in terminals now also opens file names without a folder (`README.md`, `App.tsx:12`).
 - ⌘-click on a relative path from a task agent finds the file in the agent's worktree, not only in the
   main checkout.
+
+### Fixed
+
+- The Run queue panel now closes when you click outside it.
+- Plans with nothing left to do (every task in Review or Done) are folded under **Finished plans** in
+  the Run queue panel, and can no longer be approved by mistake.
+- A card moved to Done while queued no longer shows in the run queue or its count.
 
 ## [0.4.0-alpha.6] - 2026-12-06
 

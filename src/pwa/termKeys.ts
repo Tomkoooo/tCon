@@ -33,3 +33,12 @@ export function termUrl(
 
 /** Delay before the n-th reconnect: 0.5 s, 1 s, 2 s … capped at 10 s. */
 export const nextBackoff = (attempt: number) => Math.min(10_000, 500 * 2 ** Math.max(0, attempt));
+
+/** A finger moved `dy` px (down = back to older output) over rows `cell` px high: the whole lines
+ *  to scroll, and the pixels carried to the next move. */
+export function swipeLines(carry: number, dy: number, cell: number): { lines: number; carry: number } {
+  const total = carry + dy;
+  if (!(cell > 0)) return { lines: 0, carry: total };
+  const lines = Math.trunc(total / cell) + 0; // no -0
+  return { lines, carry: total - lines * cell };
+}

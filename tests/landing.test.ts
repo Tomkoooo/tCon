@@ -6,6 +6,7 @@ import {
   formatKb,
   groupByPr,
   landingOrder,
+  pendingCount,
   prAction,
   prOf,
   unquoteYaml,
@@ -86,4 +87,22 @@ test("formatKb", () => {
   assert.equal(formatKb(512), "512 KB");
   assert.equal(formatKb(2048), "2 MB");
   assert.equal(formatKb(15 * 1024 * 1024), "15.0 GB");
+});
+
+test("pendingCount counts plan-stream and usage-limited cards, not finished ones", () => {
+  const stream: [string, string][] = [
+    ["plan", "p1"],
+    ["stream", "a"],
+  ];
+  assert.equal(
+    pendingCount([
+      card("T-1", { status: "in-progress", agent: "queued", extra: stream }),
+      card("T-2", { status: "in-progress", agent: "limited" }),
+      card("T-3", { status: "review", agent: "queued" }),
+      card("T-4", { status: "review", agent: "queued", extra: stream }),
+      card("T-5", { status: "done", agent: "queued" }),
+      card("T-6", { status: "in-progress", agent: "running" }),
+    ]),
+    3,
+  );
 });

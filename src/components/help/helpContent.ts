@@ -293,6 +293,10 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       { title: "Per-project account", how: "Pin a project to one account in Project Settings." },
       {
+        title: "Account for a run queue",
+        how: "Queue panel → Claude account ties that board's agents to one account while other projects use the active one. It never switches: at a limit the queue waits for the reset. From a terminal or on tcon-host: tcon queue account <name>.",
+      },
+      {
         title: "What is shared",
         how: "settings.json, CLAUDE.md, commands, agents, skills, plugins and project history are shared. Only the login is separate.",
       },
@@ -435,6 +439,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         how: "Open the phone app's menu → Notifications → Notify me on this device. You get a notification when an agent needs you, finishes, fails, hits a usage limit or the queue stops, even with the phone locked (iPhone: add the app to the Home Screen first). Tapping it opens the card.",
       },
       {
+        title: "Run queue and terminals on your phone",
+        how: "In the phone app, the queue icon on a board shows what starts next and why it waits: move tasks up or down, add or remove them, stop or resume, and set how many agents work at once (stopping, resuming and the limit need the Terminal scope). In a terminal, swipe up or down to read back through the output.",
+      },
+      {
         title: "Agent state",
         how: "Cards show Working, Needs you, Blocked, Interrupted, Usage limit or Failed, the current phase (Planning, Implementing, Verifying…), plus the plan, progress log, checks and commits. Once you answer an agent that needs you and it carries on, its card goes back to Working.",
       },
@@ -453,7 +461,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Run queue",
-        how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish.",
+        how: "Board header → Queue: choose what happens when a task enters Todo (nothing, ask, queue it), the run mode (rolling, batches, parallel-safe) and the agent limit, add a task with the picker below the list or remove one with ✕, and drag to reorder. Tasks wait for their depends: tasks to reach Review or Done. Stop after current lets running agents finish. Plans with every task in Review or Done are folded under Finished plans. Esc or a click outside closes the panel.",
         commands: ["tasks.stopAfterCurrent", "tasks.resumeQueue"],
       },
       {
@@ -489,7 +497,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Usage limits and interruptions",
-        how: 'An agent that hits a usage limit shows Usage limit and continues after the reset, or right away on another account. Quitting tCon marks working agents Interrupted and the next start resumes them. Without a connection agents wait and the status bar shows "offline, paused".',
+        how: 'An agent that hits a usage limit shows Usage limit and continues after the reset, or right away on another account. Quitting tCon marks working agents Interrupted and the next start resumes them. A card whose agent process died turns Interrupted by itself within a few minutes. Without a connection agents wait and the status bar shows "offline, paused".',
       },
       {
         title: "Agents tab and chat",
@@ -511,7 +519,15 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Board sync with a host",
-        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts. A new project with a board and a git remote is added to the host by itself. Start on host on a card runs its agent there, and you are notified about the host's agents and when the host stops answering.",
+        how: "Settings → Sync → Board sync with a host: enter the host's address (the phone app's https:// one) and token, then Connect. Open projects' boards sync by themselves a moment after a change here or on the host; the status bar shows Synced, Syncing…, Host offline or Sync conflicts. A new project with a board and a git remote is added to the host by itself. Start on host on a card runs its agent there, and you are notified about the host's agents and when the host stops answering. The host keeps each project's code current with git (fast-forward only, every 15 minutes and before an agent starts); when it can't (uncommitted or unpushed work, failed fetch, not a git repository) you are notified, and `tcon code` on the host or the phone app's Projects screen says why.",
+      },
+      {
+        title: "Folders without git on a host",
+        how: "A project that isn't a git repository can't be cloned by the host. Settings → Sync marks it and offers Check size, Push files and Pull new files (or `tcon sync workspace status|push|pull`). Nothing is overwritten: a differing file arrives as a .sync-conflict- copy. Nested repositories are cloned on the host from their remote, and .env files, keys, node_modules and .gitignore'd files stay behind.",
+      },
+      {
+        title: "If the tcon command can't reach tCon",
+        how: "The app repairs its CLI socket within a few seconds. Settings → Claude integration shows its state and has Restart socket; tcon doctor checks it from a terminal.",
       },
     ],
   },

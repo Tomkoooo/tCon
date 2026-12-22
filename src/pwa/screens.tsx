@@ -86,6 +86,9 @@ export function Menu() {
 }
 
 // ---------- Projects ----------
+const codeProblem = (c: { state: string; reason: string }) =>
+  c.state === "fetch-failed" || c.state === "not-git" || (c.state === "skipped" && c.reason !== "busy");
+
 export function Projects() {
   const { projects, boards, loading } = usePwa();
   return (
@@ -114,6 +117,7 @@ export function Projects() {
                         <span>{p.checkout === "none" ? "cloned when an agent starts" : "cloned on the host"}</span>
                       </span>
                     ) : null}
+                    {p.code && codeProblem(p.code) ? <span className="meta wrap">⚠ {p.code.message}</span> : null}
                   </span>
                   {b && needsYouCount(b.tasks) > 0 ? <span className="pill warn">{needsYouCount(b.tasks)}</span> : null}
                 </a>
@@ -161,6 +165,9 @@ export function Board({ root, col: initialCol }: { root: string; col?: string })
   return (
     <>
       <Header title={rootName(root)} back={hrefs.home}>
+        <a className="btn icon-btn" href={hrefs.queue(root)} aria-label="Run queue" title="Run queue">
+          <Icon name="queue" size={20} />
+        </a>
         <a className="btn icon-btn" href={hrefs.terms(root)} aria-label="Terminals" title="Terminals">
           <Icon name="terminal" size={20} />
         </a>

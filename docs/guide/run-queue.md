@@ -4,7 +4,9 @@
 
 ## Open the queue
 
-Board header → **Queue**.
+Board header → **Queue**. Close it with Esc, ✕, or a click anywhere outside the panel.
+
+Plans sit at the top of the panel. A plan whose tasks are all in Review or Done is folded under **Finished plans**; a finished draft can only be discarded.
 
 ## What happens when a task enters Todo
 
@@ -23,6 +25,8 @@ Choose one:
 
 Add a task with the picker below the list. Remove one with ✕. Drag to reorder. A task that depends on others (`Depends:` in its plan) waits for them.
 **Stop after current** lets running agents finish and starts no more.
+
+The [phone app](../phone.md#daily-use) has the same queue: reorder, add, remove, stop and resume.
 
 ## Scheduled tasks
 
@@ -46,9 +50,22 @@ tCon continues after the limit window resets.
 
 When an account hits a limit, turn on **Switch accounts on usage limit** in the queue so agents move to the next account that is not limited.
 
+## Tie a queue to one account
+
+Queue panel → **Claude account**: pick an account instead of **Active account (follows switching)**. Every agent of that board
+(queued tasks, streams, planner, review agent, resume and task chat) then runs on it, while your other projects keep using the
+active account. For example, give a large queue the account whose limit just reset and keep working on another.
+
+- A pinned board never switches accounts. At a limit its queue waits for that account's reset.
+- If the account is logged out or removed, nothing starts and the panel says why. tCon never uses another account instead.
+- Agents that are already running finish where they are; new starts and resumes use the new choice.
+- The pin belongs to the computer: on a `tcon-host` server set it there with `tcon queue account <name>` in the project folder
+  (`default`, a config dir or its folder name; `tcon queue account active` removes it). Claude can do the same with the
+  `queue_account_set` tool. See [several accounts](claude-and-accounts.md#several-accounts-on-a-host).
+
 ## If an agent stops
 
-- **Interrupted**: the app or host restarted. Use **Resume** on the card.
+- **Interrupted**: the app or host restarted, or the agent process died. Use **Resume** on the card (or set the board to resume automatically). A card that still says running while nothing runs its session changes to interrupted within a few minutes.
 - **Limited**: waits for the limit reset.
 - **Failed**: read the progress log on the card.
 

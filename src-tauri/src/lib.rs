@@ -18,6 +18,7 @@ mod graphify;
 mod net;
 mod overview;
 mod plans;
+mod queue_account;
 mod quit;
 mod remote;
 mod search;
@@ -28,6 +29,7 @@ mod sync;
 mod tasks;
 mod themes;
 mod tool_bridge;
+mod workspace_sync;
 
 // Tauri-free core (crates/tcon-core): re-exported under the old module paths.
 pub use tcon_core::osc;
@@ -206,7 +208,10 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// The app binary doubles as the `tcon` command line (see `tcon_core::tools::cli`).
 pub fn cli_requested(args: &[String]) -> bool {
+    use std::io::IsTerminal;
+    let arg0 = std::env::args().next().unwrap_or_default();
     tcon_core::tools::cli::is_cli(args)
+        || tcon_core::tools::cli::is_bare_command(args, &arg0, std::io::stdout().is_terminal())
 }
 
 pub fn run_cli(args: &[String]) -> i32 {
@@ -284,6 +289,8 @@ pub fn run() {
                 tool_bridge::integration_cli_status,
                 tool_bridge::integration_install_cli,
                 tool_bridge::integration_install_mcp,
+                tool_bridge::integration_socket_status,
+                tool_bridge::integration_restart_socket,
                 appicon::app_icon_preview,
                 clipboard::clipboard_file_paths,
                 search::project_files,
@@ -299,6 +306,7 @@ pub fn run() {
                 board_sync::board_sync_start,
                 board_sync::board_sync_connect,
                 board_sync::board_sync_disconnect,
+                workspace_sync::workspace_sync,
                 sync::sync_export,
                 sync::sync_clone_project,
                 sync::sync_import,
@@ -384,6 +392,7 @@ pub fn run() {
                 plans::plan_save,
                 plans::plan_delete,
                 tasks::tasks_load,
+                tasks::tasks_reconcile,
                 tasks::tasks_init,
                 tasks::task_create,
                 tasks::task_update,
@@ -400,6 +409,10 @@ pub fn run() {
                 tasks::tasks_set_queue,
                 tasks::task_bulk,
                 overview::tasks_dashboard,
+                queue_account::queue_account_get,
+                queue_account::queue_account_set,
+                queue_account::queue_account_bring,
+                queue_account::queue_account_publish,
                 background::background_apply,
                 background::background_status,
                 background::background_check_shortcut,

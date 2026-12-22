@@ -10,7 +10,7 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{Value, json};
-use tcon_core::agent::pump::queue_order;
+use tcon_core::agent::pump::pending_count;
 use tcon_core::tasks;
 
 use crate::events::{Bus, HostEvent};
@@ -359,9 +359,10 @@ impl Notifier {
                     n.host = t.pane_id.starts_with("tmux:");
                 }
             }
-            let waiting = queue_order(&state).len();
+            let waiting = pending_count(&state);
             let paused = state.board.settings.paused;
-            if busy > 0 || waiting > 0 {
+            // Only cards that had to wait make a queue: one agent on its own is not one.
+            if waiting > 0 {
                 seen.had_work.insert(root.to_string());
             }
             if busy > 0 {
@@ -459,6 +460,18 @@ impl Notifier {
                         format!("{id} moved to Done and cleaned up."),
                     )
                 }
+            }
+            "code.stale" => {
+                let mut n = Notification::new(
+                    "codeStale",
+                    &root,
+                    &project,
+                    "",
+                    format!("{project} · code not updated"),
+                    s("message"),
+                );
+                n.host = true;
+                n
             }
             "review.landing_failed" => {
                 let id = s("id");
@@ -575,13 +588,9 @@ mod tests {
         set_agent(&root, &t.id, "running");
         set_agent(&root, &t.id, "failed");
         n.observe(&root);
-        // the last busy agent ending also drains the queue
         assert_eq!(
             events_of(&mut rx),
-            vec![
-                ("agentFailed".into(), t.id.clone()),
-                ("queueDrained".into(), String::new())
-            ]
+            vec![("agentFailed".into(), t.id.clone())]
         );
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -606,14 +615,58 @@ mod tests {
         )
         .unwrap();
         n.observe(&root);
+        // a card that never waited in the queue is not a finished queue
         assert_eq!(
             events_of(&mut rx),
-            vec![
-                ("agentFinished".into(), t.id.clone()),
-                ("queueDrained".into(), String::new())
-            ]
+            vec![("agentFinished".into(), t.id.clone())]
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn queue_finishes_only_after_the_last_waiting_card() {
+        for (waiting_as, stream) in [("queued", true), ("queued", false), ("limited", false)] {
+            let (dir, root) = work_board();
+            let bus = crate::events::bus();
+            let mut rx = bus.subscribe();
+            let n = Notifier::new(dir.join("home"), bus);
+            let card = |title: &str, agent: &str| {
+                let t = tasks::create(&root, title, "", "in-progress").unwrap();
+                if stream {
+                    let file = PathBuf::from(&root).join(format!(".tcon/tasks/{}.md", t.id));
+                    let text = std::fs::read_to_string(&file).unwrap();
+                    let text = text.replacen("---\n", "---\nplan: p1\nstream: a\n", 1);
+                    std::fs::write(&file, text).unwrap();
+                }
+                set_agent(&root, &t.id, agent);
+                t.id
+            };
+            let first = card("First", "running");
+            let second = card("Second", waiting_as);
+            n.observe(&root);
+            let finish = |id: &str| {
+                let patch = tasks::TaskPatch {
+                    agent: Some("done".into()),
+                    status: Some("review".into()),
+                    ..Default::default()
+                };
+                tasks::update(&root, id, patch).unwrap();
+                n.observe(&root);
+            };
+            finish(&first);
+            assert_eq!(events_of(&mut rx), vec![("agentFinished".into(), first)]);
+            set_agent(&root, &second, "running");
+            n.observe(&root);
+            finish(&second);
+            assert_eq!(
+                events_of(&mut rx),
+                vec![
+                    ("agentFinished".into(), second),
+                    ("queueDrained".into(), String::new())
+                ]
+            );
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 
     #[test]

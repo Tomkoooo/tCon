@@ -171,6 +171,13 @@ pub fn registry() -> Vec<Tool> {
     use Mode::{File, Live};
     use Scope::{Agents, Read, Write};
     let id = ("id", with("Task id, e.g. T-12", s()));
+    let yes = (
+        "yes",
+        with(
+            "Go ahead with a first transfer after seeing its size",
+            json!({"type": "boolean"}),
+        ),
+    );
     let ids = ("ids", with("Task ids, e.g. [\"T-12\", \"T-13\"]", strs()));
     let patch_props = vec![
         ("title", s()),
@@ -361,6 +368,20 @@ pub fn registry() -> Vec<Tool> {
             Agents,
             Live,
             schema(vec![], &[]),
+        ),
+        tool(
+            "queue_account_get",
+            "The Claude account this project's agents are pinned to on this machine (null = they follow the active account), and the accounts it knows.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "queue_account_set",
+            "Pin this project's queue and agents to one Claude account on this machine: `default`, a config dir or its folder name. Empty = follow the active account again.",
+            Agents,
+            File,
+            schema(vec![("account", s())], &["account"]),
         ),
         tool(
             "plan_create",
@@ -581,6 +602,27 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "sync_workspace_status",
+            "Workspace sync for a project that is not a git repository (reports, sources, nested repos): how many files and bytes would go to the host and come back, and what nested repos need. Copies nothing.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "sync_workspace_push",
+            "Copy this non-git workspace to the host (new and changed files, never overwriting: a differing file arrives as a .sync-conflict- copy); nested repos are cloned there from their remote. The first transfer only reports its size unless `yes`. Skips .gitignore'd files, .tcon/sync-ignore, node_modules, target, .env* and keys.",
+            Write,
+            File,
+            schema(vec![yes.clone()], &[]),
+        ),
+        tool(
+            "sync_workspace_pull",
+            "Copy what the host created in this non-git workspace back here (never overwriting: a differing file arrives as a .sync-conflict- copy) and report nested repos with unpushed commits or new clones. The first transfer only reports its size unless `yes`.",
+            Write,
+            File,
+            schema(vec![yes.clone()], &[]),
+        ),
+        tool(
             "projects_list",
             "Projects served by git remote on this machine (a tcon-host registry): id (normalized remote), name, remote, and whether a clone exists (none | present | busy).",
             Read,
@@ -637,6 +679,20 @@ pub fn registry() -> Vec<Tool> {
             ),
         ),
         tool(
+            "code_status",
+            "Is the code on this machine current? Per project folder, from the host's last check: current | updated | skipped (with the reason: uncommitted or unpushed work) | fetch-failed | not-git | no-remote | on-demand.",
+            Read,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
+            "code_update",
+            "Fetch this project and fast-forward its checked-out branch now. Never merges, resets or overwrites: with uncommitted or unpushed work it changes nothing and says why.",
+            Write,
+            File,
+            schema(vec![], &[]),
+        ),
+        tool(
             "projects_match",
             "Find this project on the host by git remote (not by path). Returns the host's matching projects: folder, name, normalized remote.",
             Read,
@@ -665,6 +721,7 @@ pub fn is_host_tool(name: &str) -> bool {
             | "project_unregister"
             | "checkouts_list"
             | "checkouts_dispose"
+            | "code_status"
     )
 }
 
@@ -723,7 +780,7 @@ pub fn execute_file(name: &str, args: &Value, source: &str) -> Result<Value, Too
     let result = check_call(name, args).and_then(|tool| {
         if tool.mode == Mode::Live {
             return Err(ToolError::NeedsApp(format!(
-                "{name} needs the tCon app: start tCon with this project open"
+                "{name} needs the tCon app or tcon-host: start one of them"
             )));
         }
         file::run(name, args)
@@ -739,8 +796,9 @@ mod tests;
 /// the queue and the agents), else on the files. Live tools without the app say so.
 pub fn invoke(name: &str, args: &Value, source: &str) -> Result<Value, ToolError> {
     let tool = check_call(name, args)?;
+    // A workspace transfer outlasts the app socket's timeout and needs nothing from the app.
     #[cfg(unix)]
-    if let Some(dir) = ipc::run_dir() {
+    if let Some(dir) = ipc::run_dir().filter(|_| !name.starts_with("sync_workspace_")) {
         match ipc::call(&dir, name, args) {
             Ok(v) => return Ok(v),
             Err(ipc::CallError::Tool(e)) => return Err(e),
@@ -749,7 +807,7 @@ pub fn invoke(name: &str, args: &Value, source: &str) -> Result<Value, ToolError
     }
     if tool.mode == Mode::Live {
         let e = ToolError::NeedsApp(format!(
-            "{name} needs the tCon app: start tCon with this project open"
+            "{name} needs the tCon app or tcon-host: start one of them"
         ));
         audit(source, name, args, Some(&e));
         return Err(e);

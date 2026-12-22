@@ -735,9 +735,9 @@ async fn restart_adopts_live_agents_and_resumes_interrupted_ones() {
         json!({ "root": r, "settings": settings }),
     )
     .await;
-    assert_eq!(e.st.restore(&r), vec!["T-2".to_string()]);
+    assert_eq!(e.st.restore(&r, None), vec!["T-2".to_string()]);
     assert!(e.st.runner.alive("tcon-demo-T-2"));
-    assert!(e.st.restore(&r).is_empty(), "tried once per run");
+    assert!(e.st.restore(&r, None).is_empty(), "tried once per run");
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
@@ -771,7 +771,7 @@ async fn usage_reserve_holds_the_queue() {
     e.st.limits
         .usage
         .tracker
-        .record(&note, now.timestamp_millis());
+        .record("", &note, now.timestamp_millis());
     let mut rx = e.st.bus.subscribe();
     rpc(
         &e.st,
@@ -1443,7 +1443,14 @@ async fn tmux_terminals_open_list_send_reattach_close() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(seen, "the typed command ran in the terminal");
-    let out = pane(&socket, "tcon-demo-term-2");
+    let mut out = String::new();
+    for _ in 0..40 {
+        out = pane(&socket, "tcon-demo-term-2");
+        if out.contains("FAKE CLAUDE") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     assert!(
         out.contains(&format!("--resume {sid}")) || out.contains("FAKE CLAUDE"),
         "{out}"
@@ -1812,4 +1819,214 @@ async fn scheduled_cards_are_saved_stopped_and_continued() {
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
+}
+
+/// The `tcon` socket on a host: agent tools work without the desktop app, and cards whose
+/// session no process runs become `interrupted`.
+#[cfg(unix)]
+#[tokio::test]
+async fn host_socket_resumes_agents_and_reconciles_dead_ones() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    use tcon_core::tools::ipc;
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    let sid = uuid::Uuid::new_v4().to_string();
+    rpc(
+        &e.st,
+        "task_update",
+        json!({ "root": r, "id": "T-1", "patch": { "agent": "running", "session": sid } }),
+    )
+    .await;
+
+    // No transcript on this machine: the card may belong to another one.
+    assert!(e.st.reconcile(&r).is_empty());
+    let dir = e.st.runner.home.join(".claude/projects/p");
+    std::fs::create_dir_all(&dir).unwrap();
+    let transcript = std::fs::File::create(dir.join(format!("{sid}.jsonl"))).unwrap();
+    assert!(e.st.reconcile(&r).is_empty(), "written just now");
+    transcript
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
+    assert_eq!(e.st.reconcile(&r), ["T-1"]);
+
+    // Unix socket paths are short: not inside the (deep) test folder.
+    let run = std::path::PathBuf::from(format!("/tmp/{}", &socket[..24]));
+    e.st.serve_tools(&run);
+    let args = json!({ "root": r, "id": "T-1" });
+    let call = move |run: std::path::PathBuf| {
+        tokio::task::spawn_blocking(move || ipc::call(&run, "agent_resume", &args))
+    };
+    let Ok(out) = call(run.clone()).await.unwrap() else {
+        panic!("agent_resume over the socket failed");
+    };
+    assert_eq!(out["agent"], "running");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+    let _ = std::fs::remove_dir_all(&run);
+}
+
+#[tokio::test]
+async fn a_pinned_board_uses_its_own_account_and_never_switches() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let home = e.dir.join("home");
+    fs::create_dir_all(home.join(".tcon")).unwrap();
+    let dir = |n: &str| e.dir.join(n).to_string_lossy().into_owned();
+    let (acc_b, acc_c) = (dir("acc-b"), dir("acc-c"));
+    fs::create_dir_all(&acc_b).unwrap();
+    fs::create_dir_all(&acc_c).unwrap();
+    fs::write(
+        home.join(".tcon/settings.json"),
+        json!({ "agents.accounts": [acc_b, acc_c] }).to_string(),
+    )
+    .unwrap();
+    // A stand-in that prints its config dir; only account b is at its limit.
+    let reset = chrono::Local::now().timestamp() + 3600;
+    let p = e.dir.join("pin-claude");
+    fs::write(
+        &p,
+        format!(
+            "#!/bin/sh\necho \"CFG=$CLAUDE_CONFIG_DIR.\"\ncase \"$CLAUDE_CONFIG_DIR\" in *acc-b) echo \"Claude AI usage limit reached|{reset}\";; esac\nexec sleep 600\n"
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = p.to_string_lossy().into_owned();
+
+    let pinned = e.proj.clone();
+    let other = e.work.join("other");
+    fs::create_dir_all(other.join(".tcon")).unwrap();
+    let other = other.to_string_lossy().into_owned();
+    for r in [&pinned, &other] {
+        rpc(
+            &e.st,
+            "task_create",
+            json!({ "root": r, "title": "x", "status": "todo" }),
+        )
+        .await;
+        let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": r })).await;
+        let mut settings = st["board"]["settings"].clone();
+        settings["autoSwitchAccount"] = json!(true);
+        rpc(
+            &e.st,
+            "tasks_save_settings",
+            json!({ "root": r, "settings": settings }),
+        )
+        .await;
+    }
+    let (s, v) = rpc(
+        &e.st,
+        "queue_account_set",
+        json!({ "root": pinned, "account": "acc-b" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["account"], acc_b.as_str());
+
+    for r in [&pinned, &other] {
+        let (s, v) = rpc(&e.st, "agent_start", json!({ "root": r, "id": "T-1" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+    }
+    let tail = |r: String| {
+        let st = e.st.clone();
+        async move {
+            let mut text = String::new();
+            for _ in 0..50 {
+                let (_, t) = rpc(&st, "agent_tail", json!({ "root": r, "id": "T-1" })).await;
+                text = t["text"].as_str().unwrap_or("").to_string();
+                if text.contains("CFG=") {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            text
+        }
+    };
+    let text = tail(pinned.clone()).await;
+    assert!(text.contains("acc-b."), "{text}");
+    let text = tail(other.clone()).await;
+    assert!(text.contains("CFG=."), "{text}");
+
+    let mut hit = false;
+    for _ in 0..50 {
+        if !e.st.limits.scan(&e.st.runner, &pinned).is_empty() {
+            hit = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(hit, "the pinned board's agent hits the limit");
+    assert!(e.st.limits.scan(&e.st.runner, &other).is_empty());
+    assert_eq!(e.st.runner.config_dir(), None, "no account switch");
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": pinned })).await;
+    assert_eq!(st["tasks"][0]["agent"], "limited");
+    assert_eq!(st["board"]["settings"]["paused"], true);
+    let (_, st) = rpc(&e.st, "tasks_load", json!({ "root": other })).await;
+    assert_eq!(st["tasks"][0]["agent"], "running");
+    assert_eq!(st["board"]["settings"]["paused"], false);
+
+    // A pinned account that is gone: nothing starts on another one.
+    fs::remove_dir_all(&acc_b).unwrap();
+    rpc(&e.st, "agent_stop", json!({ "root": pinned, "id": "T-1" })).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (_, v) = rpc(&e.st, "queue_account_get", json!({ "root": pinned })).await;
+    assert_eq!(v["missing"], true);
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-session", "-a"])
+        .output();
+    let (s, v) = rpc(&e.st, "agent_start", json!({ "root": pinned, "id": "T-1" })).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("pinned"), "{v}");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+}
+
+/// `tcon queue add` through the host's socket schedules a card only with `scheduled`, and takes
+/// it off the schedule without, as the desktop's queue does.
+#[cfg(unix)]
+#[tokio::test]
+async fn socket_queue_add_sets_and_clears_the_schedule() {
+    let e = env("claude", None);
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    // Paused: the card only waits, no agent is started.
+    let mut settings = tcon_core::tasks::load(&r).board.settings;
+    settings.paused = true;
+    tcon_core::tasks::save_settings(&r, settings).unwrap();
+    let schedule = || tcon_core::tasks::load(&r).tasks[0].schedule().to_string();
+    for (scheduled, want) in [(true, "window"), (false, ""), (true, "window")] {
+        e.st.tool_call(
+            "queue_add",
+            &json!({ "root": r, "ids": ["T-1"], "scheduled": scheduled }),
+        )
+        .unwrap();
+        assert_eq!(schedule(), want);
+    }
 }

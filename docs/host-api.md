@@ -8,7 +8,7 @@ Status: **experimental**. The API follows the desktop app's Tauri commands, so t
 can reuse the same types (`src/tasks/types.ts`).
 
 ```
-tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals]
+tcon-host serve [--bind 127.0.0.1:8787] [--work /work] [--web <dir>] [--allow-origin <origin>]… [--no-terminals] [--fetch-every 15m|off]
 tcon-host token        # print the bearer token (creates it on first use)
 ```
 
@@ -77,6 +77,7 @@ The folders directly under the work folder that contain a `.tcon` folder.
 Projects registered by git remote (`project_register`) are listed too, with their normalized `remote` and
 `checkout`: `none` (no clone now), `present` or `busy` (an agent uses it). Their `root` is a folder under the
 checkouts folder (`~/.tcon/checkouts/<id>`) that always holds the board, so board calls work with no clone.
+Once the headless host has checked a project's code, its entry has `code` (see [Project code](#project-code)).
 
 ## `GET /api/appearance`
 
@@ -143,6 +144,17 @@ The host is a file store for `.tcon/tasks`, `plans`, `reviews` and `board.json`;
 | `sync_pull` | `root, paths: string[]` | `{ [path]: text }` |
 | `sync_push` | `root, files: { path, text, baseHash? }[]` | `{ path, status: "ok" \| "stale" \| "refused: …" }[]`; `stale` when the file changed since `baseHash` |
 | `sync_status` | `root` | `{ root, remote, files }` |
+
+Workspace sync, for folders that aren't git repositories ([sync.md](sync.md#workspace-sync-folders-without-git)); paired
+devices need the Terminal access level:
+
+| command | args | result |
+| --- | --- | --- |
+| `workspace_create` | `name` | `{ root }`: `<work>/<name>` with `.tcon/` (refused if it is a git repository) |
+| `workspace_scan` | `root` | `{ files: { [path]: { hash, size } }, repos: [{ path, remote, branch, unpushed, dirty }], skipped }` |
+| `workspace_read` | `root, path, offset` | `{ data }`: up to 1 MiB, base64 |
+| `workspace_write` | `root, path, offset, data, hash?` | `null`; `hash` (SHA-256) marks the last chunk; never overwrites a different file |
+| `workspace_clone` | `root, path, remote, branch?` | `null`; clones into an empty or missing folder |
 | `projects_match` | `name, remote?, byName?` (no `root`) | the host's projects with the same normalized git remote (or folder name when `byName`) |
 
 ### Agents
@@ -159,7 +171,18 @@ folder name, non-alphanumerics replaced by `_`). The task's `pane` field is set 
 | `agent_status` | `root` | `AgentInfo[]` (every task with a host agent or a live session) |
 | `agent_tail` | `root, id, lines?: number` (default 200, max 2000) | `{ text: string }` |
 | `agent_watch` | `root, id` | `{ text: string }` (the last 60 lines now; `""` when no agent runs) |
+| `agent_queue_preview` | `root` | `{ order: string[], waiting: { [id]: reason }, groups: string[][], phases }`; starts nothing |
 | `queue_pump` | `root, oneShot?: boolean` | `{ started: string[], failed: [id, reason][], waiting: { [id]: reason } }` |
+| `queue_account_get` | `root` | `QueueAccount` |
+| `queue_account_set` | `root, account: string` (`""` unpins) | `QueueAccount` |
+
+```ts
+interface QueueAccount {
+  account: string | null; // pinned: "default" or a config dir; null = follows the active account
+  missing: boolean;       // the pinned account isn't set up on this host: nothing starts
+  accounts: string[];     // what this host knows ("default" first)
+}
+```
 
 ```ts
 interface AgentInfo {
@@ -206,6 +229,32 @@ credentials, `file://` and local paths are refused.
 
 Options: `--checkouts <dir>` (default `~/.tcon/checkouts`), `--checkout-ttl 30m|0|keep`.
 
+### Project code
+
+The host keeps each project's checked-out branch current with `origin`, fast-forward only (docs/sync.md
+"Keeping the host's code current"): every `--fetch-every` and before an agent starts.
+
+| Command | Args | Result |
+| --- | --- | --- |
+| `code_status` | none | `Code[]` for every project checked so far |
+| `code_update` | `root` | check that project now; its `Code` (not in desktop host mode) |
+
+```ts
+interface Code {
+  root: string;
+  state: "current" | "updated" | "skipped" | "fetch-failed" | "no-remote" | "not-git" | "on-demand";
+  reason: "" | "dirty" | "diverged" | "detached" | "no-upstream" | "busy" | "merge"; // for "skipped"
+  message: string;
+  branch: string;
+  behind: number;
+  ahead: number;
+  checked: string;
+}
+```
+
+A new problem (a skip other than `busy`, `fetch-failed`, `not-git`) sends the `code.stale` event
+(`{ root, reason, message }`) and the `codeStale` notification, once until the project is fine again.
+
 ### Terminals
 
 Terminals are tmux sessions too, so they survive closing the page and any device can attach again.
@@ -251,7 +300,11 @@ interface TermInfo {
 
 **`GET /api/term/ws?id=<session>&cols=<n>&rows=<n>`** attaches to a session over a WebSocket (xterm.js
 in the phone web app). `id` must be one of the host's own `tcon-…` sessions. Binary frames carry the
-raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`.
+raw input and output bytes; the client may send a text frame `{"type":"resize","cols":80,"rows":24}`
+or `{"type":"scroll","lines":10}` (positive = back to older output, at most 200). The attach draws on
+the alternate screen, so the browser has no scrollback: the host scrolls instead, through tmux's copy
+mode (left again before typed input and on disconnect), or, when a full-screen app runs in the pane,
+with mouse-wheel reports or arrow keys.
 The host closes the socket with code 1000 when the session ended. Closing the socket only detaches;
 the session keeps running. Errors before the upgrade are `400` (bad id), `403` (wrong `Origin`,
 terminals off), `404` (no such session) and `401`.
@@ -294,7 +347,23 @@ terminal for Claude's limit message. On a hit the task becomes `limited`, the qu
 (unless you had paused it) and `agent.limited` is sent. After the reset time plus a minute
 (one hour when the message has no time) the host types "Continue where you left off" into the
 live terminal, or resumes the session, sets `running`, sends `agent.resumed` and unpauses the
-queue if the limit paused it. Not on the host yet: usage reserve and switching accounts.
+queue if the limit paused it.
+
+**Accounts.** `agents.accounts` in `~/.tcon/settings.json` lists extra Claude config dirs. A board
+can switch between them at a limit (`autoSwitchAccount`), or be pinned to one with
+`queue_account_set` / `tcon queue account <name>`: all its agents run there, it never switches, and
+its queue waits while that account is limited or missing. A paired device needs the Terminal scope
+to read or set the pin.
+
+**Dead agents.** Every sweep (30 s) and on start, a `running` or `blocked` card, whoever started
+it, becomes `interrupted` when no process on the machine has its session id on the command line
+and its transcript (which must exist on this machine) has been quiet for 5 minutes. With
+`resumeInterrupted: auto` the host resumes what it just found dead. While a desktop app runs,
+the app does this for itself.
+
+**`tcon` socket.** The host serves `~/.tcon/run/tcon.sock` while no desktop app does, so the
+`tcon` command and MCP server can start, stop, resume and queue agents
+(`docs/agent-interface.md`).
 
 **Restart.** On start the host adopts live agent sessions, marks vanished ones `interrupted`,
 and, with the board setting `resumeInterrupted: auto`, resumes the ones that have a Claude
@@ -328,6 +397,7 @@ Server-Sent Events. A comment line is sent every 15 s as keep-alive.
 | `queue.released`, `stream.started`, `review.started`, `account.switched` | `{ "root", … }`: run queue, plan stream, review agent and account changes |
 | `notify` | `{ "kind", "root", "project", "task", "title", "body", "url", "tag", "at", "host" }` (`host`: about work running on this host, not a desktop agent whose board synced here): something the user should know (see [Notifications](#notifications)) |
 | `account.exhausted` | `{ "root" }`: every Claude account is limited |
+| `code.stale` | `{ "root", "reason", "message" }`: a project's code couldn't be updated ([Project code](#project-code)) |
 | `agent.output` | `{ "root", "id", "text" }`: the last 60 lines of a watched agent's terminal (`agent_watch`) |
 | `host.update_available` | `{ "version", "current" }`: a newer release exists (once per version; with `--auto-update apply` only after it could not be installed for 24 h) |
 | `host.updated` | `{ "from", "to" }`: an update or rollback was installed; the host restarts in a moment |
@@ -389,7 +459,7 @@ Use the session token like the host token. Scopes per command:
 
 | Scope | Commands |
 | --- | --- |
-| `view` | `tasks_load`, `agent_status`, `GET /api/projects`, `/api/events`, the desktop's read commands |
+| `view` | `tasks_load`, `agent_status`, `agent_queue_preview`, `GET /api/projects`, `/api/events`, the desktop's read commands |
 | `tasks` | board writes (`task_*`, `tasks_init`, `tasks_set_queue`), `agent_start/stop/resume`, `queue_pump`; task patches limited to title, status, priority, labels, description, log and `agent: queued \| idle` |
 | `terminal` | `agent_tail`, `tasks_save_settings` (board settings hold shell commands), `GET /api/term`, the desktop's `fs_write_text` (`path`, `content`; existing files only) |
 

@@ -4,6 +4,7 @@
 //!
 //! Paired devices need the scope [`crate::remote::scope_for`] names, may only set a few task
 //! fields ([`crate::remote::check_device_patch`]), and every change they make is audited.
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -12,6 +13,9 @@ use axum::{Extension, Json};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tcon_core::agent::accounts;
+use tcon_core::agent::memory;
+use tcon_core::agent::pump::{self, AgentLauncher};
 use tcon_core::sync;
 use tcon_core::sync::engine::{DirRemote, PushFile, Remote};
 use tcon_core::sync::matching::ProjectRef;
@@ -45,6 +49,7 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("agent_tail", agent_tail),
     ("agent_watch", agent_watch),
     ("queue_pump", queue_pump),
+    ("agent_queue_preview", agent_queue_preview),
     ("push_public_key", push_public_key),
     ("push_subscribe", push_subscribe),
     ("push_unsubscribe", push_unsubscribe),
@@ -64,10 +69,19 @@ pub const COMMANDS: &[(&str, Handler)] = &[
     ("sync_push", sync_push),
     ("sync_status", sync_status),
     ("projects_match", projects_match),
+    ("workspace_create", crate::workspace::create),
+    ("workspace_scan", crate::workspace::scan),
+    ("workspace_read", crate::workspace::read),
+    ("workspace_write", crate::workspace::write),
+    ("workspace_clone", crate::workspace::clone),
     ("project_register", project_register),
     ("project_unregister", project_unregister),
     ("checkout_status", checkout_status),
     ("checkout_dispose", checkout_dispose),
+    ("code_status", code_status),
+    ("code_update", code_update),
+    ("queue_account_get", queue_account_get),
+    ("queue_account_set", queue_account_set),
 ];
 
 pub async fn rpc(
@@ -155,11 +169,11 @@ fn check_device_args(cmd: &str, args: &Value) -> Result<(), String> {
     }
 }
 
-fn parse<T: DeserializeOwned>(v: Value) -> Result<T, ApiError> {
+pub(crate) fn parse<T: DeserializeOwned>(v: Value) -> Result<T, ApiError> {
     serde_json::from_value(v).map_err(|e| ApiError::bad(format!("bad arguments: {e}")))
 }
 
-fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ApiError> {
+pub(crate) fn to_json<T: serde::Serialize>(v: T) -> Result<Value, ApiError> {
     serde_json::to_value(v).map_err(|e| ApiError::bad(e.to_string()))
 }
 
@@ -430,6 +444,37 @@ fn queue_pump(st: &AppState, v: Value) -> Result<Value, ApiError> {
     let r = st.pump(&root, a.one_shot);
     st.watchers.ensure(&root);
     Ok(json!({ "started": r.started, "failed": r.failed, "waiting": r.waiting }))
+}
+
+/// Why the queue is in this order and why tasks wait; starts nothing.
+fn agent_queue_preview(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let state = tasks::load(&root);
+    let live: HashSet<String> = match &st.desktop {
+        Some(d) => state
+            .tasks
+            .iter()
+            .filter(|t| !t.pane_id.is_empty() && d.pty().is_alive(&t.pane_id))
+            .map(|t| t.id.clone())
+            .collect(),
+        None => st.runner.live(&root),
+    };
+    let mut preview = pump::queue_preview(&state, &live);
+    // The host's memory guard holds the whole queue: say that instead of the scheduler's reason.
+    if st.desktop.is_none()
+        && let Some(why) = st
+            .runner
+            .memory()
+            .and_then(|m| memory::hold_reason(state.board.settings.min_free_mem_mb, m))
+    {
+        preview.waiting = preview
+            .order
+            .iter()
+            .map(|id| (id.clone(), why.clone()))
+            .collect();
+    }
+    to_json(preview)
 }
 
 // ---- notifications (docs/host-api.md "Notifications") ----
@@ -870,6 +915,29 @@ fn checkout_status(st: &AppState, v: Value) -> Result<Value, ApiError> {
     to_json(list)
 }
 
+/// The last code check of every project (headless host).
+fn code_status(st: &AppState, _: Value) -> Result<Value, ApiError> {
+    let list: Vec<_> = st.projects().into_iter().filter_map(|p| p.code).collect();
+    to_json(list)
+}
+
+#[derive(Deserialize)]
+struct CodeArgs {
+    root: String,
+}
+
+/// Fetch and fast-forward one project now.
+fn code_update(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: CodeArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    match st.check_code(&root) {
+        Some(f) => to_json(f),
+        None => Err(ApiError::bad(
+            "only a tcon-host server updates project code",
+        )),
+    }
+}
+
 /// Delete a project's clone now. It never deletes unpushed or uncommitted work, or a clone an
 /// agent is using; the answer then lists why (409).
 fn checkout_dispose(st: &AppState, v: Value) -> Result<Value, ApiError> {
@@ -882,4 +950,22 @@ fn checkout_dispose(st: &AppState, v: Value) -> Result<Value, ApiError> {
         Ok(removed) => Ok(json!({ "disposed": removed })),
         Err(why) => Err(ApiError::conflict(why.join("; "))),
     }
+}
+
+#[derive(Deserialize)]
+struct AccountArgs {
+    root: String,
+    account: String,
+}
+/// The account the board is pinned to on this host, and the accounts it knows.
+fn queue_account_get(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: RootArgs = parse(v)?;
+    Ok(accounts::describe(&st.runner.home, &st.root(&a.root)?))
+}
+fn queue_account_set(st: &AppState, v: Value) -> Result<Value, ApiError> {
+    let a: AccountArgs = parse(v)?;
+    let root = st.root(&a.root)?;
+    let out = accounts::pin_by_name(&st.runner.home, &root, &a.account).map_err(ApiError::bad)?;
+    st.pump(&root, false);
+    Ok(out)
 }

@@ -286,8 +286,33 @@ fn cli_recognises_its_commands() {
     assert!(cli::is_cli(&a("tasks list")));
     assert!(cli::is_cli(&a("graphify on")));
     assert!(cli::is_cli(&a("--version")));
-    assert!(!cli::is_cli(&a("")) && !cli::is_cli(&[]));
-    assert!(!cli::is_cli(&a("/some/folder")));
+    assert!(!cli::is_cli(&[]));
+    // Mistyped commands stay in the CLI: they must not start a second app.
+    assert!(cli::is_cli(&a("review --help")));
+    assert!(cli::is_cli(&a("task-list")));
+    for launch in ["--autostart", "--hidden", "-psn_0_123"] {
+        assert!(!cli::is_cli(&a(launch)), "{launch}");
+    }
+    assert!(cli::is_bare_command(&[], "tcon", true));
+    assert!(cli::is_bare_command(&[], "/home/x/.local/bin/tcon", true));
+    assert!(!cli::is_bare_command(&[], "tcon", false));
+    assert!(!cli::is_bare_command(&[], "target/debug/tcon", true));
+    assert!(!cli::is_bare_command(&a("--hidden"), "tcon", true));
+}
+
+#[test]
+fn cli_rejects_an_unknown_command_even_with_help() {
+    let cwd = std::env::temp_dir();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let args = ["review".to_string(), "--help".to_string()];
+    assert_eq!(cli::run(&args, &cwd, &mut out, &mut err), 2);
+    let err = String::from_utf8(err).unwrap();
+    assert!(err.contains("unknown command: tcon review") && err.contains("tcon tasks list"));
+    for version in ["--version", "-V"] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(cli::run(&[version.into()], &cwd, &mut out, &mut err), 0);
+        assert!(String::from_utf8(out).unwrap().starts_with("tcon "));
+    }
 }
 
 #[test]
@@ -326,6 +351,7 @@ fn doctor_reports_checks_and_fixes() {
 #[cfg(unix)]
 mod socket {
     use std::sync::Arc;
+    use std::time::Duration;
 
     use super::*;
 
@@ -335,6 +361,32 @@ mod socket {
             "tc{}",
             &uuid::Uuid::new_v4().simple().to_string()[..8]
         ))
+    }
+
+    #[test]
+    fn the_app_takes_over_a_host_and_nobody_removes_anothers_socket() {
+        let dir = run_dir();
+        let by = |name: &'static str| -> ipc::Handler { Arc::new(move |_, _| Ok(json!(name))) };
+        let ask = || match ipc::call(&dir, "queue_get", &json!({"root": "/x"})) {
+            Ok(v) => v.as_str().unwrap_or("").to_string(),
+            Err(_) => String::new(),
+        };
+        let host = ipc::serve_as(&dir, ipc::Owner::Host, by("host")).unwrap();
+        assert_eq!(ask(), "host");
+        let app = ipc::serve(&dir, by("app")).unwrap();
+        assert_eq!(ask(), "app");
+        assert_eq!(host.check(), ipc::State::OtherOwner);
+        // A second app instance leaves the first one's socket alone.
+        let app2 = ipc::serve(&dir, by("app2")).unwrap();
+        assert_eq!(app2.state(), ipc::State::OtherOwner);
+        assert_eq!(ask(), "app");
+        drop(app2);
+        drop(app);
+        assert_eq!(host.check(), ipc::State::Listening);
+        assert_eq!(ask(), "host");
+        drop(host);
+        assert!(!dir.join("owner").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -384,6 +436,90 @@ mod socket {
         ));
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    fn echo() -> ipc::Handler {
+        Arc::new(|tool, args| Ok(json!({"tool": tool, "args": args})))
+    }
+
+    fn serve(dir: &Path) -> ipc::Server {
+        ipc::serve_every(dir, echo(), Duration::from_millis(20)).unwrap()
+    }
+
+    fn reachable(dir: &Path) -> bool {
+        ipc::call(dir, "queue_get", &json!({"root": "/x"})).is_ok()
+    }
+
+    fn eventually(what: &str, ok: impl Fn() -> bool) {
+        for _ in 0..250 {
+            if ok() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("{what}");
+    }
+
+    #[test]
+    fn a_second_server_leaves_a_live_socket_alone_and_takes_over_later() {
+        let dir = run_dir();
+        let first = serve(&dir);
+        let token = std::fs::read_to_string(dir.join("token")).unwrap();
+        let second = serve(&dir);
+        assert_eq!(second.state(), ipc::State::OtherOwner);
+        assert_eq!(second.restart(), ipc::State::OtherOwner);
+        assert_eq!(std::fs::read_to_string(dir.join("token")).unwrap(), token);
+        assert_eq!(first.state(), ipc::State::Listening);
+        assert!(reachable(&dir));
+        drop(first);
+        eventually("the second takes over", || {
+            second.state() == ipc::State::Listening && reachable(&dir)
+        });
+        drop(second);
+        assert!(!dir.join("tcon.sock").exists() && !dir.join("token").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_dead_or_missing_socket_is_repaired() {
+        let dir = run_dir();
+        let server = serve(&dir);
+        let sock = dir.join("tcon.sock");
+
+        std::fs::remove_file(&sock).unwrap();
+        eventually("deleted socket", || reachable(&dir));
+
+        // What a second app used to leave behind: a socket file nobody listens on.
+        std::fs::remove_file(&sock).unwrap();
+        drop(std::os::unix::net::UnixListener::bind(&sock).unwrap());
+        eventually("stale socket", || reachable(&dir));
+
+        std::fs::remove_file(dir.join("token")).unwrap();
+        eventually("deleted token", || reachable(&dir));
+
+        let before = std::fs::read_to_string(dir.join("token")).unwrap();
+        assert_eq!(server.restart(), ipc::State::Listening);
+        assert_ne!(std::fs::read_to_string(dir.join("token")).unwrap(), before);
+        assert!(reachable(&dir));
+        drop(server);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dropping_a_server_keeps_files_that_are_no_longer_its_own() {
+        let dir = run_dir();
+        // A long interval: the server must not repair before it is dropped.
+        let server = ipc::serve_every(&dir, echo(), Duration::from_secs(60)).unwrap();
+        std::fs::remove_file(dir.join("tcon.sock")).unwrap();
+        let _other = std::os::unix::net::UnixListener::bind(dir.join("tcon.sock")).unwrap();
+        std::fs::write(dir.join("token"), "theirs").unwrap();
+        drop(server);
+        assert!(dir.join("tcon.sock").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("token")).unwrap(),
+            "theirs"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 #[test]
@@ -394,6 +530,7 @@ fn host_tools_need_no_root_and_refuse_unsafe_remotes() {
         "project_unregister",
         "checkouts_list",
         "checkouts_dispose",
+        "code_status",
     ] {
         assert!(find(n).is_some(), "{n}");
         assert!(is_host_tool(n), "{n}");
@@ -403,4 +540,16 @@ fn host_tools_need_no_root_and_refuse_unsafe_remotes() {
         let e = file::run("project_register", &json!({ "remote": bad })).unwrap_err();
         assert!(matches!(e, ToolError::Invalid(_)), "{bad}: {e:?}");
     }
+}
+
+/// `tcon job -- cmd…` hands the command line over untouched: its options are not the CLI's.
+#[test]
+fn cli_leaves_job_options_to_the_job_command() {
+    let cwd = std::env::temp_dir();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    // Unparsed by the CLI ("--frozen needs a value" before), and no command: a job usage error.
+    let args = ["job", "--frozen"].map(String::from);
+    assert_eq!(cli::run(&args, &cwd, &mut out, &mut err), 2);
+    let err = String::from_utf8(err).unwrap();
+    assert!(err.starts_with("tcon job"), "{err}");
 }

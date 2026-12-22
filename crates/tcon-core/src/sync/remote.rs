@@ -93,9 +93,23 @@ impl HttpHost {
     }
 
     pub fn rpc(&self, cmd: &str, args: &Value) -> Result<Value, String> {
+        self.call(&self.agent, cmd, args)
+    }
+
+    /// [`rpc`](Self::rpc) for requests that keep the host busy for a while.
+    pub fn rpc_within(&self, cmd: &str, args: &Value, wait: Duration) -> Result<Value, String> {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(TIMEOUT)
+            .timeout_read(wait)
+            .timeout_write(wait)
+            .redirects(0)
+            .build();
+        self.call(&agent, cmd, args)
+    }
+
+    fn call(&self, agent: &ureq::Agent, cmd: &str, args: &Value) -> Result<Value, String> {
         let base = normalize_url(&self.cfg.url)?;
-        let res = self
-            .agent
+        let res = agent
             .post(&format!("{base}/api/rpc/{cmd}"))
             .set("Authorization", &format!("Bearer {}", self.cfg.token))
             .set("Content-Type", "application/json")
@@ -270,16 +284,23 @@ impl EventStream {
     }
 }
 
-/// Run one full sync for a project against the configured host: find the project on the host
-/// (by remote, remembered afterwards), sync, and record the outcome (offline included).
 /// `.tcon/sync.lock`, removed on drop. A lock older than two minutes is left over from a crash.
-struct SyncLock(std::path::PathBuf);
+pub(crate) struct SyncLock(std::path::PathBuf);
 
 impl SyncLock {
-    fn acquire(root: &Path) -> Result<Self, String> {
+    pub(crate) fn acquire(root: &Path) -> Result<Self, String> {
+        Self::named(root, "sync.lock")
+    }
+
+    /// Keep a long-running holder from looking crashed.
+    pub(crate) fn touch(&self) {
+        let _ = std::fs::write(&self.0, std::process::id().to_string());
+    }
+
+    pub(crate) fn named(root: &Path, name: &str) -> Result<Self, String> {
         let dir = root.join(".tcon");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join("sync.lock");
+        let path = dir.join(name);
         let start = std::time::Instant::now();
         loop {
             match std::fs::OpenOptions::new()
@@ -319,6 +340,9 @@ impl Drop for SyncLock {
     }
 }
 
+/// Run one full sync for a project against the configured host: find the project on the host
+/// (by remote; by folder name when neither side has one; remembered afterwards), sync, and
+/// record the outcome (offline included).
 pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, String> {
     use super::engine::{load_state, save_state, sync_project};
     let cfg = load_config().ok_or(
@@ -335,7 +359,9 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
             // A project matched before (e.g. by name) keeps its host folder when only the
             // address changed (http:// → https://).
             let known = st.host_root.clone();
-            let found = host.projects_match(&me, by_name || !known.is_empty())?;
+            // Without a remote on either side the folder name is all there is to match on.
+            let by_name_now = by_name || me.remote.is_none() || !known.is_empty();
+            let found = host.projects_match(&me, by_name_now)?;
             let found: Vec<ProjectRef> =
                 if !known.is_empty() && found.iter().any(|p| p.root == known) {
                     found.into_iter().filter(|p| p.root == known).collect()
@@ -344,13 +370,19 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
                 } else {
                     found
                         .into_iter()
-                        .filter(|p| p.remote.is_some() && p.remote == me.remote)
+                        .filter(|p| p.remote == me.remote)
                         .collect()
                 };
             match found.as_slice() {
                 [one] => {
                     st.host_root = one.root.clone();
                     st.host_url = cfg.url.clone();
+                }
+                [] if crate::workspace::is_workspace(root) => {
+                    return Err(format!(
+                        "the host has no project for {}. It is not a git repository, so the host can't clone it: copy it there with `tcon sync workspace push` (workspace sync)",
+                        me.name
+                    ));
                 }
                 [] => {
                     return Err(format!(
@@ -395,6 +427,9 @@ pub fn sync_now(root: &Path, by_name: bool) -> Result<super::engine::Report, Str
 /// yet), so a project created here shows up there. Needs an `origin` without credentials.
 pub fn register_on_host(root: &Path) -> Result<(), String> {
     let cfg = load_config().ok_or("no host configured")?;
+    if crate::workspace::is_workspace(root) {
+        return Err("it is not a git repository, so the host can't clone it: use workspace sync (`tcon sync workspace push`)".into());
+    }
     let repo = crate::repo::detect(root, false)
         .ok_or("this project has no https or ssh git remote (origin), so the host can't get it")?;
     HttpHost::new(cfg).rpc(

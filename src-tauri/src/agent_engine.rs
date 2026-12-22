@@ -7,9 +7,9 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tcon_core::agent::{
-    pump::sched_input,
+    pump::{QueuePreview, queue_preview, sched_input},
     schedule::{
-        PlanMeta, StreamInput, StreamSched, insert_into_queue, plan_meta, preview_groups, schedule,
+        PlanMeta, StreamInput, StreamSched, insert_into_queue, plan_meta, schedule,
         schedule_streams,
     },
     window::{self, Closer, Step},
@@ -111,49 +111,15 @@ pub async fn agent_window(root: String) -> Result<WindowOut, String> {
     .await
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PhaseOut {
-    phase: u32,
-    after: Vec<String>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreviewOut {
-    order: Vec<String>,
-    waiting: std::collections::BTreeMap<String, String>,
-    groups: Vec<Vec<String>>,
-    phases: HashMap<String, PhaseOut>,
-}
-
 /// The Run queue panel: start order, why tasks wait, start groups, plan phases.
 #[tauri::command]
-pub async fn agent_queue_preview(root: String, running: Vec<String>) -> Result<PreviewOut, String> {
+pub async fn agent_queue_preview(
+    root: String,
+    running: Vec<String>,
+) -> Result<QueuePreview, String> {
     blocking(move || {
-        let state = tasks::load(&root);
         let live: HashSet<String> = running.into_iter().collect();
-        let input = sched_input(&state, &live, false);
-        let mut phases = HashMap::new();
-        for id in &input.queue {
-            if let Some(m) = input.tasks.get(id).map(|t| &t.meta)
-                && let Some(phase) = m.phase
-            {
-                phases.insert(
-                    id.clone(),
-                    PhaseOut {
-                        phase,
-                        after: m.depends.clone(),
-                    },
-                );
-            }
-        }
-        PreviewOut {
-            order: input.queue.clone(),
-            waiting: schedule(&input).waiting,
-            groups: preview_groups(&input, 6),
-            phases,
-        }
+        queue_preview(&tasks::load(&root), &live)
     })
     .await
 }
