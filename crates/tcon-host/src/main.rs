@@ -102,6 +102,12 @@ fn main() {
     })
     .unwrap_or_else(|e| fail(&e));
 
+    // The `tcon` command and MCP server reach the agents through this socket.
+    #[cfg(unix)]
+    if let Some(dir) = tcon_core::tools::ipc::run_dir() {
+        st.serve_tools(&dir);
+    }
+
     let rt = tokio::runtime::Runtime::new().unwrap_or_else(|e| fail(&e.to_string()));
     rt.block_on(async move {
         let s = st.clone();

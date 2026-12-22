@@ -337,6 +337,30 @@ mod socket {
     }
 
     #[test]
+    fn the_app_takes_over_a_host_and_nobody_removes_anothers_socket() {
+        let dir = run_dir();
+        let by = |name: &'static str| -> ipc::Handler { Arc::new(move |_, _| Ok(json!(name))) };
+        let ask = || match ipc::call(&dir, "queue_get", &json!({"root": "/x"})) {
+            Ok(v) => v.as_str().unwrap_or("").to_string(),
+            Err(_) => String::new(),
+        };
+        let host = ipc::Endpoint::new(&dir, ipc::Owner::Host, by("host"));
+        assert_eq!(ask(), "host");
+        let app = ipc::Endpoint::new(&dir, ipc::Owner::App, by("app"));
+        assert_eq!(ask(), "app");
+        assert!(!host.ensure(), "a host never takes a live app's socket");
+        // A second app instance takes over and quits: the first one serves again.
+        drop(ipc::Endpoint::new(&dir, ipc::Owner::App, by("app2")));
+        assert!(app.ensure());
+        assert_eq!(ask(), "app");
+        drop(app);
+        assert!(host.ensure());
+        assert_eq!(ask(), "host");
+        drop(host);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn socket_checks_the_token_and_the_allowlist() {
         let dir = run_dir();
         let handler: ipc::Handler = Arc::new(|tool, args| Ok(json!({"tool": tool, "args": args})));

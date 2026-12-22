@@ -134,6 +134,16 @@ terminal for Claude's limit message. On a hit the task becomes `limited`, the qu
 live terminal, or resumes the session, sets `running`, sends `agent.resumed` and unpauses the
 queue if the limit paused it. Not on the host yet: usage reserve and switching accounts.
 
+**Dead agents.** Every sweep (30 s) and on start, a `running` or `blocked` card, whoever started
+it, becomes `interrupted` when no process on the machine has its session id on the command line
+and its transcript (which must exist on this machine) has been quiet for 5 minutes. With
+`resumeInterrupted: auto` the host resumes what it just found dead. While a desktop app runs,
+the app does this for itself.
+
+**`tcon` socket.** The host serves `~/.tcon/run/tcon.sock` while no desktop app does, so the
+`tcon` command and MCP server can start, stop, resume and queue agents
+(`docs/agent-interface.md`).
+
 **Restart.** On start the host adopts live agent sessions, marks vanished ones `interrupted`,
 and, with the board setting `resumeInterrupted: auto`, resumes the ones that have a Claude
 session (once per host run; with `ask` it sends `agent.interrupted` and leaves them).

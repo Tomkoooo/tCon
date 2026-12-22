@@ -727,9 +727,9 @@ async fn restart_adopts_live_agents_and_resumes_interrupted_ones() {
         json!({ "root": r, "settings": settings }),
     )
     .await;
-    assert_eq!(e.st.restore(&r), vec!["T-2".to_string()]);
+    assert_eq!(e.st.restore(&r, None), vec!["T-2".to_string()]);
     assert!(e.st.runner.alive("tcon-demo-T-2"));
-    assert!(e.st.restore(&r).is_empty(), "tried once per run");
+    assert!(e.st.restore(&r, None).is_empty(), "tried once per run");
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
@@ -980,4 +980,61 @@ async fn project_model_and_account_switch_reach_the_claude_command() {
     let _ = std::process::Command::new("tmux")
         .args(["-L", &socket, "kill-server"])
         .output();
+}
+
+/// The `tcon` socket on a host: agent tools work without the desktop app, and cards whose
+/// session no process runs become `interrupted`.
+#[cfg(unix)]
+#[tokio::test]
+async fn host_socket_resumes_agents_and_reconciles_dead_ones() {
+    if !has_tmux() {
+        eprintln!("skipped: tmux is not installed");
+        return;
+    }
+    use tcon_core::tools::ipc;
+    let socket = format!("tcon-test-{}", uuid::Uuid::new_v4().simple());
+    let mut e = env("", Some(socket.clone()));
+    let claude = fake_claude(&e.dir);
+    Arc::get_mut(&mut e.st).unwrap().runner.claude = claude;
+    let r = e.proj.clone();
+    rpc(
+        &e.st,
+        "task_create",
+        json!({ "root": r, "title": "x", "status": "todo" }),
+    )
+    .await;
+    let sid = uuid::Uuid::new_v4().to_string();
+    rpc(
+        &e.st,
+        "task_update",
+        json!({ "root": r, "id": "T-1", "patch": { "agent": "running", "session": sid } }),
+    )
+    .await;
+
+    // No transcript on this machine: the card may belong to another one.
+    assert!(e.st.reconcile(&r).is_empty());
+    let dir = e.st.runner.home.join(".claude/projects/p");
+    std::fs::create_dir_all(&dir).unwrap();
+    let transcript = std::fs::File::create(dir.join(format!("{sid}.jsonl"))).unwrap();
+    assert!(e.st.reconcile(&r).is_empty(), "written just now");
+    transcript
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
+    assert_eq!(e.st.reconcile(&r), ["T-1"]);
+
+    // Unix socket paths are short: not inside the (deep) test folder.
+    let run = std::path::PathBuf::from(format!("/tmp/{}", &socket[..24]));
+    e.st.serve_tools(&run);
+    let args = json!({ "root": r, "id": "T-1" });
+    let call = move |run: std::path::PathBuf| {
+        tokio::task::spawn_blocking(move || ipc::call(&run, "agent_resume", &args))
+    };
+    let Ok(out) = call(run.clone()).await.unwrap() else {
+        panic!("agent_resume over the socket failed");
+    };
+    assert_eq!(out["agent"], "running");
+    let _ = std::process::Command::new("tmux")
+        .args(["-L", &socket, "kill-server"])
+        .output();
+    let _ = std::fs::remove_dir_all(&run);
 }

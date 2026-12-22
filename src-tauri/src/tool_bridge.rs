@@ -22,8 +22,12 @@ static PENDING: Mutex<Option<HashMap<String, Sender<Reply>>>> = Mutex::new(None)
 /// How long a live tool may take (an agent starting included).
 const LIVE_TIMEOUT: Duration = Duration::from_secs(100);
 
+/// How often the app takes the socket back if the process that had it is gone.
+#[cfg(unix)]
+const KEEP_EVERY: Duration = Duration::from_secs(20);
+
 /// Keeps the socket open for the app's lifetime.
-pub struct SocketGuard(#[allow(dead_code)] Option<Box<dyn std::any::Any + Send + Sync>>);
+pub struct SocketGuard(#[allow(dead_code)] Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>);
 
 /// Start the socket (Unix only; Windows gets it with the named-pipe work in T-65).
 pub fn start(app: tauri::AppHandle) -> SocketGuard {
@@ -43,13 +47,16 @@ pub fn start(app: tauri::AppHandle) -> SocketGuard {
             tools::audit("socket", name, &args, res.as_ref().err());
             res
         });
-        match ipc::serve(&dir, handler) {
-            Ok(s) => SocketGuard(Some(Box::new(SendSync(s)))),
-            Err(e) => {
-                eprintln!("tcon socket: {e}");
-                SocketGuard(None)
+        let endpoint = std::sync::Arc::new(ipc::Endpoint::new(&dir, ipc::Owner::App, handler));
+        let kept = std::sync::Arc::downgrade(&endpoint);
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(KEEP_EVERY);
+                let Some(e) = kept.upgrade() else { return };
+                e.ensure();
             }
-        }
+        });
+        SocketGuard(Some(endpoint))
     }
     #[cfg(not(unix))]
     {
@@ -57,12 +64,6 @@ pub fn start(app: tauri::AppHandle) -> SocketGuard {
         SocketGuard(None)
     }
 }
-
-#[cfg(unix)]
-struct SendSync<T>(#[allow(dead_code)] T);
-// The server only holds paths; dropping it removes the files.
-#[cfg(unix)]
-unsafe impl<T> Sync for SendSync<T> {}
 
 #[cfg(unix)]
 fn live(sink: &crate::events::Sink, name: &str, args: &Value) -> Result<Value, ToolError> {

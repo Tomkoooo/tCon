@@ -347,6 +347,7 @@ pub fn run() {
                 plans::plan_save,
                 plans::plan_delete,
                 tasks::tasks_load,
+                tasks::tasks_reconcile,
                 tasks::tasks_init,
                 tasks::task_create,
                 tasks::task_update,

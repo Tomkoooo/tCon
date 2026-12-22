@@ -7,6 +7,11 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.
+- On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
+
 ## [0.4.0-alpha.3] - 2026-11-29
 
 ### Changed

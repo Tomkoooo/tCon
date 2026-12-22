@@ -1178,6 +1178,23 @@ async function reapDeadAgents(root: string) {
   if (changed) void pumpQueue(root);
 }
 
+/** How often open projects are checked for agents that no process runs any more. */
+const RECONCILE_MS = 60_000;
+
+/** Ask the backend to mark dead agents `interrupted`, on every open project (also those whose
+ *  board wasn't viewed yet). Loading a changed board then resumes or asks ([offerResume]). */
+async function reconcileAgents() {
+  const ws = useWorkspace.getState();
+  if (!ws.loaded) return;
+  for (const project of Object.values(ws.projects)) {
+    const root = trim(project.rootPath);
+    const tasks = useTasks.getState().boards[root]?.state?.tasks ?? [];
+    const live = tasks.filter((t) => livePane(t)).map((t) => t.id);
+    const changed = await tasksApi.reconcile(root, live).catch(() => []);
+    if (changed.length) await useTasks.getState().load(root);
+  }
+}
+
 /** Interrupted agents found on a board: resume them, or ask (once per app run). */
 const askedResume = new Set<string>();
 function offerResume(root: string, state: BoardState) {
@@ -1354,6 +1371,8 @@ export function installAgentRuntime(): () => void {
   const offNet = installNetworkWatch();
   const offBack = onBackOnline(() => void onNetworkBack());
   void checkOnline();
+  const firstReconcile = window.setTimeout(() => void reconcileAgents(), 5000);
+  const reconciler = window.setInterval(() => void reconcileAgents(), RECONCILE_MS);
 
   const offLoad = onBoardLoaded((root, prev, next) => {
     // Never on the first load of a board.
@@ -1442,5 +1461,7 @@ export function installAgentRuntime(): () => void {
     offAcct();
     void offLimit.then((f) => f());
     window.clearTimeout(timer);
+    window.clearTimeout(firstReconcile);
+    window.clearInterval(reconciler);
   };
 }

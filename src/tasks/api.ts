@@ -90,6 +90,8 @@ export const tasksApi = {
   planSave: (root: string, id: string, json: string, markdown?: string) =>
     invoke<void>("plan_save", { root, id, json, markdown: markdown ?? null }),
   load: (root: string) => invoke<BoardState>("tasks_load", { root }),
+  /** mark agents no process runs any more `interrupted`; `live` = task ids with an open pane */
+  reconcile: (root: string, live: string[]) => invoke<string[]>("tasks_reconcile", { root, live }),
   init: (root: string) => invoke<BoardState>("tasks_init", { root }),
   create: (root: string, title: string, description: string, status: string) =>
     invoke<Task>("task_create", { root, title, description, status }),

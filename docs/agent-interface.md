@@ -25,20 +25,24 @@ tcon plan T-20 T-21 T-22               tcon agent status        tcon tools
   opening a window. Run it again after moving the app.
 - Human output by default, `--json` for agents. `--root PATH` picks the project; otherwise it
   is the folder above the current directory with `.tcon/` (or the git top level).
-- Exit codes: 0 ok, 1 the tool failed, 2 bad usage, 3 the tool needs the tCon app.
+- Exit codes: 0 ok, 1 the tool failed, 2 bad usage, 3 the tool needs the tCon app (or `tcon-host`).
 
 ## Where a call runs
 
 | Mode | Tools | App closed |
 | --- | --- | --- |
 | `file` | `tasks_*`, `queue_get`, `plan_get`, `agent_status`, `board_settings_*`, `worktrees_*` | works on the `.tcon/` files; the app's watcher updates the board live |
-| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3 ("start tCon") |
+| `app` | `queue_add\|remove\|reorder\|pause\|resume\|stop_after_current`, `plan_create`, `plan_approve`, `agent_start\|stop\|resume`, `skill_*` | fails with exit code 3, unless `tcon-host` runs (below) |
 
 While the app is open, **every** call goes through its socket (`~/.tcon/run/tcon.sock`), so the
 app stays the single owner of the queue and the agent terminals. Live tools are forwarded to the
 window and run the same functions as the buttons (`src/tasks/toolBridge.ts`); they need the
-project to be open in tCon. Headless hosts (`tcon-host`) have their own API (`docs/host-api.md`)
-with the same task and agent operations.
+project to be open in tCon.
+
+`tcon-host` serves the same socket while no app does (the app takes it over when it starts), so
+`agent_start|stop|resume` and `queue_*` work on a headless machine, for projects in its work
+folder. `plan_create`, `plan_approve` and `skill_*` need the app. Its HTTP API
+(`docs/host-api.md`) has the same task and agent operations.
 
 ## Security
 
@@ -114,6 +118,7 @@ that is missing from this file or from the skill (`src-tauri/resources/tcon-task
 | Command | Registry tool, or why not |
 | --- | --- |
 | `tasks_load` | `tasks_list` |
+| `tasks_reconcile` | UI only: runs by itself every minute; agents see `agent: interrupted` in the task file |
 | `tasks_init` | UI only: files appear when the first task is created (`tasks_create` creates the board) |
 | `task_create` | `tasks_create` |
 | `task_update` | `tasks_update` |
