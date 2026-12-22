@@ -32,7 +32,7 @@ import { useTheming } from "../theming/store";
 import { create } from "zustand";
 import { planPrompt, resumePrompt, SCHEDULED_NOTE, workPrompt } from "./prompts";
 import { enforceWindow, scheduleOf } from "./scheduled";
-import { taskStreamKey } from "./landingLogic";
+import { pendingCount, taskStreamKey } from "./landingLogic";
 import { checkBudget, effectiveReserve, effectiveResume, resumeDelay, type UsageReserve } from "../usageBudget";
 import { formatReset, type UsageWindow } from "../accountRotation";
 import { STUCK, unblockStep, type UnblockMemo } from "./unblock";
@@ -794,7 +794,7 @@ export const boardRoots = () =>
 const hadWork = new Set<string>();
 function checkDrained(root: string, state: BoardState) {
   const busy = busyCount(state);
-  const waiting = queueOrder(state).length;
+  const waiting = pendingCount(state.tasks);
   const name = projectForRoot(root)?.name ?? root;
   if (stopping.has(root) && busy === 0) {
     stopping.delete(root);
@@ -802,8 +802,9 @@ function checkDrained(root: string, state: BoardState) {
     useTasks.getState().setNotice(`${name}: ${text}. Resume it from the board header.`);
     void notifyTask("queueStopped", `${name} · ${text}`, "The running agents have finished.", { root });
   }
-  if (busy > 0 || waiting > 0) hadWork.add(root);
-  else if (hadWork.delete(root) && !state.board.settings.paused) {
+  // Only cards that had to wait make a queue: one agent on its own is not one.
+  if (waiting > 0) hadWork.add(root);
+  else if (busy === 0 && hadWork.delete(root) && !state.board.settings.paused) {
     void notifyTask("queueDrained", `${name} · run queue finished`, "Every queued task has been worked on.", { root });
   }
 }
