@@ -188,6 +188,8 @@
 .tkb-col-drop { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 6%, var(--editor-bg, var(--bg))); }
 .tkb-col-header { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-2) 0 var(--sp-3); }
 .tkb-col-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tkb-col-note, .tkb-card-stage { font-size: var(--fs-xs); color: var(--fg-dim); line-height: 1.4; }
+.tkb-col-note { flex: none; padding: 0 var(--sp-3) var(--sp-2); }
 .tkb-col-count { font-size: var(--fs-s); color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .tkb-cards { flex: 1; min-height: 40px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
 .tkb-col-empty {

@@ -7,6 +7,24 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- You can follow the review: the top of the Review column and each card there say what happens next (which tasks
+  the review waits for, in review, waiting for fixes, waiting for merge, or which review card holds it). Agents
+  read the same with `tcon review status`.
+- A button on a board card opens the chat of its running or review agent. When a card says it is working but has
+  no terminal here, the card's details say where it runs, or offer Resume.
+
+### Changed
+
+- Automatic review and Start review now do one final review, once no task is queued or being worked on, instead
+  of one per batch of finished tasks. Its card is titled "Final review" and sits at the top of In Progress.
+
+### Fixed
+
+- A review card whose pull request is open now reads "Waiting for merge", not "Waiting for fixes".
+- The desktop app no longer starts its own review on a project that lives on a host.
+
 ### Security
 
 - Updated a bundled JSON library with three known vulnerabilities (serde_json 1.0.157).

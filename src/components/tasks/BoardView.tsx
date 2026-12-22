@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Project } from "../../types";
 import { useBoard, useTasks } from "../../tasks/store";
-import { livePane, startAgent } from "../../tasks/agent";
+import { hasAgentChat, livePane, openAgentChat, startAgent } from "../../tasks/agent";
+import { isReviewCard, reviewStage, reviewSummary } from "../../tasks/reviewSelect";
 import type { Task } from "../../tasks/types";
 import { useContextMenu } from "../ContextMenu";
 import { boardMenuItems, taskMenuItems } from "./TasksView";
@@ -361,6 +362,9 @@ export function BoardView({ project }: { project: Project }) {
                     <Icon name="plus" size={14} />
                   </button>
                 </div>
+                {col.id === "review" && state && reviewSummary(state) && (
+                  <div className="tkb-col-note">{reviewSummary(state)}</div>
+                )}
                 <div className="tkb-cards">
                   {adding === col.id && (
                     <InlineAdd
@@ -385,6 +389,8 @@ export function BoardView({ project }: { project: Project }) {
                       <Card
                         key={id}
                         task={t}
+                        root={root}
+                        stage={reviewStage(state, t)}
                         selected={selected === id}
                         multi={picked.has(id)}
                         dragging={draggingId === id}
@@ -487,6 +493,9 @@ export function BoardView({ project }: { project: Project }) {
 
 function Card(props: {
   task: Task;
+  root: string;
+  /** What the review process is doing with this card, "" when nothing. */
+  stage: string;
   selected: boolean;
   multi: boolean;
   dragging: boolean;
@@ -524,6 +533,7 @@ function Card(props: {
         <AgentChip task={task} />
       </div>
       <div className="tkb-card-title">{task.title || "Untitled"}</div>
+      {props.stage && <div className="tkb-card-stage">{props.stage}</div>}
       {(task.labels.length > 0 || hasNotes || task.commits.length > 0) && (
         <div className="tkb-card-meta">
           <Labels labels={task.labels} />
@@ -545,6 +555,19 @@ function Card(props: {
         {relTime(task.updated || task.created)}
         <span className="sb-spacer" />
         <PhaseChip task={task} />
+        {(isReviewCard(task) || task.agent === "running") && (livePane(task) || hasAgentChat(task)) && (
+          <button
+            className="sb-icon-btn"
+            title="Open the agent's chat"
+            aria-label={`Open the chat of ${task.id}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              openAgentChat(props.root, task.id);
+            }}
+          >
+            <Icon name="terminal" size={12} />
+          </button>
+        )}
       </div>
     </div>
   );

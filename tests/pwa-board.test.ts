@@ -113,11 +113,14 @@ test("counts and needs-you", () => {
 });
 
 test("agent labels and which actions apply", () => {
-  assert.equal(agentLabel("blocked").label, "Needs you");
-  assert.equal(agentLabel("idle").label, "");
-  assert.equal(agentLabel("limited").label, "Usage limit");
-  assert.ok(agentLabel("failed").title.length > 0);
-  assert.ok(agentLabel("running").busy);
+  assert.equal(agentLabel({ agent: "blocked", extra: [] }).label, "Needs you");
+  assert.equal(agentLabel({ agent: "idle", extra: [] }).label, "");
+  assert.equal(agentLabel({ agent: "limited", extra: [] }).label, "Usage limit");
+  assert.ok(agentLabel({ agent: "failed", extra: [] }).title.length > 0);
+  assert.ok(agentLabel({ agent: "running", extra: [] }).busy);
+  // Waiting with a pull request is waiting for the merge, not for fixes.
+  assert.equal(agentLabel({ agent: "waiting", extra: [] }).label, "Waiting for fixes");
+  assert.equal(agentLabel({ agent: "waiting", extra: [["pr", "https://x/pull/1"]] }).label, "Waiting for merge");
   assert.ok(canStop(mk("T-1", { agent: "running" })));
   assert.ok(!canStop(mk("T-1")));
   assert.ok(canStart(mk("T-1")));

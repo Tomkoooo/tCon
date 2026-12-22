@@ -20,7 +20,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function AgentBadge({ task }: { task: Task }) {
-  const a = agentLabel(task.agent);
+  const a = agentLabel(task);
   if (!a.label) return null;
   return (
     <span className={`badge tone-${a.tone}${a.busy ? " busy" : ""}`} title={a.title}>

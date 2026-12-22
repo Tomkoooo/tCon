@@ -24,6 +24,7 @@ pub mod prompt;
 pub mod pump;
 pub mod restore;
 pub mod review;
+pub mod review_stage;
 pub mod schedule;
 pub mod ship;
 pub mod usage;

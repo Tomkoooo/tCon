@@ -1,6 +1,6 @@
 // Pure helpers of the mobile board: grouping, sorting, counts and agent labels.
 // No React, no Tauri: unit-tested in tests/pwa-board.test.ts.
-import { agentWords, type AgentTone } from "../tasks/agentStatus.ts";
+import { cardWords, type AgentTone } from "../tasks/agentStatus.ts";
 import type { BoardState, Task } from "../tasks/types";
 
 export const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3, none: 4 };
@@ -78,7 +78,7 @@ export interface AgentLabel {
 
 /** Badge for a card's `agent:` field (the host has no terminal status, only the file). Same words as
  *  the desktop board: src/tasks/agentStatus.ts. */
-export const agentLabel = (agent: string): AgentLabel => agentWords(agent);
+export const agentLabel = (task: Pick<Task, "agent" | "extra">): AgentLabel => cardWords(task);
 
 /** An agent process may be alive: Stop makes sense. */
 export const canStop = (t: Task) => ["running", "planning", "blocked", "queued"].includes(t.agent);

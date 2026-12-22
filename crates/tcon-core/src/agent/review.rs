@@ -84,13 +84,13 @@ pub fn parse_review_info(t: &Task) -> ReviewInfo {
 }
 
 #[derive(Default, Clone, Copy)]
-struct Hist {
-    cards: usize,
-    verified: bool,
+pub(crate) struct Hist {
+    pub cards: usize,
+    pub verified: bool,
     open: bool,
 }
 
-fn review_history(state: &BoardState) -> HashMap<String, Hist> {
+pub(crate) fn review_history(state: &BoardState) -> HashMap<String, Hist> {
     let mut out: HashMap<String, Hist> = HashMap::new();
     for card in state.tasks.iter().filter(|t| is_review_card(t)) {
         for id in parse_review_info(card).tasks {
@@ -163,6 +163,24 @@ pub fn open_review_card(state: &BoardState) -> bool {
         .tasks
         .iter()
         .any(|t| is_review_card(t) && t.status != "done" && t.agent != "failed")
+}
+
+const PENDING: [&str; 4] = ["queued", "running", "interrupted", "limited"];
+
+/// Tasks the one final review waits for: queued or being worked on. Blocked, failed and idle
+/// cards don't hold it back, nor do queued cards that only run in the board's time window.
+pub fn review_waits_for(state: &BoardState) -> Vec<String> {
+    state
+        .tasks
+        .iter()
+        .filter(|t| {
+            !is_review_card(t)
+                && t.status != "done"
+                && PENDING.contains(&t.agent.as_str())
+                && !(t.agent == "queued" && !t.schedule().is_empty())
+        })
+        .map(|t| t.id.clone())
+        .collect()
 }
 
 // ---------------- prompts ----------------
@@ -291,6 +309,8 @@ pub fn start_review(
     ops: &dyn ReviewOps,
     stamp: &str,
     sink: &dyn EventSink,
+    // The automatic one, started when the last task finished.
+    final_review: bool,
 ) -> Result<String, String> {
     let state = tasks::load(root);
     let picked: Vec<&Task> = ids
@@ -356,7 +376,11 @@ pub fn start_review(
     }
     let card = tasks::create(
         root,
-        &format!("Review: integrate {id_list}"),
+        &if final_review {
+            format!("Final review: {id_list}")
+        } else {
+            format!("Review: integrate {id_list}")
+        },
         &lines.join("\n"),
         "in-progress",
     )?;
@@ -371,6 +395,8 @@ pub fn start_review(
             ..Default::default()
         },
     )?;
+    // Top of In Progress, where the running review is looked for.
+    tasks::move_task(root, &card.id, "in-progress", 0)?;
     for t in &picked {
         let _ = tasks::update(
             root,
@@ -676,6 +702,11 @@ impl ReviewDriver {
             end_run_if_done(root, &state);
             return rep;
         }
+        // One final review: nothing starts while tasks are still queued or being worked on.
+        if !review_waits_for(&state).is_empty() {
+            self.seen.lock().remove(root);
+            return rep;
+        }
         let since = {
             let mut seen = self.seen.lock();
             let e = seen
@@ -688,7 +719,7 @@ impl ReviewDriver {
         };
         if now_ms - since >= AUTO_DELAY_MS {
             self.seen.lock().remove(root);
-            if let Ok(card) = start_review(root, &ids, ops, stamp, sink) {
+            if let Ok(card) = start_review(root, &ids, ops, stamp, sink, true) {
                 rep.started = Some(card);
             }
         }
@@ -841,8 +872,15 @@ mod tests {
         let a = finished_task(&root, "a");
         let b = finished_task(&root, "b");
         let ops = Fake::new();
-        let card =
-            start_review(&root, &[a.clone(), b.clone()], &ops, "20260101", &NullSink).unwrap();
+        let card = start_review(
+            &root,
+            &[a.clone(), b.clone()],
+            &ops,
+            "20260101",
+            &NullSink,
+            false,
+        )
+        .unwrap();
         assert_eq!(ops.calls.lock()[0], format!("prepare tcon/{a}+tcon/{b}"));
         let c = task_of(&root, &card).unwrap();
         assert!(is_review_card(&c));
@@ -850,7 +888,7 @@ mod tests {
         assert_eq!(parse_review_info(&c).tasks, vec![a.clone(), b]);
         // Tasks of an open card are not offered again.
         assert!(review_candidates(&tasks::load(&root), false).is_empty());
-        assert!(start_review(&root, &[], &ops, "x", &NullSink).is_err());
+        assert!(start_review(&root, &[], &ops, "x", &NullSink, false).is_err());
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -859,7 +897,8 @@ mod tests {
         let root = project();
         let a = finished_task(&root, "a");
         let ops = Fake::new();
-        let card = start_review(&root, std::slice::from_ref(&a), &ops, "1", &NullSink).unwrap();
+        let card =
+            start_review(&root, std::slice::from_ref(&a), &ops, "1", &NullSink, false).unwrap();
         // Not verified yet.
         assert_eq!(land_review(&root, &card, &ops, &NullSink), Ok(false));
         let mut c = task_of(&root, &card).unwrap();
@@ -887,7 +926,15 @@ mod tests {
         let root2 = project();
         set_settings(&root2, |s| s.review_target = "push-main".into());
         let a2 = finished_task(&root2, "a");
-        let card2 = start_review(&root2, std::slice::from_ref(&a2), &ops, "2", &NullSink).unwrap();
+        let card2 = start_review(
+            &root2,
+            std::slice::from_ref(&a2),
+            &ops,
+            "2",
+            &NullSink,
+            false,
+        )
+        .unwrap();
         let mut l = task_of(&root2, &card2).unwrap().labels;
         l.push(VERIFIED_LABEL.into());
         tasks::update(
@@ -938,6 +985,42 @@ mod tests {
         assert_eq!(
             d.tick(&root, &ops, &NullSink, 99_000_000, "2").started,
             None
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_final_review_waits_for_work_in_progress() {
+        let root = project();
+        set_settings(&root, |s| s.review_mode = "auto".into());
+        finished_task(&root, "a");
+        let b = tasks::create(&root, "b", "", "in-progress").unwrap().id;
+        let agent = |v: &str| {
+            let patch = TaskPatch {
+                agent: Some(v.into()),
+                ..Default::default()
+            };
+            tasks::update(&root, &b, patch).unwrap();
+        };
+        let (ops, d) = (Fake::new(), ReviewDriver::default());
+        for busy in ["queued", "running", "limited"] {
+            agent(busy);
+            assert_eq!(d.tick(&root, &ops, &NullSink, 0, "1").started, None);
+            let late = d.tick(&root, &ops, &NullSink, 99_000, "1");
+            assert_eq!(late.started, None, "{busy}");
+        }
+        // A blocked card doesn't hold it back.
+        agent("blocked");
+        d.tick(&root, &ops, &NullSink, 100_000, "1");
+        let r = d.tick(&root, &ops, &NullSink, 100_000 + AUTO_DELAY_MS, "1");
+        let card = r.started.expect("started");
+        let state = tasks::load(&root);
+        assert_eq!(state.columns["in-progress"][0], card);
+        assert!(
+            task_of(&root, &card)
+                .unwrap()
+                .title
+                .starts_with("Final review: ")
         );
         let _ = fs::remove_dir_all(&root);
     }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { reviewStage } from "../tasks/reviewSelect.ts";
 import { Icon } from "../components/icons";
 import type { BoardState, Task } from "../tasks/types";
 import { PRIORITIES } from "../tasks/types";
@@ -216,6 +217,8 @@ export function Board({ root, col: initialCol }: { root: string; col?: string })
 }
 
 function TaskRow({ root, task }: { root: string; task: Task }) {
+  const state = usePwa((s) => s.boards[root]);
+  const stage = state ? reviewStage(state, task) : "";
   if (isPending(task)) {
     // created on this device, the host hasn't answered yet
     return (
@@ -235,6 +238,7 @@ function TaskRow({ root, task }: { root: string; task: Task }) {
           <span className="mono">{task.id}</span> <PriorityDot priority={task.priority} />
         </span>
         <strong className="title">{task.title}</strong>
+        {stage ? <span className="meta">{stage}</span> : null}
         {task.labels.length ? (
           <span className="labels">
             {task.labels.map((l) => (
@@ -342,6 +346,7 @@ export function Card({ root, id }: { root: string; id: string }) {
           <AgentBadge task={task} />
           {task.branch ? <span className="mono dim">{task.branch}</span> : null}
         </div>
+        {state && reviewStage(state, task) ? <p className="dim">{reviewStage(state, task)}</p> : null}
         {task.labels.length ? (
           <span className="labels">
             {task.labels.map((l) => (
