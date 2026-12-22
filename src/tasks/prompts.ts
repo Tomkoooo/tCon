@@ -63,6 +63,8 @@ export interface ReviewPromptInput {
   target: string;
   fixLabel: string;
   verifiedLabel: string;
+  /** `reviewClause` of a goal run */
+  goalClause?: string;
 }
 
 export function reviewPrompt(i: ReviewPromptInput): string {
@@ -75,7 +77,7 @@ export function reviewPrompt(i: ReviewPromptInput): string {
     You are the tCon review agent, card ${i.cardId}. Use the tcon-tasks skill: read ${proto(root, "review-agent.md")} and follow it.
     Tasks: ${list}. Integration worktree ${i.worktree} on ${i.branch} (from ${i.base}). ${conflictText}
     Card file (not in this worktree): ${root}/.tcon/tasks/${i.cardId}.md. Fix tasks get the label ${i.fixLabel}; verified result gets the label ${i.verifiedLabel}.
-    ${i.autoFix ? "tCon starts fix tasks automatically." : "The user starts fix tasks (they stay in Todo)."} A task may fail review ${i.rounds} times at most. Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
+    ${i.autoFix ? "tCon starts fix tasks automatically." : "The user starts fix tasks (they stay in Todo)."} A task may fail review ${i.rounds} times at most. Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push. ${i.goalClause ?? ""}
   `);
 }
 
@@ -106,11 +108,14 @@ export function shipPrompt(i: {
   base: string;
   /** "branch" or "push-main" */
   target: string;
+  /** `shipClause` of a goal run */
+  goalClause?: string;
+  mayMerge?: boolean;
 }): string {
   const root = trimRoot(i.root);
   return oneLine(`
     You are the tCon ship agent, card ${i.cardId}. Use the tcon-tasks skill: read ${proto(root, "ship-agent.md")} and follow it.
-    Worktree ${i.worktree} on ${i.branch} (from ${i.base}). Land via ${i.target === "push-main" ? "push to base" : "pull request"}; you never push.
+    Worktree ${i.worktree} on ${i.branch} (from ${i.base}). Land via ${i.target === "push-main" ? "push to base" : "pull request"}${i.mayMerge ? "" : "; you never push"}. ${i.goalClause ?? ""}
     Card file (not in this worktree): ${root}/.tcon/tasks/${i.cardId}.md.
   `);
 }

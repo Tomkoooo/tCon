@@ -2,6 +2,7 @@
 // they can be unit tested. The runtime lives in review.ts.
 import type { BoardState, Task } from "./types";
 import { taskStreamKey } from "./landingLogic.ts";
+import { isGoalRun, isLanded, mergeableByShip } from "./goalLogic.ts";
 
 export const REVIEW_LABEL = "review-agent";
 export const VERIFIED_LABEL = "verified";
@@ -90,7 +91,14 @@ export function reviewCapped(state: BoardState): Task[] {
 /** A review card that's still running, waiting for fixes, verified but not landed, or waiting
  *  for its pull request. Auto mode starts no second integration meanwhile. */
 export const openReviewCard = (state: BoardState) =>
-  state.tasks.some((t) => isReviewCard(t) && t.status !== "done" && t.agent !== "failed");
+  state.tasks.some(
+    (t) =>
+      isReviewCard(t) &&
+      t.status !== "done" &&
+      t.agent !== "failed" &&
+      // A goal run that may merge keeps integrating; its ship agent merges them all.
+      !mergeableByShip(t, state.board.settings),
+  );
 
 /** `reviewRound:` in a task file: how often the review agent sent it back. */
 export const reviewRound = (t: Pick<Task, "extra">) =>
@@ -102,11 +110,23 @@ const PENDING = ["queued", "running", "interrupted", "limited"];
 export const workPending = (state: BoardState) =>
   state.tasks.some((t) => !isReviewCard(t) && t.status !== "done" && PENDING.includes(t.agent));
 
+/** Whether a task still keeps the ship agent from starting. */
+function holdsShip(t: Task, state: BoardState): boolean {
+  const s = state.board.settings;
+  if (isReviewCard(t)) return false;
+  if (t.status === "in-progress") return true;
+  if (t.status === "review") {
+    if (!isGoalRun(s)) return true;
+    // Without a branch of its own there is nothing to land.
+    return !(isLanded(t) || mergeableByShip(t, s) || (t.agent === "done" && !isWorkBranch(t.branch)));
+  }
+  // Failed review too often: the run can't reach its goal without the user.
+  return t.status === "todo" && isGoalRun(s) && (t.agent === "blocked" || t.agent === "failed");
+}
+
 /** Every card reached its target: nothing in progress, in review or still being worked on. */
 export const shipReady = (state: BoardState) =>
-  !openReviewCard(state) &&
-  !workPending(state) &&
-  !state.tasks.some((t) => !isReviewCard(t) && (t.status === "in-progress" || t.status === "review"));
+  !openReviewCard(state) && !workPending(state) && !state.tasks.some((t) => holdsShip(t, state));
 
 /** `gh pr view --json state` output → "open" | "merged" | "closed" | null (unknown). */
 export function prState(raw: string): "open" | "merged" | "closed" | null {

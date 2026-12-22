@@ -2,6 +2,7 @@
 // task's project, with the active account's env. The task file is the shared state: Claude
 // updates status/agent/log per the tCon task protocol (.tcon/PROTOCOL.md = the tcon-tasks skill),
 // and the app mirrors the pane's live OSC status (working / needs you / done) onto the card.
+import { endGoalPatch } from "./goalLogic";
 import { projectModel } from "../claudeModel";
 import { agentWords } from "./agentStatus";
 import { api } from "../api";
@@ -843,9 +844,15 @@ const stopping = new Set<string>();
 /** Roots where "Start next only" may start exactly one agent despite the pause. */
 const oneShot = new Set<string>();
 
+/** A stop by the user: pause the queue and end a goal run (with what it allowed). */
+const stopPatch = (root: string) => ({
+  paused: true,
+  ...endGoalPatch(useTasks.getState().boards[root]?.state?.board.settings),
+});
+
 export async function stopAfterCurrent(root: string): Promise<void> {
   root = trim(root);
-  await useTasks.getState().saveSettings(root, { paused: true });
+  await useTasks.getState().saveSettings(root, stopPatch(root));
   const state = useTasks.getState().boards[root]?.state;
   if (state && busyCount(state) > 0) stopping.add(root);
   else useTasks.getState().setNotice(`Queue stopped${state ? ` — ${queueOrder(state).length} waiting` : ""}.`);
@@ -875,7 +882,7 @@ export async function startNextOnly(root: string): Promise<void> {
 /** Stop the queue and every running agent of the board now. */
 export async function stopAllNow(root: string): Promise<void> {
   root = trim(root);
-  await useTasks.getState().saveSettings(root, { paused: true });
+  await useTasks.getState().saveSettings(root, stopPatch(root));
   stopping.delete(root);
   const state = useTasks.getState().boards[root]?.state;
   for (const id of state ? runningIds(state) : []) await stopAgent(root, id, { pump: false });

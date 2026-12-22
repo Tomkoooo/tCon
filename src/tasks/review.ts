@@ -5,6 +5,7 @@
 // The pieces: tCon prepares the integration worktree (Rust: agent_worktree.rs), a Claude agent
 // verifies it and creates fix tasks, and tCon starts the fixes, wakes the agent when they arrive
 // and lands the verified result. The agent itself never pushes.
+import { endGoalPatch, goalDone, isGoalRun, outOfRounds, reviewClause } from "./goalLogic";
 import { tasksApi } from "./api";
 import { launchCustomAgent, livePane, projectForRoot, resumeAgent, enqueue } from "./agent";
 import { fixesBackPrompt, reviewPrompt } from "./prompts";
@@ -62,7 +63,7 @@ export function buildReviewPrompt(
   info: ReviewInfo,
   tasks: Task[],
   conflicts: [string, string][],
-  s: Pick<BoardSettings, "reviewAutoFix" | "reviewRun" | "reviewRounds" | "reviewTarget">,
+  s: BoardSettings,
 ): string {
   return reviewPrompt({
     cardId: card.id,
@@ -77,6 +78,7 @@ export function buildReviewPrompt(
     target: s.reviewTarget,
     fixLabel: FIX_LABEL,
     verifiedLabel: VERIFIED_LABEL,
+    goalClause: reviewClause(s),
   });
 }
 
@@ -181,7 +183,9 @@ export async function landReview(root: string, id: string): Promise<boolean> {
       .map((tid) => taskById(root, tid))
       .filter((t): t is Task => !!t && t.id !== id);
     if (target === "push-main") {
-      await finishTasks(root, sources, info, `Integrated and pushed by review agent ${id}`);
+      // A goal run keeps landed tasks in Review until its ship agent confirms the criteria.
+      const landed = isGoalRun(state.board.settings) ? id : "";
+      await finishTasks(root, sources, info, `Integrated and pushed by review agent ${id}`, landed);
       await useTasks
         .getState()
         .update(root, id, { status: "done", agent: "done", worktree: "", log: `Landed — ${msg}` });
@@ -216,10 +220,10 @@ export async function landReview(root: string, id: string): Promise<boolean> {
 
 /** Close the integrated tasks of a landed card: Done, worktrees removed. A stream's cards share
  *  one worktree and branch: it is removed once. Removal refuses unmerged branches. */
-async function finishTasks(root: string, tasks: Task[], info: ReviewInfo, log: string) {
+async function finishTasks(root: string, tasks: Task[], info: ReviewInfo, log: string, landed = "") {
   const removedBranches = new Set<string>();
   for (const t of tasks) {
-    await useTasks.getState().update(root, t.id, { status: "done", log });
+    await useTasks.getState().update(root, t.id, landed ? { landed, log } : { status: "done", log });
     if (/^tcon\//.test(t.branch) && !removedBranches.has(t.branch)) {
       removedBranches.add(t.branch);
       await removeTaskWorktree(root, taskById(root, t.id) ?? t);
@@ -266,6 +270,31 @@ async function wakeWaiting(root: string, state: BoardState) {
   }
 }
 
+const finishing = new Set<string>();
+
+/** The ship agent confirmed the goal: close the run's cards and end the run. */
+async function finishGoal(root: string) {
+  if (finishing.has(root)) return;
+  finishing.add(root);
+  try {
+    const state = useTasks.getState().boards[root]?.state;
+    const done = state && goalDone(state);
+    if (!state || !done) return;
+    for (const t of done.close) {
+      const log = `Goal met, confirmed by ship agent ${done.card.id}`;
+      await useTasks.getState().update(root, t.id, { status: "done", agent: "done", log });
+      // Refuses unmerged or dirty work, which then stays.
+      if (/^tcon\//.test(t.branch) && t.worktree) await removeTaskWorktree(root, t).catch(() => undefined);
+    }
+    await useTasks.getState().saveSettings(root, endGoalPatch(state.board.settings));
+    const name = projectForRoot(root)?.name ?? root;
+    note(`Goal met: ${done.close.map((t) => t.id).join(", ") || "no cards"} moved to Done.`);
+    void notifyTask("prMerged", `${name} · goal met`, `Confirmed by ship agent ${done.card.id}.`, { root });
+  } finally {
+    finishing.delete(root);
+  }
+}
+
 const autoTimers = new Map<string, number>();
 const warned = new Set<string>();
 
@@ -288,6 +317,14 @@ function queueFixes(root: string, prev: BoardState, next: BoardState) {
   if (!s.reviewAutoFix && !s.reviewRun) return;
   const runStarted = s.reviewRun && !prev.board.settings.reviewRun;
   const before = new Map(prev.tasks.map((t) => [t.id, t.status]));
+  // A goal run's ship agent gets `reviewRounds` tries; then it and its fix tasks wait for you.
+  const spent = outOfRounds(next);
+  if (spent && spent.agent !== "blocked")
+    void useTasks.getState().update(root, spent.id, {
+      agent: "blocked",
+      log: `Blocked — the goal is still not met after ${s.reviewRounds} rounds of fixes`,
+    });
+  const isOut = (t: Task) => !!spent?.depends.includes(t.id);
   const due = next.tasks.filter(
     (t) =>
       t.labels.includes(FIX_LABEL) &&
@@ -295,12 +332,15 @@ function queueFixes(root: string, prev: BoardState, next: BoardState) {
       (runStarted || before.get(t.id) !== "todo") &&
       (t.agent === "idle" || !t.agent),
   );
-  for (const t of due.filter((t) => reviewRound(t) >= s.reviewRounds))
+  const capped = (t: Task) => isOut(t) || reviewRound(t) >= s.reviewRounds;
+  for (const t of due.filter(capped))
     void useTasks.getState().update(root, t.id, {
       agent: "blocked",
-      log: `Blocked — failed review ${reviewRound(t)} times; start it by hand to try again`,
+      log: isOut(t)
+        ? "Blocked — the run used up its rounds of fixes"
+        : `Blocked — failed review ${reviewRound(t)} times; start it by hand to try again`,
     });
-  const ids = due.filter((t) => reviewRound(t) < s.reviewRounds).map((t) => t.id);
+  const ids = due.filter((t) => !capped(t)).map((t) => t.id);
   if (ids.length) void enqueue(root, ids);
 }
 
@@ -313,7 +353,9 @@ function driveReview(root: string, prev: BoardState | null | undefined, next: Bo
   if ((!prev && !s.reviewRun) || openReviewCard(next) || s.paused) return;
   warnCapped(root, next);
   if (!reviewCandidates(next, { auto: true }).length) {
-    if (s.reviewRun && !workPending(next)) void useTasks.getState().saveSettings(root, { reviewRun: false });
+    // A goal run only ends when the goal is met or the user stops it.
+    if (s.reviewRun && !isGoalRun(s) && !workPending(next))
+      void useTasks.getState().saveSettings(root, { reviewRun: false });
     return;
   }
   // A short pause so tasks finishing together share one integration; none for "Start review".
@@ -358,7 +400,8 @@ export function installReviewRuntime(): () => void {
       for (const t of next.tasks)
         if (landsHere(t) && isVerified(t) && !isPrOpen(t) && t.agent === "done" && t.status !== "done")
           void landReview(root, t.id);
-    } else if (s.shipRequested && !s.paused && shipReady(next)) void startShip(root);
+    } else if (goalDone(next)) void finishGoal(root);
+    else if (s.shipRequested && !s.paused && shipReady(next)) void startShip(root);
     else if (s.reviewMode === "auto" || s.reviewRun) driveReview(root, prev, next);
   };
   return () => {

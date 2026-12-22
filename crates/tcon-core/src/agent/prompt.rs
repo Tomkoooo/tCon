@@ -143,6 +143,8 @@ pub fn build_resume_prompt(id: &str, root: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::{goal, ship::build_ship_prompt};
+    use crate::tasks::BoardSettings;
     use serde::Deserialize;
 
     #[derive(Deserialize)]
@@ -165,7 +167,17 @@ mod tests {
         tasks: Vec<FTask>,
         root: String,
         wt: Option<Wt>,
+        goal: Option<FGoal>,
         expected: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct FGoal {
+        goal: String,
+        may_merge: bool,
+        may_deploy: bool,
+        checks: Vec<String>,
+        rounds: u32,
     }
 
     #[test]
@@ -222,6 +234,28 @@ mod tests {
                 "work" => build_prompt(&tasks[0], &c.root, wt.as_ref()),
                 "plan" => build_plan_prompt(&tasks, &c.root),
                 "resume" => build_resume_prompt(&tasks[0].id, &c.root),
+                "ship" => {
+                    let clause = c.goal.as_ref().map(|g| {
+                        let s = BoardSettings {
+                            run_goal: g.goal.clone(),
+                            run_may_merge: g.may_merge,
+                            run_may_deploy: g.may_deploy,
+                            review_rounds: g.rounds,
+                            ..Default::default()
+                        };
+                        goal::ship_clause(&s, &g.checks)
+                    });
+                    build_ship_prompt(
+                        "T-20",
+                        &c.root,
+                        "/wt/ship",
+                        "tcon/integration-1",
+                        "main",
+                        "push-main",
+                        clause.as_deref().unwrap_or(""),
+                        c.goal.is_some_and(|g| g.may_merge),
+                    )
+                }
                 k => panic!("unknown kind {k}"),
             };
             assert_eq!(got, c.expected, "fixture case {}", c.name);

@@ -240,6 +240,13 @@ pub fn update(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String> {
     update_locked(root, id, patch)
 }
 
+/// A card taken back out of Review hasn't landed any more.
+fn forget_landing(t: &mut Task) {
+    if !matches!(t.status.as_str(), "review" | "done") {
+        t.extra.retain(|(k, _)| k != "landed");
+    }
+}
+
 pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Task, String> {
     let mut t = read_task(root, id)?;
     if let Some(v) = patch.title {
@@ -308,6 +315,13 @@ pub(crate) fn update_locked(root: &str, id: &str, patch: TaskPatch) -> Result<Ta
             t.extra.push(("pr".into(), quote(v.trim())));
         }
     }
+    if let Some(v) = patch.landed {
+        t.extra.retain(|(k, _)| k != "landed");
+        if !v.trim().is_empty() {
+            t.extra.push(("landed".into(), quote(v.trim())));
+        }
+    }
+    forget_landing(&mut t);
     if let Some(keys) = patch.plan_keys {
         for (k, v) in keys
             .into_iter()
@@ -343,6 +357,7 @@ pub fn move_task(root: &str, id: &str, to_col: &str, index: usize) -> Result<Boa
                 .map(|c| c.title.clone())
                 .unwrap_or_default();
             t.status = to_col.to_string();
+            forget_landing(&mut t);
             t.updated = now_iso();
             t.sections = append_log(&t.sections, &log_line(&format!("Moved to {title}")));
             write_task(root, &t)?;

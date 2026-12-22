@@ -10,6 +10,7 @@ import { errText, useHostUi } from "./host";
 import { hostApi, type QueuePreview } from "./hostApi";
 import { busyAgents, moveInQueue, queueCandidates } from "./queueLogic";
 import { hrefs } from "./route";
+import { endGoalPatch, startGoalPatch, type Goal } from "../tasks/goalLogic";
 import { Header, Menu } from "./screens";
 import { usePwa } from "./store";
 import { AgentBadge, Empty, IconButton, Sheet, Skeleton } from "./ui";
@@ -49,6 +50,7 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
   const preview = usePreview(root, state);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [askGoal, setAskGoal] = useState(false);
   const s = state.board.settings;
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const order = queueOrder(state);
@@ -82,6 +84,13 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
         {s.paused ? "Stopped: no new agents start. " : ""}
         {agents.length}/{max} agents working · {order.length} waiting
       </p>
+      {s.runGoal ? (
+        <p className="dim" role="status">
+          Running until: {s.runGoal} · may {s.runMayMerge ? "" : "not "}merge and push, may{" "}
+          {s.runMayDeploy ? "" : "not "}
+          deploy. Stopping ends the run.
+        </p>
+      ) : null}
       <div className="actions">
         {s.paused ? (
           <>
@@ -98,11 +107,33 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
             </button>
           </>
         ) : (
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => save({ paused: true }))}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void run(() => save({ paused: true, ...endGoalPatch(s) }))}
+          >
             <Icon name="pause" size={16} /> Stop after current
           </button>
         )}
+        {s.runGoal ? null : (
+          <button type="button" className="btn" disabled={busy} onClick={() => setAskGoal(true)}>
+            Run to a goal…
+          </button>
+        )}
       </div>
+      {askGoal && (
+        <GoalSheet
+          onClose={() => setAskGoal(false)}
+          onStart={(g) => {
+            setAskGoal(false);
+            void run(async () => {
+              await save(startGoalPatch(g));
+              await hostApi.pump(root, false);
+            });
+          }}
+        />
+      )}
       <div className="stepper">
         <span className="grow">Agents at a time</span>
         <button
@@ -203,6 +234,36 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** End criteria for a run, as in the desktop's "Start queue" dialog. */
+function GoalSheet({ onClose, onStart }: { onClose(): void; onStart(g: Goal): void }) {
+  const [goal, setGoal] = useState("");
+  const [mayMerge, setMayMerge] = useState(false);
+  const [mayDeploy, setMayDeploy] = useState(false);
+  return (
+    <Sheet title="Run to a goal" onClose={onClose}>
+      <label className="lbl" htmlFor="goal">
+        Done when…
+      </label>
+      <textarea id="goal" maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)} />
+      <label className="check">
+        <input type="checkbox" checked={mayMerge} onChange={(e) => setMayMerge(e.target.checked)} /> May merge pull
+        requests and push
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={mayDeploy} onChange={(e) => setMayDeploy(e.target.checked)} /> May deploy
+      </label>
+      <button
+        type="button"
+        className="btn primary wide"
+        disabled={!goal.trim()}
+        onClick={() => onStart({ goal, mayMerge, mayDeploy })}
+      >
+        <Icon name="play" size={16} /> Start
+      </button>
+    </Sheet>
   );
 }
 

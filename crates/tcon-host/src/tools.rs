@@ -196,6 +196,9 @@ impl AppState {
             "queue_pause" | "queue_stop_after_current" | "queue_resume" => {
                 let mut settings = state.board.settings.clone();
                 settings.paused = name != "queue_resume";
+                if settings.paused {
+                    tcon_core::agent::goal::end_goal(&mut settings);
+                }
                 tasks::save_settings(&root, settings).map_err(ToolError::Failed)?;
                 self.pump(&root, false);
             }

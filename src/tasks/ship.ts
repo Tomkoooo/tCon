@@ -3,6 +3,7 @@
 import { tasksApi } from "./api";
 import { launchCustomAgent, projectForRoot } from "./agent";
 import { shipPrompt } from "./prompts";
+import { endGoalPatch, isGoalRun, shipClause } from "./goalLogic";
 import { taskById, useTasks } from "./store";
 import {
   REVIEW_LABEL,
@@ -25,12 +26,15 @@ export async function toggleReviewRun(root: string, state: BoardState) {
     note("Nothing to review: no finished Review card with its own tcon/ branch (or all hit the round limit).", true);
     return;
   }
-  await save().saveSettings(root, { reviewRun: on });
+  await save().saveSettings(root, on ? { reviewRun: on } : { reviewRun: on, ...endGoalPatch(state.board.settings) });
 }
 
 export async function toggleShip(root: string, state: BoardState) {
   const on = !state.board.settings.shipRequested;
-  await save().saveSettings(root, { shipRequested: on });
+  await save().saveSettings(
+    root,
+    on ? { shipRequested: on } : { shipRequested: on, ...endGoalPatch(state.board.settings) },
+  );
   if (on && !shipReady(state)) note("The ship agent starts once no card is in progress or in review.");
 }
 
@@ -41,7 +45,13 @@ export async function startShip(root: string): Promise<void> {
   if (starting.has(root) || !projectForRoot(root)) return;
   starting.add(root);
   try {
-    const target = save().boards[root]?.state?.board.settings.reviewTarget ?? "branch";
+    const state = save().boards[root]?.state;
+    const settings = state?.board.settings;
+    const target = settings?.reviewTarget ?? "branch";
+    const goal = settings && isGoalRun(settings) ? settings : null;
+    const checks = goal
+      ? state!.tasks.filter((t) => t.status === "review" && !t.labels.includes(REVIEW_LABEL)).map((t) => t.id)
+      : [];
     // One attempt per request.
     await save().saveSettings(root, { shipRequested: false });
     let info;
@@ -58,6 +68,7 @@ export async function startShip(root: string): Promise<void> {
       `Integration branch: ${info.branch}`,
       `Base: ${info.base}`,
       `Worktree: ${info.path}`,
+      ...(goal ? [`Checks: ${checks.join(", ")}`, `Goal: ${goal.runGoal.replace(/\s+/g, " ")}`] : []),
     ].join("\n");
     const card = await save().create(root, `Ship: verify ${info.base}`, body, "in-progress");
     if (!card) return;
@@ -67,6 +78,7 @@ export async function startShip(root: string): Promise<void> {
       branch: info.branch,
       priority: "high",
     });
+    if (goal) await save().saveSettings(root, { runGoalCard: card.id });
     const prompt = shipPrompt({
       cardId: card.id,
       root,
@@ -74,6 +86,8 @@ export async function startShip(root: string): Promise<void> {
       branch: info.branch,
       base: info.base,
       target,
+      goalClause: goal ? shipClause(goal, checks) : "",
+      mayMerge: !!goal?.runMayMerge,
     });
     const fresh = taskById(root, card.id) ?? card;
     if (!(await launchCustomAgent(root, fresh, info.path, prompt, "Ship agent started")))

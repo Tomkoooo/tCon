@@ -3,6 +3,7 @@
 //! Mirrors `src/tasks/ship.ts`.
 use serde_json::json;
 
+use super::goal;
 use super::prompt::{one_line, proto, trim_root};
 use super::pump::EventSink;
 use super::review::{
@@ -25,17 +26,34 @@ pub fn review_round(t: &Task) -> u32 {
 pub fn queue_fixes(root: &str, state: &BoardState, me: &str) -> Vec<String> {
     let limit = state.board.settings.review_rounds;
     let mut queued = vec![];
+    // A goal run's ship agent gets `reviewRounds` tries; then it and its fix tasks wait for you.
+    let spent = goal::out_of_rounds(state);
+    if let Some(card) = spent
+        && card.agent != "blocked"
+    {
+        let patch = TaskPatch {
+            agent: Some("blocked".into()),
+            log: Some(format!(
+                "Blocked — the goal is still not met after {limit} rounds of fixes"
+            )),
+            ..Default::default()
+        };
+        let _ = tasks::update(root, &card.id, patch);
+    }
     for t in state.tasks.iter().filter(|t| {
         t.labels.iter().any(|l| l == FIX_LABEL)
             && t.status == "todo"
             && (t.agent == "idle" || t.agent.is_empty())
     }) {
         let round = review_round(t);
-        let capped = round >= limit;
+        let out = spent.is_some_and(|c| c.depends.contains(&t.id));
+        let capped = out || round >= limit;
         let patch = TaskPatch {
             agent: Some(if capped { "blocked" } else { "queued" }.into()),
             runner: Some(me.to_string()),
-            log: Some(if capped {
+            log: Some(if out {
+                "Blocked — the run used up its rounds of fixes".into()
+            } else if capped {
                 format!("Blocked — failed review {round} times; start it by hand to try again")
             } else {
                 "Queued by the review agent's auto-fix".into()
@@ -68,7 +86,7 @@ pub fn ship_ready(state: &BoardState) -> bool {
         && !state
             .tasks
             .iter()
-            .any(|t| !is_review_card(t) && matches!(t.status.as_str(), "in-progress" | "review"))
+            .any(|t| goal::holds_ship(t, &state.board.settings))
 }
 
 fn change_settings(root: &str, f: impl FnOnce(&mut tasks::BoardSettings) -> bool) {
@@ -79,8 +97,10 @@ fn change_settings(root: &str, f: impl FnOnce(&mut tasks::BoardSettings) -> bool
 }
 
 /// Called with no open review card and no candidates: the run is over unless work is on its way.
+/// A goal run only ends when the goal is met or the user stops it.
 pub fn end_run_if_done(root: &str, state: &BoardState) {
-    if state.board.settings.review_run && !work_pending(state) {
+    let s = &state.board.settings;
+    if s.review_run && !goal::is_goal_run(s) && !work_pending(state) {
         change_settings(root, |s| {
             s.review_run = false;
             true
@@ -97,6 +117,7 @@ pub fn request_ship_after_review(root: &str) {
 }
 
 /// Port of `shipPrompt`.
+#[allow(clippy::too_many_arguments)]
 pub fn build_ship_prompt(
     card_id: &str,
     root: &str,
@@ -104,15 +125,18 @@ pub fn build_ship_prompt(
     branch: &str,
     base: &str,
     target: &str,
+    goal_clause: &str,
+    may_merge: bool,
 ) -> String {
     let root = trim_root(root);
     one_line(&format!(
         r#"
     You are the tCon ship agent, card {card_id}. Use the tcon-tasks skill: read {proto} and follow it.
-    Worktree {worktree} on {branch} (from {base}). Land via {via}; you never push.
+    Worktree {worktree} on {branch} (from {base}). Land via {via}{push}. {goal_clause}
     Card file (not in this worktree): {root}/.tcon/tasks/{card_id}.md.
   "#,
         proto = proto(root, "ship-agent.md"),
+        push = if may_merge { "" } else { "; you never push" },
         via = if target == "push-main" {
             "push to base"
         } else {
@@ -139,15 +163,26 @@ pub fn start_ship_if_due(
         true
     });
     let info = ops.prepare(root, &[], stamp).ok()?;
-    let body = [
+    let goal_run = goal::is_goal_run(s);
+    let checks: Vec<String> = state
+        .tasks
+        .iter()
+        .filter(|t| goal_run && !is_review_card(t) && t.status == "review")
+        .map(|t| t.id.clone())
+        .collect();
+    let mut lines = vec![
         "Ship agent card, created by tCon. Checks everything that landed, together, and follows it on GitHub."
             .to_string(),
         String::new(),
         format!("Integration branch: {}", info.branch),
         format!("Base: {}", info.base),
         format!("Worktree: {}", info.path),
-    ]
-    .join("\n");
+    ];
+    if goal_run {
+        lines.push(format!("Checks: {}", checks.join(", ")));
+        lines.push(format!("Goal: {}", one_line(&s.run_goal)));
+    }
+    let body = lines.join("\n");
     let title = format!("Ship: verify {}", info.base);
     let card = tasks::create(root, &title, &body, "in-progress").ok()?;
     tasks::update(
@@ -163,6 +198,14 @@ pub fn start_ship_if_due(
         },
     )
     .ok()?;
+    let mut clause = String::new();
+    if goal_run {
+        change_settings(root, |s| {
+            s.run_goal_card = card.id.clone();
+            true
+        });
+        clause = goal::ship_clause(s, &checks);
+    }
     let prompt = build_ship_prompt(
         &card.id,
         root,
@@ -170,6 +213,8 @@ pub fn start_ship_if_due(
         &info.branch,
         &info.base,
         &s.review_target,
+        &clause,
+        goal_run && s.run_may_merge,
     );
     if let Err(e) = ops.start_custom(root, &card.id, &info.path, &prompt, "Ship agent started") {
         let _ = tasks::update(

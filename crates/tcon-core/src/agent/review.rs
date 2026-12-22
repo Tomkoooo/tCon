@@ -3,6 +3,7 @@
 //! result, waking an agent that waits for fixes, and the auto mode that ties them together.
 //! Git, tmux and Claude sit behind [`ReviewOps`], so everything here is testable with a fake.
 //! Not ported: watching an opened pull request until it merges (`landing.ts`).
+use super::goal;
 use std::collections::{HashMap, HashSet};
 
 use parking_lot::Mutex;
@@ -159,10 +160,13 @@ pub fn review_candidates(state: &BoardState, auto: bool) -> Vec<&Task> {
 /// A review card that's running, waiting for fixes, verified but not landed, or waiting for a
 /// pull request: auto mode starts no second integration meanwhile.
 pub fn open_review_card(state: &BoardState) -> bool {
-    state
-        .tasks
-        .iter()
-        .any(|t| is_review_card(t) && t.status != "done" && t.agent != "failed")
+    state.tasks.iter().any(|t| {
+        is_review_card(t)
+                && t.status != "done"
+                && t.agent != "failed"
+                // A goal run that may merge keeps integrating; its ship agent merges them all.
+                && !goal::mergeable_by_ship(t, &state.board.settings)
+    })
 }
 
 // ---------------- prompts ----------------
@@ -178,6 +182,7 @@ pub fn build_review_prompt(
     auto_fix: bool,
     target: &str,
     rounds: u32,
+    goal_clause: &str,
 ) -> String {
     let root = trim_root(root);
     let list = tasks
@@ -205,7 +210,7 @@ pub fn build_review_prompt(
     You are the tCon review agent, card {card_id}. Use the tcon-tasks skill: read {proto} and follow it.
     Tasks: {list}. Integration worktree {wt} on {branch} (from {base}). {conflict_text}
     Card file (not in this worktree): {root}/.tcon/tasks/{card_id}.md. Fix tasks get the label {FIX_LABEL}; verified result gets the label {VERIFIED_LABEL}.
-    {fix} A task may fail review {rounds} times at most. Land via {via}; you never push.
+    {fix} A task may fail review {rounds} times at most. Land via {via}; you never push. {goal_clause}
   "#,
         proto = proto(root, "review-agent.md"),
         wt = info.worktree,
@@ -399,6 +404,7 @@ pub fn start_review(
         s.review_auto_fix || s.review_run,
         &s.review_target,
         s.review_rounds,
+        &goal::review_clause(s),
     );
     let log = format!("Review agent started for {id_list}");
     if let Err(e) = ops.start_custom(root, &fresh.id, &info.path, &prompt, &log) {
@@ -435,6 +441,8 @@ pub fn land_review(
     }
     let info = parse_review_info(card);
     let target = state.board.settings.review_target.clone();
+    // A goal run keeps landed tasks in Review until its ship agent confirms the criteria.
+    let goal_run = goal::is_goal_run(&state.board.settings);
     let msg = match ops.land(root, &info.branch, &target, &card.title) {
         Ok(m) => m,
         Err(e) => {
@@ -473,7 +481,8 @@ pub fn land_review(
                 root,
                 &t.id,
                 TaskPatch {
-                    status: Some("done".into()),
+                    status: (!goal_run).then(|| "done".into()),
+                    landed: goal_run.then(|| id.to_string()),
                     log: Some(format!("Integrated and pushed by review agent {id}")),
                     ..Default::default()
                 },
@@ -661,6 +670,9 @@ impl ReviewDriver {
                 rep.landed.push(t.id.clone());
             }
         }
+        if auto {
+            goal::finish_goal(root, ops);
+        }
         if !auto || (s.review_mode != "auto" && !s.review_run) {
             self.seen.lock().remove(root);
             if auto {
@@ -720,6 +732,7 @@ impl ReviewDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::goal;
     use crate::agent::pump::NullSink;
     use std::fs;
 
@@ -1059,6 +1072,7 @@ mod tests {
             true,
             "push-main",
             3,
+            "",
         );
         assert!(p.contains("NOT merged (conflict): tcon/T-1 (a b)."));
         assert!(p.contains("tCon starts fix tasks automatically. A task may fail review 3 times at most. Land via push to base"));
@@ -1168,5 +1182,169 @@ mod tests {
                 .shipped
                 .is_some()
         );
+    }
+
+    fn goal_run(root: &str, may_merge: bool) {
+        set_settings(root, |s| {
+            s.run_goal = "everything works".into();
+            s.run_may_merge = may_merge;
+            s.review_run = true;
+            s.ship_requested = true;
+            s.review_target = "push-main".into();
+        });
+    }
+
+    fn patch(root: &str, id: &str, p: TaskPatch) {
+        tasks::update(root, id, p).unwrap();
+    }
+
+    /// Review the one task and land it; returns the ship card.
+    fn run_to_ship(root: &str, ops: &Fake, driver: &ReviewDriver) -> String {
+        driver.tick(root, ops, &NullSink, 0, "a");
+        let card = driver
+            .tick(root, ops, &NullSink, AUTO_DELAY_MS, "a")
+            .started
+            .unwrap();
+        patch(
+            root,
+            &card,
+            TaskPatch {
+                status: Some("review".into()),
+                agent: Some("done".into()),
+                labels: Some(vec![REVIEW_LABEL.into(), VERIFIED_LABEL.into()]),
+                ..Default::default()
+            },
+        );
+        let rep = driver.tick(root, ops, &NullSink, AUTO_DELAY_MS + 1, "b");
+        rep.shipped.unwrap()
+    }
+
+    #[test]
+    fn a_goal_run_keeps_landed_cards_until_the_goal_is_met() {
+        let root = project();
+        goal_run(&root, false);
+        let task = finished_task(&root, "one");
+        let ops = Fake::new();
+        let driver = ReviewDriver::default();
+        let ship = run_to_ship(&root, &ops, &driver);
+        let t = task_of(&root, &task).unwrap();
+        assert_eq!(t.status, "review");
+        assert!(goal::is_landed(&t));
+        let card = task_of(&root, &ship).unwrap();
+        assert_eq!(goal::checks_of(&card), vec![task.as_str()]);
+        assert!(card.description.contains("Goal: everything works"));
+        assert_eq!(tasks::load(&root).board.settings.run_goal_card, ship);
+
+        // Finished without confirming: nothing moves.
+        patch(
+            &root,
+            &ship,
+            TaskPatch {
+                status: Some("done".into()),
+                agent: Some("done".into()),
+                ..Default::default()
+            },
+        );
+        driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 2, "c");
+        assert_eq!(task_of(&root, &task).unwrap().status, "review");
+        assert!(tasks::load(&root).board.settings.review_run);
+
+        patch(
+            &root,
+            &ship,
+            TaskPatch {
+                labels: Some(vec![
+                    REVIEW_LABEL.into(),
+                    SHIP_LABEL.into(),
+                    goal::GOAL_MET_LABEL.into(),
+                ]),
+                ..Default::default()
+            },
+        );
+        driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 3, "d");
+        assert_eq!(task_of(&root, &task).unwrap().status, "done");
+        let s = tasks::load(&root).board.settings;
+        assert!(s.run_goal.is_empty() && s.run_goal_card.is_empty());
+        assert!(!s.review_run && !s.ship_requested && !s.run_may_merge);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_goal_run_stops_after_its_rounds_of_fixes() {
+        let root = project();
+        goal_run(&root, false);
+        set_settings(&root, |s| s.review_rounds = 1);
+        finished_task(&root, "one");
+        let ops = Fake::new();
+        let driver = ReviewDriver::default();
+        let ship = run_to_ship(&root, &ops, &driver);
+        let fix = tasks::create(&root, "fix", "", "todo").unwrap().id;
+        patch(
+            &root,
+            &fix,
+            TaskPatch {
+                labels: Some(vec![FIX_LABEL.into()]),
+                ..Default::default()
+            },
+        );
+        for n in 0..2 {
+            patch(
+                &root,
+                &ship,
+                TaskPatch {
+                    agent: Some("waiting".into()),
+                    depends: Some(vec![fix.clone()]),
+                    log: Some(format!("Waiting for fixes: {n}")),
+                    ..Default::default()
+                },
+            );
+        }
+        let rep = driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 2, "c");
+        assert!(rep.fixes_queued.is_empty());
+        assert_eq!(task_of(&root, &ship).unwrap().agent, "blocked");
+        assert_eq!(task_of(&root, &fix).unwrap().agent, "blocked");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_open_pull_request_holds_the_ship_agent_unless_it_may_merge() {
+        for may_merge in [false, true] {
+            let root = project();
+            goal_run(&root, may_merge);
+            set_settings(&root, |s| s.review_target = "branch".into());
+            let task = finished_task(&root, "one");
+            let ops = Fake::new();
+            let driver = ReviewDriver::default();
+            driver.tick(&root, &ops, &NullSink, 0, "a");
+            let card = driver
+                .tick(&root, &ops, &NullSink, AUTO_DELAY_MS, "a")
+                .started
+                .unwrap();
+            patch(
+                &root,
+                &card,
+                TaskPatch {
+                    status: Some("review".into()),
+                    agent: Some("done".into()),
+                    labels: Some(vec![REVIEW_LABEL.into(), VERIFIED_LABEL.into()]),
+                    ..Default::default()
+                },
+            );
+            let rep = driver.tick(&root, &ops, &NullSink, AUTO_DELAY_MS + 1, "b");
+            assert_eq!(rep.shipped.is_some(), may_merge);
+            assert_eq!(task_of(&root, &task).unwrap().status, "review");
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn agents_cannot_grant_a_goal_run_its_permissions() {
+        let root = project();
+        for k in goal::USER_ONLY_SETTINGS {
+            let args = json!({ "root": root, "settings": { k: true } });
+            let err = crate::tools::execute_file("board_settings_set", &args, "test");
+            assert!(err.is_err(), "{k}");
+        }
+        let _ = fs::remove_dir_all(&root);
     }
 }
