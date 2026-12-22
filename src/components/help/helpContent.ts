@@ -517,6 +517,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         title: "Folders without git on a host",
         how: "A project that isn't a git repository can't be cloned by the host. Settings → Sync marks it and offers Check size, Push files and Pull new files (or `tcon sync workspace status|push|pull`). Nothing is overwritten: a differing file arrives as a .sync-conflict- copy. Nested repositories are cloned on the host from their remote, and .env files, keys, node_modules and .gitignore'd files stay behind.",
       },
+      {
+        title: "If the tcon command can't reach tCon",
+        how: "The app repairs its CLI socket within a few seconds. Settings → Claude integration shows its state and has Restart socket; tcon doctor checks it from a terminal.",
+      },
     ],
   },
   {

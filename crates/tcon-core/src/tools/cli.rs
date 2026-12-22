@@ -70,14 +70,23 @@ tcon: manage tCon boards, the run queue, plans and agents
   tcon mcp                                 MCP server on stdio (for `claude mcp add`)
 
 Options: --root PATH (default: the project of the current directory), --json (machine output).
-Queue, plan and agent commands need the tCon app to be running; task and settings commands also work without it.
+Queue and agent commands need the tCon app or tcon-host running, plan commands the app; task and settings commands also work without it.
 ";
 
-/// Is this argument list meant for the CLI (as opposed to a normal app launch)?
+/// Is this argument list meant for the CLI (as opposed to a normal app launch)? Anything but the
+/// app's own launch flags is: a mistyped command must print an error, never open a second app.
 pub fn is_cli(args: &[String]) -> bool {
     args.first().is_some_and(|a| {
-        COMMANDS.contains(&a.as_str()) || ["--help", "-h", "--version", "-V"].contains(&a.as_str())
+        // `-psn_…` is added by macOS to some Finder launches.
+        !["--autostart", "--hidden"].contains(&a.as_str()) && !a.starts_with("-psn_")
     })
+}
+
+/// A bare `tcon` typed in a terminal wants the usage text. `arg0` is how the binary was called:
+/// by name or through the `~/.local/bin/tcon` link. Finder, the Dock and `tauri dev` use the
+/// binary's own path and still open the app.
+pub fn is_bare_command(args: &[String], arg0: &str, terminal: bool) -> bool {
+    args.is_empty() && terminal && (arg0 == "tcon" || arg0.ends_with("/.local/bin/tcon"))
 }
 
 struct Parsed {
@@ -90,6 +99,7 @@ const FLAGS: &[&str] = &[
     "open",
     "sizes",
     "help",
+    "version",
     "by-name",
     "scheduled",
     "yes",
@@ -522,6 +532,11 @@ fn human(tool: &str, v: &Value) -> String {
 
 /// Run the CLI; returns the exit code. Output goes to `out`, errors to `err`.
 pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
+    if args.first().is_some_and(|a| a == "job") && args.get(1).is_some_and(|a| a != "status") {
+        let home = dirs::home_dir().unwrap_or_default();
+        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
+    }
     let p = match parse(args) {
         Ok(p) => p,
         Err(e) => {
@@ -530,21 +545,21 @@ pub fn run(args: &[String], cwd: &Path, out: &mut dyn Write, err: &mut dyn Write
         }
     };
     let first = p.pos.first().map(String::as_str).unwrap_or("");
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+    // Before `--help`: `tcon review --help` must say that there is no `review`.
+    if !["", "-h"].contains(&first) && !COMMANDS.contains(&first) {
+        let _ = writeln!(err, "tcon: unknown command: tcon {first}\n\n{USAGE}");
+        return 2;
+    }
     if p.opts.contains_key("help")
         || matches!(first, "help" | "-h" | "")
         || args.iter().any(|a| a == "-h")
     {
         let _ = write!(out, "{USAGE}");
         return 0;
-    }
-    if args.iter().any(|a| a == "--version" || a == "-V") {
-        let _ = writeln!(out, "tcon {}", env!("CARGO_PKG_VERSION"));
-        return 0;
-    }
-    // `tcon job [--label L] -- cmd…`: its own argument syntax (everything after `--` is the command).
-    if first == "job" && args.get(1).is_some_and(|a| a != "status") {
-        let home = dirs::home_dir().unwrap_or_default();
-        return crate::jobs::run_cli(&args[1..], cwd, out, err, &home);
     }
     match first {
         "mcp" => {

@@ -15,6 +15,7 @@ Each release's section becomes its GitHub release notes.
 - The host keeps your projects' code current: it fetches them every 15 minutes (`--fetch-every`) and before an agent
   starts, and fast-forwards them. Uncommitted or unpushed work is never touched; you get a notification when a project
   can't be updated or fetched, and `tcon code` on the host and the phone app's Projects screen say why.
+- Settings → Claude integration shows the state of the CLI socket, with a **Restart socket** button.
 
 ### Changed
 
@@ -28,6 +29,7 @@ Each release's section becomes its GitHub release notes.
   limit) are still to be worked on, or when a single agent finishes and nothing had been waiting in the queue.
 - Agents whose process died (an app or host restart) no longer stay "running": the card turns "interrupted" within a few minutes and can be resumed.
 - On a machine running `tcon-host`, `tcon agent resume` and the other agent and queue commands (also over MCP) work instead of failing with "needs-app".
+- The `tcon` command and MCP server no longer lose their connection to the open app. A mistyped `tcon` command, a bare `tcon` in a terminal or a second tCon window used to take over the app's socket and leave it dead until you restarted the app. Unknown commands now print an error, a second window leaves the socket alone, and the socket repairs itself within a few seconds.
 
 ## [0.4.0-alpha.7] - 2026-12-19
 

@@ -86,6 +86,12 @@ use the board's run queue: see [Run queue and usage reserve](run-queue.md).
 With two or more accounts, a moved session continues without Claude Code's "This session belongs to another account"
 question. The conversation so far is then sent under the new account, also when that account is in another organization.
 
+## The `tcon` command
+
+Install it in **Settings → Claude integration**. It reaches the open app through a local socket, which repairs
+itself if it stops answering. The same page shows the socket's state and has **Restart socket**; `tcon doctor`
+checks it from a terminal. Only one running tCon serves the socket.
+
 ## Credentials
 
 tCon does not store Claude credentials. **Settings → Security** audits where each account's login lives and can fix loose file permissions.

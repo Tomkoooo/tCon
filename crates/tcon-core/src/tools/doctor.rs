@@ -187,12 +187,19 @@ fn socket_check() -> Check {
     let Some(dir) = super::ipc::run_dir() else {
         return check("app", Level::Warn, "no home folder", "");
     };
-    match std::os::unix::net::UnixStream::connect(dir.join("tcon.sock")) {
+    let sock = dir.join("tcon.sock");
+    match std::os::unix::net::UnixStream::connect(&sock) {
         Ok(_) => check(
             "app",
             Level::Ok,
             "tCon or tcon-host is running (socket reachable)",
             "",
+        ),
+        Err(_) if sock.exists() => check(
+            "app",
+            Level::Warn,
+            "the socket file is there but nobody answers",
+            "if tCon is open, wait a few seconds or use Settings → Claude integration → Restart socket; otherwise start tCon or tcon-host",
         ),
         Err(_) => check(
             "app",

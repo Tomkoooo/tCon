@@ -91,7 +91,7 @@ pub struct AppState {
     closer: parking_lot::Mutex<Closer>,
     /// The `tcon` socket, once [`AppState::serve_tools`] ran.
     #[cfg(unix)]
-    socket: std::sync::OnceLock<tcon_core::tools::ipc::Endpoint>,
+    socket: std::sync::OnceLock<tcon_core::tools::ipc::Server>,
     review: tcon_core::agent::review::ReviewDriver,
     /// Host mode in the desktop app: projects, agents and terminals come from there.
     pub desktop: Option<desktop::DesktopRef>,
@@ -396,7 +396,12 @@ impl AppState {
     /// A desktop app on this machine serves the `tcon` socket: its panes and agents are its own.
     fn app_running(&self) -> bool {
         #[cfg(unix)]
-        return self.socket.get().is_some_and(|e| !e.ensure());
+        {
+            use tcon_core::tools::ipc::State;
+            self.socket
+                .get()
+                .is_some_and(|s| s.check() == State::OtherOwner)
+        }
         #[cfg(not(unix))]
         false
     }

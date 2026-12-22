@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tcon_core::agent::schedule::insert_into_queue;
 use tcon_core::agent::window;
 use tcon_core::tasks::{self, TaskPatch};
-use tcon_core::tools::ipc::{Endpoint, Handler, Owner};
+use tcon_core::tools::ipc::{self, Handler, Owner};
 use tcon_core::tools::{self, Mode, ToolError};
 
 use crate::AppState;
@@ -23,7 +23,10 @@ impl AppState {
                 .ok_or_else(|| ToolError::Failed("tcon-host is shutting down".into()))?;
             st.tool_call(name, &args)
         });
-        let _ = self.socket.set(Endpoint::new(dir, Owner::Host, handler));
+        match ipc::serve_as(dir, Owner::Host, handler) {
+            Ok(server) => drop(self.socket.set(server)),
+            Err(e) => eprintln!("tcon socket: {e}"),
+        }
     }
 
     /// One `tcon` tool call.
