@@ -7,6 +7,12 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **New boards run through to the main branch by default:** the review agent is on `auto`, verified work is
+  pushed to the base branch instead of opening a pull request, and the ship agent runs afterwards. Boards
+  that already have these settings saved keep them. Change them in the Run queue settings.
+
 ## [0.4.0-alpha.8] - 2026-12-22
 
 Queues that run by themselves: give a run a goal, follow the final review, hand tasks to your host and tie a

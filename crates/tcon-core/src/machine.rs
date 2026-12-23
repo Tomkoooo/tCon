@@ -247,7 +247,10 @@ mod tests {
 
     #[test]
     fn whoever_turns_automation_on_runs_it() {
-        let off = BoardSettings::default();
+        let off = BoardSettings {
+            review_mode: "off".into(),
+            ..Default::default()
+        };
         let mut on = off.clone();
         on.review_mode = "auto".into();
         let claimed = claim_automation(&off, on.clone(), "a-0000");
