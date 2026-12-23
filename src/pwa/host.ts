@@ -12,7 +12,10 @@ export function getToken(): string | null {
   }
 }
 export function setToken(token: string) {
+  // A pasted host token may do everything; a pairing sets its scope again below (setSession).
+  memScope = null;
   try {
+    localStorage.removeItem(SCOPE_KEY);
     localStorage.setItem(TOKEN_KEY, token.trim());
   } catch {
     /* private mode: the token lives for this page load only */

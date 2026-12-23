@@ -29,7 +29,11 @@ Without pairing you can paste the host token instead: run `tcon-host token` on t
 - **The bar at the bottom** switches between **Home**, **Needs you** (with the number of waiting agents) and **Projects**.
 - **Projects** shows each project's cards per column. A project the host serves by git remote also shows the remote and whether it is cloned yet; the host clones it, with its own git credentials, when an agent first runs.
 - **Board**: pick a column with the tabs at the top. Tap a card for details. Tap **+** to add a card.
-- **Run queue** (the queue icon on a board): what starts next and why it waits. Move tasks up or down, remove them, **Add a task**, **Stop after current**, **Resume**, **Start next only**, and set **Agents at a time**. A device paired with the Tasks scope can reorder, add and remove; stopping, resuming and the agent limit are board settings and need the Terminal scope.
+- **Run queue** (the queue icon on a board): what starts next and why it waits.
+  - On each waiting task: move it up or down, start it now (for a task the time window paused, this continues it), run it only in the time window (the clock), or remove it. The window itself is set on the computer.
+  - **Add a task** from any column, at the end, the front or by priority; the board's **New tasks join the queue** setting is preselected. **Queue all Todo** adds every Todo card without an agent.
+  - **Start next only** starts one task while the queue is stopped. **Stop all now** stops every running agent after asking.
+  - **Stop after current**, **Resume**, **Run to a goal** and **Agents at a time** are board settings: they need the Terminal scope and are hidden without it. Everything else works with the Tasks scope. Without the Terminal scope, **Stop all now** also takes the waiting tasks out of the queue, because the device can't stop the queue itself; the question says so before you confirm.
 - **Card**: read the plan, progress log and verification. Move, edit or start an agent from the menu.
 - **Needs you** lists blocked and failed agents, then the cards **In review**. A card in Review doesn't count as waiting for you. **Done** closes one whose work has landed, **Move all to Done** closes them all after asking.
 - **Needs you**: for a blocked agent, answer with **Yes**, **No** or a typed message under its last terminal lines. This needs a device paired with the Terminal scope and the desktop app running the agent.

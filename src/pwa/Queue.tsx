@@ -1,20 +1,24 @@
-// The run queue of one project: what starts next and why it waits, reorder, remove, add, stop
-// and resume, and how many agents work at once. Every button is a host command the desktop's
-// queue panel has too; the host's engine decides what starts (docs/host-api.md "Run queue").
+// The run queue of one project: what starts next and why it waits, reorder, remove, start now and
+// the time window per card; the board-wide buttons are in QueueControls.tsx, adding in
+// QueueAdd.tsx. Every button is a host command the desktop's queue panel has too; the host's
+// engine decides what starts (docs/host-api.md "Run queue").
 import { useEffect, useState } from "react";
 import { Icon } from "../components/icons";
 import { tasksApi } from "../tasks/api";
 import { queueOrder } from "../tasks/queueOrder";
-import type { BoardSettings, BoardState, Task } from "../tasks/types";
-import { errText, useHostUi } from "./host";
+import { HOST_RUNNER, runnerLabel, runnerOf } from "../tasks/runnerLogic";
+import { scheduleOf } from "../tasks/scheduled";
+import { taskStreamKey } from "../tasks/landingLogic";
+import type { BoardState, Task } from "../tasks/types";
+import { errText, getScope, useHostUi } from "./host";
 import { hostApi, type QueuePreview } from "./hostApi";
-import { busyAgents, moveInQueue, queueCandidates } from "./queueLogic";
+import { busyAgents, moveInQueue } from "./queueLogic";
+import { QueueAdd } from "./QueueAdd";
+import { QueueControls } from "./QueueControls";
 import { hrefs } from "./route";
-import { endGoalPatch, startGoalPatch, type Goal } from "../tasks/goalLogic";
 import { Header, Menu } from "./screens";
 import { usePwa } from "./store";
-import { AgentBadge, Empty, IconButton, Sheet, Skeleton } from "./ui";
-import { HOST_RUNNER, runnerLabel, runnerOf } from "../tasks/runnerLogic";
+import { AgentBadge, Empty, IconButton, Skeleton } from "./ui";
 
 export function Queue({ root }: { root: string }) {
   const state = usePwa((s) => s.boards[root]);
@@ -48,16 +52,15 @@ function usePreview(root: string, state: BoardState): QueuePreview | null {
 function QueueBody({ root, state }: { root: string; state: BoardState }) {
   const hosted = state.tasks.some((t) => runnerOf(t) === HOST_RUNNER);
   const preview = usePreview(root, state);
-  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [askGoal, setAskGoal] = useState(false);
   const s = state.board.settings;
   const byId = new Map(state.tasks.map((t) => [t.id, t]));
   const order = queueOrder(state);
   const agents = busyAgents(state);
   const max = Math.max(1, s.maxAgents || 1);
+  const scope = getScope();
+  const canEdit = scope !== "view";
 
-  /** One change at a time; the board that comes back (or the error) is what shows. */
   const run = async (fn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -70,13 +73,13 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
       setBusy(false);
     }
   };
-  const save = (patch: Partial<BoardSettings>) => tasksApi.saveSettings(root, { ...s, ...patch });
   const reorder = (next: string[]) => void run(() => tasksApi.setQueue(root, next));
-  const startNext = () =>
-    void run(async () => {
-      const r = await hostApi.pump(root, true);
-      for (const [id, why] of r.failed) useHostUi.getState().toast(`${id}: ${why}`);
-    });
+  const setWindow = (id: string, on: boolean) => {
+    if (on && (!s.scheduleStart || !s.scheduleEnd)) {
+      useHostUi.getState().toast(`${id} waits until a time window is set in the Run queue on the computer`, false);
+    }
+    void run(() => tasksApi.update(root, id, { schedule: on ? "window" : "" }));
+  };
 
   return (
     <>
@@ -91,115 +94,78 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
           deploy. Stopping ends the run.
         </p>
       ) : null}
-      <div className="actions">
-        {s.paused ? (
-          <>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={busy}
-              onClick={() => void run(() => save({ paused: false }))}
-            >
-              <Icon name="play" size={16} /> Resume
-            </button>
-            <button type="button" className="btn" disabled={busy || !order.length} onClick={startNext}>
-              Start next only
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void run(() => save({ paused: true, ...endGoalPatch(s) }))}
-          >
-            <Icon name="pause" size={16} /> Stop after current
-          </button>
-        )}
-        {s.runGoal ? null : (
-          <button type="button" className="btn" disabled={busy} onClick={() => setAskGoal(true)}>
-            Run to a goal…
-          </button>
-        )}
-      </div>
-      {askGoal && (
-        <GoalSheet
-          onClose={() => setAskGoal(false)}
-          onStart={(g) => {
-            setAskGoal(false);
-            void run(async () => {
-              await save(startGoalPatch(g));
-              await hostApi.pump(root, false);
-            });
-          }}
-        />
+      {canEdit ? (
+        <QueueControls root={root} state={state} scope={scope} waiting={order.length} busy={busy} run={run} />
+      ) : (
+        <p className="dim">This device can only look. Changing the queue needs the Tasks scope.</p>
       )}
-      <div className="stepper">
-        <span className="grow">Agents at a time</span>
-        <button
-          type="button"
-          className="btn"
-          aria-label="Fewer agents"
-          disabled={busy || max <= 1}
-          onClick={() => void run(() => save({ maxAgents: max - 1 }))}
-        >
-          −
-        </button>
-        <b aria-live="polite">{max}</b>
-        <button
-          type="button"
-          className="btn"
-          aria-label="More agents"
-          disabled={busy}
-          onClick={() => void run(() => save({ maxAgents: max + 1 }))}
-        >
-          +
-        </button>
-      </div>
 
       <h3 className="sect">Waiting</h3>
       {order.length === 0 ? <Empty>The queue is empty.</Empty> : null}
       <ol className="list">
-        {order.map((id, i) => (
-          <li key={id} className="row queue-row">
-            <span className="queue-pos">{i + 1}</span>
-            <TaskText
-              root={root}
-              task={byId.get(id)!}
-              note={preview?.waiting[id]}
-              where={hosted ? runnerLabel(byId.get(id)!, "", "")?.text : undefined}
-            />
-            <span className="queue-buttons">
-              <button
-                type="button"
-                className="btn icon-btn"
-                aria-label={`Move ${id} up`}
-                disabled={busy || i === 0}
-                onClick={() => reorder(moveInQueue(order, id, -1))}
-              >
-                <Icon name="arrowUp" size={18} />
-              </button>
-              <button
-                type="button"
-                className="btn icon-btn"
-                aria-label={`Move ${id} down`}
-                disabled={busy || i === order.length - 1}
-                onClick={() => reorder(moveInQueue(order, id, 1))}
-              >
-                <Icon name="arrowDown" size={18} />
-              </button>
-              <IconButton
-                icon="close"
-                label={`Remove ${id} from the queue`}
-                onClick={() => void run(() => hostApi.stop(root, id))}
+        {order.map((id, i) => {
+          const task = byId.get(id)!;
+          const schedule = scheduleOf(task);
+          const paused = schedule === "paused";
+          return (
+            <li key={id} className="row queue-row">
+              <span className="queue-pos">{i + 1}</span>
+              <TaskText
+                root={root}
+                task={task}
+                note={preview?.waiting[id]}
+                where={hosted ? runnerLabel(task, "", "")?.text : undefined}
+                schedule={paused ? "Paused" : schedule ? "Scheduled" : undefined}
               />
-            </span>
-          </li>
-        ))}
+              {canEdit ? (
+                <span className="queue-buttons">
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    aria-label={`Move ${id} up`}
+                    disabled={busy || i === 0}
+                    onClick={() => reorder(moveInQueue(order, id, -1))}
+                  >
+                    <Icon name="arrowUp" size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn icon-btn"
+                    aria-label={`Move ${id} down`}
+                    disabled={busy || i === order.length - 1}
+                    onClick={() => reorder(moveInQueue(order, id, 1))}
+                  >
+                    <Icon name="arrowDown" size={18} />
+                  </button>
+                  <IconButton
+                    icon="play"
+                    label={paused ? `Continue ${id} now, outside the time window` : `Start ${id} now`}
+                    onClick={() => void run(() => hostApi.start(root, id))}
+                  />
+                  {paused || taskStreamKey(task) ? null : (
+                    <button
+                      type="button"
+                      className={`btn icon-btn${schedule ? " on" : ""}`}
+                      aria-label={`Run ${id} only in the time window`}
+                      aria-pressed={!!schedule}
+                      disabled={busy}
+                      onClick={() => setWindow(id, !schedule)}
+                    >
+                      <Icon name="clock" size={18} />
+                    </button>
+                  )}
+                  <IconButton
+                    icon="close"
+                    label={`Remove ${id} from the queue`}
+                    onClick={() => void run(() => hostApi.stop(root, id))}
+                  />
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
       </ol>
-      <button type="button" className="btn wide" onClick={() => setAdding(true)}>
-        <Icon name="plus" size={16} /> Add a task
-      </button>
+      {canEdit ? <QueueAdd root={root} state={state} busy={busy} run={run} /> : null}
 
       {agents.length ? (
         <>
@@ -214,65 +180,18 @@ function QueueBody({ root, state }: { root: string; state: BoardState }) {
           </ul>
         </>
       ) : null}
-
-      {adding && (
-        <Sheet title="Add to the queue" onClose={() => setAdding(false)}>
-          {queueCandidates(state).length === 0 ? <Empty>No Todo card without an agent.</Empty> : null}
-          {queueCandidates(state).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className="btn wide queue-add"
-              onClick={() => {
-                setAdding(false);
-                void usePwa.getState().edit(root, t.id, { agent: "queued" });
-              }}
-            >
-              <span className="mono">{t.id}</span> {t.title}
-            </button>
-          ))}
-        </Sheet>
-      )}
     </>
   );
 }
 
-/** End criteria for a run, as in the desktop's "Start queue" dialog. */
-function GoalSheet({ onClose, onStart }: { onClose(): void; onStart(g: Goal): void }) {
-  const [goal, setGoal] = useState("");
-  const [mayMerge, setMayMerge] = useState(false);
-  const [mayDeploy, setMayDeploy] = useState(false);
-  return (
-    <Sheet title="Run to a goal" onClose={onClose}>
-      <label className="lbl" htmlFor="goal">
-        Done when…
-      </label>
-      <textarea id="goal" maxLength={2000} value={goal} onChange={(e) => setGoal(e.target.value)} />
-      <label className="check">
-        <input type="checkbox" checked={mayMerge} onChange={(e) => setMayMerge(e.target.checked)} /> May merge pull
-        requests and push
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={mayDeploy} onChange={(e) => setMayDeploy(e.target.checked)} /> May deploy
-      </label>
-      <button
-        type="button"
-        className="btn primary wide"
-        disabled={!goal.trim()}
-        onClick={() => onStart({ goal, mayMerge, mayDeploy })}
-      >
-        <Icon name="play" size={16} /> Start
-      </button>
-    </Sheet>
-  );
-}
-
-function TaskText({ root, task, note, where }: { root: string; task: Task; note?: string; where?: string }) {
+function TaskText(props: { root: string; task: Task; note?: string; where?: string; schedule?: string }) {
+  const { root, task, note, where, schedule } = props;
   return (
     <a className="grow row-plain" href={hrefs.card(root, task.id)}>
       <span className="meta mono">
         {task.id}
         {where ? ` · ${where}` : ""}
+        {schedule ? <span className="badge">{schedule}</span> : null}
       </span>
       <span className="title">{task.title}</span>
       {note ? <span className="dim queue-why">{note}</span> : null}

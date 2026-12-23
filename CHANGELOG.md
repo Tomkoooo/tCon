@@ -7,6 +7,16 @@ Each release's section becomes its GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Phone app, run queue:** stop all running agents, queue every idle Todo card, add a card from any column at
+  the end, the front or by priority, start or continue a waiting task now, and keep a task for the time window.
+
+### Fixed
+
+- **Phone app, run queue:** a device without the Terminal scope no longer shows buttons that only failed, and the
+  reorder and remove buttons are spaced apart.
+
 ### Changed
 
 - **New boards run through to the main branch by default:** the review agent is on `auto`, verified work is

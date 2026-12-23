@@ -444,7 +444,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       },
       {
         title: "Run queue and terminals on your phone",
-        how: "In the phone app, the queue icon on a board shows what starts next and why it waits: move tasks up or down, add or remove them, stop or resume, and set how many agents work at once (stopping, resuming and the limit need the Terminal scope). In a terminal, swipe up or down to read back through the output.",
+        how: "In the phone app, the queue icon on a board shows what starts next and why it waits: move tasks up or down, start one now, keep one for the time window, remove it, add one from any column (or every Todo card), stop all agents, and stop, resume or set how many agents work at once (those three need the Terminal scope). In a terminal, swipe up or down to read back through the output.",
       },
       {
         title: "Agent state",

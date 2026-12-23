@@ -168,8 +168,13 @@ main.wide { max-width: 1100px; }
 .queue-row { flex-wrap: wrap; }
 .queue-row .row-plain { flex: 1 1 60%; margin: 0; }
 .queue-pos { color: var(--fg-dim); font-size: var(--fs-s); }
-.queue-buttons { display: flex; margin-left: auto; }
+.queue-buttons { display: flex; gap: var(--sp-2); margin-left: auto; }
+.icon-btn.on { color: var(--accent); border-color: var(--accent); }
 .queue-why { font-size: var(--fs-s); }
-.queue-add { justify-content: flex-start; text-align: left; }
+.queue-add { justify-content: flex-start; text-align: left; padding-block: var(--sp-2); height: auto; white-space: normal; }
+.queue-add .mono { flex: none; }
+.queue-add .title { min-width: 0; }
+.queue-position .ui-segmented { display: flex; }
+.queue-position .ui-segmented button { flex: 1; min-height: var(--touch); font-size: var(--fs-m); }
 .stepper { display: flex; align-items: center; gap: var(--sp-3); }
 .stepper .grow { flex-direction: row; }
