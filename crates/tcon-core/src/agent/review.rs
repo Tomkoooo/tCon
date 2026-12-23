@@ -940,6 +940,7 @@ mod tests {
         let root = project();
         let a = finished_task(&root, "a");
         let ops = Fake::new();
+        set_settings(&root, |s| s.review_target = "branch".into());
         let card =
             start_review(&root, std::slice::from_ref(&a), &ops, "1", &NullSink, false).unwrap();
         // Not verified yet.
