@@ -206,7 +206,7 @@ jobs:
       # updater bundles (macOS .app.tar.gz, Linux AppImage/deb/rpm, Windows -setup.exe) with .sig files, which
       # tauri-action uploads. latest.json is written once by the publish job instead
       # (uploadUpdaterJson: false), so parallel jobs can't overwrite each other's platforms.
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
